@@ -1,70 +1,21 @@
 /**
- * 应用入口：初始化 IndexedDB → 执行一次性清理 → 挂载顶栏 → 启动 Hash 路由
+ * 应用入口：初始化 IndexedDB → 灌入 2 道公开示范题 → 挂载顶栏 → 启动 Hash 路由
  */
 import { db } from './core/db.js';
-import { inferSubject } from './core/schema.js';
-import { deleteClassicalPassage } from './core/classical.js';
-import { seedTodayClassicalPassages } from './core/md-books.js';
-import { mountTopbar } from './components/topbar.js?v=6';
+import { seedDemosToDB } from './data/demos/index.js';
+import { seedPastPapersToDB } from './core/past-papers.js';
+import { seedClassicalDemo } from './core/classical.js';
+import { mountTopbar } from './components/topbar.js?v=4';
 import { toast } from './components/toast.js';
 import { createRouter } from './router.js';
 import { renderHomeView } from './views/home.js?v=5';
-import { renderUploadView } from './views/upload.js?v=5';
+import { renderUploadView } from './views/upload.js?v=8';
 import { renderLearnView } from './views/learn.js?v=10';
-import { renderLibraryView } from './views/library/index.js?v=33';
+import { renderLibraryView } from './views/library/index.js?v=35';
 import { renderProblemDetailView } from './views/library/detail.js';
 import { renderRetestView } from './views/library/retest.js?v=5';
-import { renderReadView } from './views/read/index.js?v=12';
+import { renderReadView } from './views/read/index.js?v=10';
 import { renderPassageDetailView } from './views/read/passage.js?v=4';
-
-const CLEANUP_FLAG = 'siyan_cleanup_20261207_v1';
-const TODAY_START_MS = new Date('2026-12-07T00:00:00+08:00').getTime();
-
-async function cleanupLegacyDataOnce() {
-  try {
-    if (localStorage.getItem(CLEANUP_FLAG) === '1') return;
-  } catch {}
-
-  const [problems, pastPapers, passages, clPoints] = await Promise.all([
-    db.getAll('problems').catch(() => []),
-    db.getAll('pastPapers').catch(() => []),
-    db.getAll('passages').catch(() => []),
-    db.getAll('classicalPoints').catch(() => []),
-  ]);
-
-  for (const p of problems) {
-    const subj = inferSubject(p);
-    if (subj === 'physics' || subj === 'math' || p.isDemo) {
-      await db.deleteProblem(p.id).catch(() => {});
-    }
-  }
-
-  for (const pp of pastPapers) {
-    if (pp.subject === 'physics' || pp.subject === 'math' || pp.isBuiltin) {
-      await db.delete('pastPapers', pp.id).catch(() => {});
-    }
-  }
-
-  const deletedPassageIds = new Set();
-  for (const ps of passages) {
-    const ts = Number(ps.createdAt || 0);
-    if (ps.isDemo || ps.id === 'demo-cl-zouji' || ps.id === 'demo-cl-lianpo' || (ts > 0 && ts < TODAY_START_MS)) {
-      deletedPassageIds.add(ps.id);
-      await deleteClassicalPassage(ps.id).catch(() => {});
-    }
-  }
-
-  for (const pt of clPoints) {
-    const ts = Number(pt.createdAt || 0);
-    if (deletedPassageIds.has(pt.passageId) || (ts > 0 && ts < TODAY_START_MS)) {
-      await db.delete('classicalPoints', pt.id).catch(() => {});
-    }
-  }
-
-  try {
-    localStorage.setItem(CLEANUP_FLAG, '1');
-  } catch {}
-}
 
 async function boot() {
   const { fallbackMode } = await db.init();
@@ -73,10 +24,10 @@ async function boot() {
   }
 
   try {
-    await cleanupLegacyDataOnce();
-    await seedTodayClassicalPassages();
+    await Promise.all([seedDemosToDB(), seedPastPapersToDB(), seedClassicalDemo()]);
   } catch (err) {
-    console.warn('[cleanup]', err);
+    console.error('[seedDemos]', err);
+    toast('示范题加载失败，请确认使用本地 HTTP 服务打开本站', 'err', 5000);
   }
 
   const topbarEl = document.getElementById('topbar');
