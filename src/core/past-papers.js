@@ -352,8 +352,137 @@ export async function findSimilarPastPapers({ subject = null, topic = '', queryT
     }
   }
 
+  // 同时纳入用户已导入「我的题库」的带基因指纹单题（40% 模型 + 35% 坑点/信号 + 15% 工具 + 10% 难度）
+  try {
+    const imported = (await db.getAll('problems').catch(() => []))
+      .filter((r) => r?.data?.fingerprint && inferSubject(r) === subj);
+    const qFp = query?.fingerprint || null;
+    for (const rec of imported) {
+      const fp = rec.data.fingerprint;
+      let hScore = 0;
+      const hReasons = [];
+      if (qFp) {
+        if (fp.leadModel && fp.leadModel === qFp.leadModel) { hScore += 30; hReasons.push(`同主角模型：${fp.leadModel}`); }
+        if ((fp.supportModels || []).some((m) => m === qFp.leadModel || (qFp.supportModels || []).includes(m))) {
+          hScore += 10;
+          hReasons.push('含共同配角接口');
+        }
+        const pitHit = (fp.pitfalls || []).some((p) => (qFp.pitfalls || []).some((qp) => p.includes(qp.slice(0, 4)) || qp.includes(p.slice(0, 4))));
+        if (pitHit) { hScore += 25; hReasons.push(`同坑点：${fp.pitfalls[0]}`); }
+        const sigHit = (fp.triggerSignals || []).some((s) => (qFp.triggerSignals || []).includes(s));
+        if (sigHit) { hScore += 10; hReasons.push('同触发信号'); }
+        const toolHit = (fp.tools || []).some((t) => (qFp.tools || []).includes(t));
+        if (toolHit) { hScore += 10; hReasons.push(`同工具：${fp.tools[0]}`); }
+        if (Math.abs((fp.difficulty || 3) - (qFp.difficulty || 3)) <= 1) hScore += 10;
+      } else {
+        const hay = stripTex(`${rec.title} ${fp.leadModel} ${fp.subPattern || ''} ${(fp.pitfalls || []).join(' ')} ${(fp.triggerSignals || []).join(' ')} ${fp.skeleton || ''}`);
+        const hits = qTerms.filter((w) => hay.includes(w));
+        hScore = hits.length * 14 + (fp.leadModel && query?.topic && fp.leadModel.includes(query.topic) ? 30 : 0);
+        if (hits.length) hReasons.push(`命中基因：${hits.slice(0, 2).join(' / ')}`);
+      }
+      if (hScore > 0) {
+        const roleTag = qFp && fp.leadModel === qFp.leadModel
+          ? ((fp.difficulty || 3) > (qFp.difficulty || 3) ? '🚀 进阶变式' : '🎯 同坑巩固')
+          : '🎭 换皮迁移';
+        scored.push({
+          paper: {
+            id: rec.id,
+            subject: subj,
+            year: '',
+            region: rec.data?.meta?.source || '导入题库',
+            tier: Math.min(3, Math.max(1, Math.round((fp.difficulty || 3) / 1.5))),
+            topic: fp.leadModel,
+            title: rec.title,
+            stem: (rec.data?.problem?.sentences || []).map((s) => s.text).join('\n'),
+            modelRole: { main: fp.leadModel, supporting: fp.supportModels || [], freeConditions: fp.triggerSignals || [] },
+            pitfalls: fp.pitfalls || [],
+            toolSkeleton: fp.tools || [],
+            anchors: fp.triggerSignals || [],
+            idea: fp.skeleton || '',
+            fingerprint: fp,
+          },
+          score: hScore / 8,
+          matchPct: Math.min(99, Math.round(hScore)),
+          variantRole: roleTag,
+          reasons: [roleTag, ...hReasons].slice(0, 3),
+        });
+      }
+    }
+  } catch { /* ignore */ }
+
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit);
+}
+
+/**
+ * 导入由 MinerU 拆解管线生成的题库包 JSON（含矢量 SVG + <300 字基因指纹）
+ */
+export async function importBankBundleToDb(bundle) {
+  const items = Array.isArray(bundle?.items) ? bundle.items : Array.isArray(bundle) ? bundle : [];
+  let importedCount = 0;
+  for (const it of items) {
+    const subj = it.subject || 'physics';
+    const fp = it.fingerprint || {};
+    const stemLines = String(it.markdown || '')
+      .replace(/##\s*(?:物理基因指纹|数学基因指纹|高精度矢量重绘)[\s\S]*$/m, '')
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#') && !l.startsWith('<!--') && !l.startsWith('!['));
+
+    const rawProb = {
+      meta: {
+        id: it.id,
+        subject: subj,
+        type: it.type === 'choice' ? 'choice' : 'calculation',
+        domain: it.domain || defaultDomainForSubject(subj),
+        title: it.title || it.id,
+        source: it.source || '',
+        modules: [fp.leadModel || '综合'].filter(Boolean),
+      },
+      problem: {
+        sentences: stemLines.map((t, i) => ({ id: `S${i + 1}`, text: t })),
+        ocrText: it.markdown || '',
+        visual: it.vectorSvg ? { type: 'svg', svg: it.vectorSvg } : undefined,
+      },
+      fingerprint: fp,
+      ...(it.type === 'choice'
+        ? {
+            choice: {
+              answer: [],
+              modeling: { motherModel: fp.leadModel || '', features: fp.triggerSignals || [], laws: fp.tools || [] },
+              methodSummary: { knowledge: fp.tools || [], strategy: [fp.skeleton || ''], aiPerspective: fp.pitfalls || [] },
+            },
+          }
+        : {
+            calculation: {
+              modelMap: fp.leadModel ? { main: fp.leadModel, supporting: fp.supportModels || [] } : undefined,
+              derivation: { steps: [{ title: '去壳骨架与破题路径', skeleton: fp.skeleton || '' }] },
+              pitfallSummary: fp.pitfalls || [],
+            },
+          }),
+    };
+    const norm = normalizeProblem(rawProb);
+    const data = norm.ok ? { ...norm.data, fingerprint: fp } : rawProb;
+    if (it.vectorSvg && data.problem) {
+      data.problem.visual = { type: 'svg', svg: it.vectorSvg };
+    }
+    await db.saveProblem(data, { ocrText: it.markdown || '' });
+    importedCount += 1;
+  }
+  return importedCount;
+}
+
+export async function loadBundledPilotBank() {
+  for (const url of ['./assets/bank/pilot_bank_bundle.json', './src/data/pilot_bank_bundle.json']) {
+    try {
+      const resp = await fetch(url, { cache: 'no-store' });
+      if (resp.ok) {
+        const bundle = await resp.json();
+        return importBankBundleToDb(bundle);
+      }
+    } catch { /* try next */ }
+  }
+  throw new Error('未找到 pilot_bank_bundle.json');
 }
 
 /**
@@ -365,15 +494,20 @@ export function buildQueryFromProblem(problemData) {
   const topic =
     subject === 'physics' ? inferPhysicsModelKey({ data: problemData }) : (meta.modules || [])[0] || '';
   const mb = problemData?.mathBook;
+  const fp = problemData?.fingerprint;
   const parts = [
     meta.title || '',
     ...(meta.modules || []),
     ...(mb?.knowledgePoints || []),
     ...(mb?.anchors || []).map((a) => `${a.cue} ${a.translation}`),
     ...(mb?.pitfalls || []),
+    ...(fp?.triggerSignals || []),
+    ...(fp?.pitfalls || []),
+    fp?.leadModel || '',
+    fp?.skeleton || '',
     ...(problemData?.calculation?.pitfallSummary || []),
     ...(problemData?.choice?.modeling?.features || []),
     problemData?.choice?.modeling?.motherModel || '',
   ];
-  return { subject, topic, queryText: parts.filter(Boolean).join(' ') };
+  return { subject, topic, fingerprint: fp || null, queryText: parts.filter(Boolean).join(' ') };
 }

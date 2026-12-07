@@ -9,9 +9,8 @@ import { listZipEntries, extractZipEntryText } from './zip.js';
 import { openPdf, inspectPdfDensity, extractPdfPagesWithLayout } from './pdf.js';
 import { detectPrintedPageFromFooter, resolvePrintedPage } from './workbook.js';
 import { normalizeProblem, defaultDomainForSubject } from './schema.js';
-import { saveClassicalPassage } from './classical.js';
 
-const MAIN_Q_LINE_RE = /^(?:第\s*(\d{1,3})\s*题|例\s*(\d{1,3})|(\d{1,3})\s*[.、．])/;
+const MAIN_Q_LINE_RE = /^(?:第\s*(\d{1,3})\s*题|例\s*(\d{1,3})|(\d{3})(?:\s+|(?=[如有一两三四五六七八九十在把将用从]))|(\d{1,3})\s*[.、．:：])/;
 const SUB_Q_LINE_RE = /^(?:[（(]\s*\d+\s*[)）]|[①②③④⑤⑥⑦⑧]|[A-D]\s*[.、．])/;
 
 function extractQuestionNumsFromLines(lines = []) {
@@ -20,9 +19,9 @@ function extractQuestionNumsFromLines(lines = []) {
   for (const ln of lines) {
     const s = String(ln || '').trim();
     if (!s || SUB_Q_LINE_RE.test(s)) continue;
-    const m = s.match(MAIN_Q_LINE_RE);
-    if (m) {
-      const n = String(m[1] || m[2] || m[3] || '').trim();
+      const m = s.match(MAIN_Q_LINE_RE);
+      if (m) {
+        const n = String(m[1] || m[2] || m[3] || m[4] || '').trim();
       if (n && Number(n) <= 120 && !seen.has(n)) {
         seen.add(n);
         nums.push(n);
@@ -305,8 +304,8 @@ export function queryMdBookSlice(book, { pageExpr = '', questionNum = '' } = {})
       if (isMainQ) {
         seenAnyQ = true;
         const m = s.match(MAIN_Q_LINE_RE);
-        const curNum = String(m[1] || m[2] || m[3] || '').trim();
-        inTargetQ = curNum === qNum;
+        const curNum = String(m[1] || m[2] || m[3] || m[4] || '').trim();
+        inTargetQ = curNum === qNum || (Number.isFinite(Number(curNum)) && Number.isFinite(Number(qNum)) && Number(curNum) === Number(qNum));
         if (inTargetQ) targetQLines.push(ln);
       } else if (!seenAnyQ) {
         passageLines.push(ln);
@@ -337,14 +336,19 @@ export function queryMdBookSlice(book, { pageExpr = '', questionNum = '' } = {})
       };
     }
   }
+  const qMetaMap = book?.questionMeta || {};
+  const qMeta = qNum
+    ? (qMetaMap[qNum] || qMetaMap[String(qNum).padStart(3, '0')] || qMetaMap[`${pageLabels[0]}:${Number(qNum)}`] || null)
+    : null;
   return {
     ok: true,
     bookName: book.bookName,
     printedPages: pageLabels,
     questionNum: qNum,
-    title: matchedPages[0].title,
+    title: qMeta?.title || matchedPages[0].title,
     text: extractedText,
     presetExtraction,
+    questionMeta: qMeta,
   };
 }
 
@@ -420,8 +424,16 @@ export async function saveQuestionSliceToBank(slice, { subject = 'chinese' } = {
         }),
   };
 
+  const qMeta = slice?.questionMeta || null;
+  const fp = qMeta?.fingerprint || null;
   const norm = normalizeProblem(rawProb);
-  const data = norm.ok ? norm.data : rawProb;
+  const data = norm.ok ? { ...norm.data, ...(fp ? { fingerprint: fp } : {}) } : rawProb;
+  if (qMeta?.vectorSvg && data.problem) {
+    data.problem.visual = { type: 'svg', svg: qMeta.vectorSvg };
+  }
+  if (fp?.leadModel && data.meta) {
+    data.meta.modules = [fp.leadModel];
+  }
   return db.saveProblem(data, { ocrText: slice.text });
 }
 
@@ -442,225 +454,48 @@ export async function deleteMdBook(bookId) {
   await db.delete('bookPackages', bookId);
 }
 
-/**
- * 预置 1 本《高考文言文精选（3篇示范书）》（印刷第 12 / 15 / 18 页），方便零配置直接按页调取并试跑提取
- */
-export async function seedDemoClassicalBook() {
-  const existing = await db.get('bookPackages', 'mdbook-demo-classical-3');
-  if (existing && existing.demoVersion === 2) return existing;
-
-  const pages = [
-    {
-      docPage: 1,
-      printedPage: 12,
-      title: '《左传·曹刿论战》',
-      questions: ['1', '2'],
-      bodyText: `### 《左传·曹刿论战》
-十年春，齐师伐我。公将战，曹刿请见。其乡人曰：“肉食者谋之，又何间焉？”刿曰：“肉食者鄙，未能远谋。”乃入见。问：“何以战？”公曰：“衣食所安，弗敢专也，必以分人。”对曰：“小惠未遍，民弗从也。”公曰：“牺牲玉帛，弗敢加也，必以信。”对曰：“小信未孚，神弗福也。”公曰：“小大之狱，虽不能察，必以情。”对曰：“忠之属也。可以一战。战则请从。”
-
-1. 下列加点词的解释，不正确的一项是（ ）
-A. 又何间焉（参与）
-B. 牺牲玉帛，弗敢加也（虚夸，夸大）
-C. 神弗福也（赐福，保佑）
-D. 小大之狱（监狱）
-2. 将文中画线句「何以战？」与「小大之狱，虽不能察，必以情」翻译成现代汉语。`,
-      presetExtraction: {
-        title: '《左传·曹刿论战》（第12页）',
-        source: '《高考文言文精选》第12页',
-        summary: '曹刿在齐国来犯前问战于鲁庄公，否定小惠与小信，肯定“以情断狱”方能取信于民而一战。',
-        whiteZoneNote: '已过滤人名（曹刿）、国名（齐）及普通常见词。',
-        points: [
-          {
-            category: 'shici',
-            term: '间',
-            sentence: '肉食者谋之，又何间焉？',
-            meaning: '参与（动词）',
-            misconception: '易按现代义误解为“间隔、中间”',
-          },
-          {
-            category: 'shici',
-            term: '狱',
-            sentence: '小大之狱，虽不能察，必以情。',
-            meaning: '诉讼案件（古今异义）',
-            misconception: '易按现代义误解为“监狱”',
-          },
-          {
-            category: 'huoyong',
-            term: '福',
-            sentence: '小信未孚，神弗福也。',
-            meaning: '名词作动词：赐福，保佑',
-            misconception: '表面是名词“福气”，直译会缺谓语',
-          },
-          {
-            category: 'syntax',
-            term: '何以战',
-            sentence: '问：“何以战？”',
-            meaning: '疑问代词宾语前置：应还原为「以何战（凭借什么作战）」',
-            misconception: '容易漏掉介词“以”的宾语前置语序',
-          },
-        ],
-        questionTraps: [
-          { label: '第1题 D项', trap: '以今律古，把古义“诉讼案件”偷换为现代义“监狱”。', linkedTerm: '狱' },
-        ],
-      },
-    },
-    {
-      docPage: 2,
-      printedPage: 15,
-      title: '《史记·鸿门宴》',
-      questions: ['1', '2'],
-      bodyText: `### 《史记·鸿门宴》
-沛公旦日从百余骑来见项王，至鸿门，谢曰：“臣与将军戮力而攻秦，将军战河北，臣战河南，然不自意能先入关破秦，得复见将军于此。今者有小人之言，令将军与臣有郤。”……项庄拔剑起舞，项伯亦拔剑起舞，常以身翼蔽沛公，庄不得击。张良出，要项伯。项伯即入见沛公。沛公曰：“君安与项伯有故？”张良曰：“秦时与臣游，项伯杀人，臣活之。”
-
-1. 下列对加点词的理解，有误的一项是（ ）
-A. 沛公旦日从百余骑（使……跟从，带领）
-B. 常以身翼蔽沛公（像翅膀一样）
-C. 项伯杀人，臣活之（使……活下来）
-D. 令将军与臣有郤（离开）
-2. 翻译「项伯杀人，臣活之」与「常以身翼蔽沛公」。`,
-      presetExtraction: {
-        title: '《史记·鸿门宴》（第15页）',
-        source: '《高考文言文精选》第15页',
-        summary: '刘邦率骑赴鸿门赔礼化解猜忌，宴席舞剑暗藏杀机，项伯护佑、张良道出旧日救命之恩。',
-        whiteZoneNote: '已过滤人名（沛公、项王、项庄、项伯、张良）及地名（鸿门、河北、河南）。',
-        points: [
-          {
-            category: 'shici',
-            term: '郤',
-            sentence: '令将军与臣有郤。',
-            meaning: '通“隙”，隔阂、嫌怨',
-            misconception: '易误看成“退却”或“离开”',
-          },
-          {
-            category: 'huoyong',
-            term: '活',
-            sentence: '项伯杀人，臣活之。',
-            meaning: '动词使动用法：使……活下来（救活了他）',
-            misconception: '易直译成“我活着他”，主宾逻辑不通',
-          },
-          {
-            category: 'huoyong',
-            term: '翼',
-            sentence: '常以身翼蔽沛公，庄不得击。',
-            meaning: '名词作状语：像鸟张开翅膀一样（遮护）',
-            misconception: '易按名词“翅膀”直译漏掉比喻状语',
-          },
-          {
-            category: 'huoyong',
-            term: '从',
-            sentence: '沛公旦日从百余骑来见项王。',
-            meaning: '动词使动用法：使……跟从（带领一百多骑兵）',
-            misconception: '易误解为“跟从一百多骑兵”导致主从颠倒',
-          },
-        ],
-        questionTraps: [
-          { label: '第1题 D项', trap: '把通假字「郤（通隙，隔阂）」望文生义曲解为“离开”。', linkedTerm: '郤' },
-        ],
-      },
-    },
-    {
-      docPage: 3,
-      printedPage: 18,
-      title: '《后汉书·张衡传》',
-      questions: ['1', '2'],
-      bodyText: `### 《后汉书·张衡传》
-衡少善属文，游于三辅，因入京师，观太学，遂通五经，贯六艺。虽才高于世，而无骄尚之情。常从容淡静，不好交接俗人。永元中，举孝廉不行，连辟公府不就。大将军邓骘奇其才，累召不应。……阳嘉元年，复造候风地动仪。以精铜铸成，员径八尺，合盖隆起，形似酒尊，饰以篆文山龟鸟兽之形。
-
-1. 下列句子中加点词的用法与解释，错误的一项是（ ）
-A. 衡少善属文（连缀，撰写）
-B. 连辟公府不就（躲避）
-C. 大将军邓骘奇其才（认为……奇特）
-D. 累召不应（屡次）
-2. 翻译「饰以篆文山龟鸟兽之形」与「大将军邓骘奇其才」。`,
-      presetExtraction: {
-        title: '《后汉书·张衡传》（第18页）',
-        source: '《高考文言文精选》第18页',
-        summary: '张衡博学淡泊，屡辞征辟，后精造候风地动仪并饰以精细纹样。',
-        whiteZoneNote: '已过滤人名（张衡、邓骘）、年号地名（永元、阳嘉、三辅、京师）及官职名称。',
-        points: [
-          {
-            category: 'shici',
-            term: '辟',
-            sentence: '举孝廉不行，连辟公府不就。',
-            meaning: '征召（由中央官署征召做官，读 bì）',
-            misconception: '易按现代义误解为“躲避、开辟”',
-          },
-          {
-            category: 'huoyong',
-            term: '奇',
-            sentence: '大将军邓骘奇其才，累召不应。',
-            meaning: '形容词意动用法：以……为奇（认为他的才能出众）',
-            misconception: '易直译成形容词“奇怪的才能”，缺少谓语',
-          },
-          {
-            category: 'syntax',
-            term: '饰以篆文山龟鸟兽之形',
-            sentence: '饰以篆文山龟鸟兽之形。',
-            meaning: '状语后置句：还原为「以篆文山龟鸟兽之形饰（用篆文和山龟鸟兽的图案装饰）」',
-            misconception: '易漏翻介词结构后置导致语序别扭',
-          },
-        ],
-        questionTraps: [
-          { label: '第1题 B项', trap: '人物传记高频官职动词「辟（征召）」被偷换为现代义“躲避”。', linkedTerm: '辟' },
-        ],
-      },
-    },
-  ];
-
-  const bookName = '《高考文言文精选》';
-  const fullMarkdown = buildFullMarkdown(bookName, pages);
-  const demoBook = {
-    id: 'mdbook-demo-classical-3',
-    kind: 'md_book',
-    demoVersion: 2,
-    bookName,
-    subject: 'chinese',
-    sourceType: 'builtin_demo',
-    originalSize: 1850000,
-    markdownSize: new Blob([fullMarkdown]).size,
-    baseDocPage: 1,
-    basePrintedPage: 12,
-    pageCount: pages.length,
-    pages,
-    fullMarkdown,
-    isDemo: true,
-    syncStatus: 'local_only',
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  };
-  await db.put('bookPackages', demoBook);
-  return demoBook;
+async function cleanupLegacyPilotData() {
+  for (const oldBookId of [
+    'mdbook-demo-classical-3',
+    'mdbook-pilot-phy-1-10',
+    'mdbook-pilot-math-1-10',
+    'mdbook-pilot-cn-190-200',
+  ]) {
+    await db.delete('bookPackages', oldBookId).catch(() => {});
+  }
+  try {
+    if (!localStorage.getItem('siyan_pilot_cleaned_v1')) {
+      const allProbs = await db.getAll('problems').catch(() => []);
+      for (const p of allProbs) {
+        if (
+          p?.id &&
+          (/^PHY-phy_jingdian_mingti-Q00[1-9]$/.test(p.id) || /^MATH-math_sxyl_daoshu-P0(?:04|05|07|08|10)-/.test(p.id))
+        ) {
+          await db.deleteProblem(p.id).catch(() => {});
+        }
+      }
+      localStorage.setItem('siyan_pilot_cleaned_v1', '1');
+    }
+  } catch { /* ignore */ }
 }
 
-const TODAY_CL_SEED_FLAG = 'siyan_seed_today_cl_20261207_v1';
+async function seedPilotMdBooks() {
+  try {
+    const resp = await fetch('./assets/bank/full_md_books.json', { cache: 'no-store' });
+    if (!resp.ok) return;
+    const books = await resp.json();
+    if (!Array.isArray(books)) return;
+    for (const b of books) {
+      if (b && b.id) await db.put('bookPackages', b);
+    }
+  } catch { /* ignore */ }
+}
 
 /**
- * 将今天（2026-12-07）的 3 篇文言文核心字词句（11 条）灌入「带我精读 · 当天快刷」与「认知自测本」
+ * 清理旧试跑/示范书目，并确保 3 本 MinerU 全书电子书架就绪
  */
-export async function seedTodayClassicalPassages() {
-  try {
-    if (localStorage.getItem(TODAY_CL_SEED_FLAG) === '1') return;
-  } catch {}
-
-  const book = await seedDemoClassicalBook();
-  const pages = Array.isArray(book?.pages) ? book.pages : [];
-  const existing = await db.getAll('passages').catch(() => []);
-  const existingTitles = new Set(existing.map((p) => p.title));
-
-  for (let i = 0; i < pages.length; i++) {
-    const pg = pages[i];
-    const preset = pg?.presetExtraction;
-    if (!preset || !Array.isArray(preset.points) || !preset.points.length) continue;
-    if (existingTitles.has(preset.title)) continue;
-    await saveClassicalPassage(preset, {
-      rawText: pg.bodyText || '',
-      isDemo: false,
-      demoId: `cl-today-20261207-${i + 1}`,
-      demoVersion: 1,
-    });
-  }
-
-  try {
-    localStorage.setItem(TODAY_CL_SEED_FLAG, '1');
-  } catch {}
+export async function seedDemoClassicalBook() {
+  await cleanupLegacyPilotData();
+  await seedPilotMdBooks();
+  return null;
 }
