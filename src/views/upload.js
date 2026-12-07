@@ -23,7 +23,7 @@ import {
   convertFileToMarkdownBook,
   saveMdBook,
   formatBytes,
-} from '../core/md-books.js';
+} from '../core/md-books.js?v=4';
 import { icon } from '../components/icons.js';
 import { toast } from '../components/toast.js';
 import { openSettingsDrawer } from '../components/settings-drawer.js';
@@ -34,7 +34,7 @@ import { openQueueModal } from '../components/queue-modal.js';
 const MAX_FILES = 10;
 
 export async function renderUploadView(rootEl) {
-  let activeTab = 'api';
+  let activeTab = location.hash.includes('tab=ebook') ? 'ebook' : 'api';
   const items = []; // { id, name, blob, url, size, origSize }
   let refImage = null; // { blob, url, size }
   let pasteImage = null; // { blob, url, size, name }
