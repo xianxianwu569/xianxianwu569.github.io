@@ -23,7 +23,7 @@ import {
   convertFileToMarkdownBook,
   saveMdBook,
   formatBytes,
-} from '../core/md-books.js';
+} from '../core/md-books.js?v=5';
 import { icon } from '../components/icons.js';
 import { toast } from '../components/toast.js';
 import { openSettingsDrawer } from '../components/settings-drawer.js';
@@ -34,7 +34,7 @@ import { openQueueModal } from '../components/queue-modal.js';
 const MAX_FILES = 10;
 
 export async function renderUploadView(rootEl) {
-  let activeTab = 'api';
+  let activeTab = location.hash.includes('tab=ebook') ? 'ebook' : 'api';
   const items = []; // { id, name, blob, url, size, origSize }
   let refImage = null; // { blob, url, size }
   let pasteImage = null; // { blob, url, size, name }
@@ -584,7 +584,7 @@ export async function renderUploadView(rootEl) {
     };
 
     const pageRangeHint = curBook?.pages?.length
-      ? `本书页码范围：第 ${curBook.pages[0].printedPage}–${curBook.pages[curBook.pages.length - 1].printedPage} 页（共 ${curBook.pages.length} 页）`
+      ? `本书已有页码：第 ${curBook.pages.map((p) => p.printedPage).join('、')} 页`
       : '请先导入 MinerU 压缩后的电子书（.md / .zip）';
 
     return h(
@@ -651,22 +651,59 @@ export async function renderUploadView(rootEl) {
                 bookState.savingQ = true;
                 renderCurrentTab();
                 try {
+                  const cfg = settings.get();
+                  const subj = curBook.subject || 'auto';
+                  if (cfg.apiKey) {
+                    toast('正在调用 AI 深度分析并生成解析，请稍候…', 'info', 4000);
+                    const tags = inferTagsFromText(slice.text);
+                    const [snips, idx] = await Promise.all([
+                      retrieveSnippets({ text: slice.text, tags, subject: subj, limit: 3 }).catch(() => []),
+                      getKbIndex(10, subj).catch(() => []),
+                    ]);
+                    const res = await generateProblemViaApi({
+                      images: [],
+                      text: slice.text,
+                      subject: subj,
+                      kbSnippets: snips,
+                      kbIndex: idx,
+                    });
+                    if (res.ok && res.data) {
+                      const qMeta = slice.questionMeta;
+                      if (qMeta?.fingerprint) res.data.fingerprint = qMeta.fingerprint;
+                      if (qMeta?.vectorSvg && res.data.problem && !res.data.problem.visual) {
+                        res.data.problem.visual = { type: 'svg', svg: qMeta.vectorSvg };
+                      }
+                      const srcLabel = `${slice.bookName} 第${slice.printedPages.join('–')}页${slice.questionNum ? ` 第${slice.questionNum}题` : ''}`;
+                      const id = await ingestProblem(res.data, [], { source: srcLabel });
+                      toast('AI 解析完成并已加入题库，正在打开精析页…', 'ok', 3200);
+                      location.hash = `#/learn/${encodeURIComponent(id)}`;
+                      return;
+                    }
+                    toast(`AI 解析未成功（${res.error || '未知错误'}），已先保存原书内容`, 'info', 4500);
+                  }
                   const rec = await saveQuestionSliceToBank(slice, { subject: curBook.subject || 'chinese' });
-                  toast(`已直接录入错题库：《${rec.title}》（已排入 4 轮复习）`, 'ok', 3800);
+                  toast(
+                    cfg.apiKey
+                      ? `已录入：《${rec.title}》`
+                      : `已录入《${rec.title}》（未填 API Key，已提取原书内容；填写 Key 后可自动 AI 解析）`,
+                    'ok',
+                    3800
+                  );
+                  location.hash = `#/learn/${encodeURIComponent(rec.id)}`;
                 } catch (err) {
-                  console.error('[saveQuestionSliceToBank]', err);
-                  toast(`录入失败：${err?.message || err}`, 'err', 4500);
+                  console.error('[analyzeAndSaveSlice]', err);
+                  toast(`分析录入失败：${err?.message || err}`, 'err', 4500);
                 } finally {
                   bookState.savingQ = false;
-                  renderCurrentTab();
+                  if (!disposed) renderCurrentTab();
                 }
               },
             },
             bookState.savingQ
-              ? '正在录入错题库…'
+              ? '正在分析并加入题库…'
               : bookState.selectedQNum
-                ? `直接录入第 ${bookState.selectedQNum} 题到错题库`
-                : '直接录入所选页到错题库'
+                ? `分析并加入第 ${bookState.selectedQNum} 题`
+                : '分析并加入所选页'
           ),
           h(
             'button',
