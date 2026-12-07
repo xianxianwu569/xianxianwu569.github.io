@@ -5,7 +5,7 @@ import { db } from './core/db.js';
 import { seedDemosToDB } from './data/demos/index.js';
 import { seedPastPapersToDB } from './core/past-papers.js';
 import { seedClassicalDemo } from './core/classical.js';
-import { mountTopbar } from './components/topbar.js?v=4';
+import { mountTopbar } from './components/topbar.js?v=5';
 import { toast } from './components/toast.js';
 import { createRouter } from './router.js';
 import { renderHomeView } from './views/home.js?v=5';
