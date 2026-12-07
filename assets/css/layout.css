@@ -51,8 +51,11 @@
   .brand-mark { width: 24px; height: 24px; }
   .nav-link { padding: 0 5px; gap: 3px; font-size: 13px; flex: none; }
   .nav-link .badge { min-width: 16px; height: 16px; font-size: 10.5px; padding: 0 4px; }
+  .brand-desktop-tail { display: none; }
+  .mode-pill { display: none; }
   .gear-btn { width: 34px; min-width: 34px; }
 }
+@media (min-width: 561px) { .mode-pill .mode-short { display: none; } }
 
 /* ---------- 遮罩 / 抽屉 / 弹窗 ---------- */
 .scrim {
