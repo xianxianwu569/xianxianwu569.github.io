@@ -78,7 +78,6 @@ async function boot() {
 
   try {
     await cleanupLegacyDataOnce();
-    await pullFromCloud({ force: false });
     initCloudSync();
   } catch (err) {
     console.warn('[boot]', err);
@@ -101,6 +100,7 @@ async function boot() {
   ]);
 
   router.start();
+  pullFromCloud({ force: false }).catch(() => {});
 }
 
 if (document.readyState === 'loading') {
