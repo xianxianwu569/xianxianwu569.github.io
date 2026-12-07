@@ -575,7 +575,7 @@ export async function renderUploadView(rootEl) {
         Number(bookState.endPage) > Number(bookState.startPage)
           ? `${bookState.startPage}-${bookState.endPage}`
           : String(bookState.startPage);
-      const slice = queryMdBookSlice(curBook, { pageExpr, questionNum: '' });
+      const slice = queryMdBookSlice(curBook, { pageExpr, questionNum: bookState.selectedQNum });
       if (!slice.ok) {
         toast(slice.error, 'info', 3500);
         return null;
@@ -584,7 +584,7 @@ export async function renderUploadView(rootEl) {
     };
 
     const pageRangeHint = curBook?.pages?.length
-      ? `本书已有页码：第 ${curBook.pages.map((p) => p.printedPage).join('、')} 页`
+      ? `本书页码范围：第 ${curBook.pages[0].printedPage}–${curBook.pages[curBook.pages.length - 1].printedPage} 页（共 ${curBook.pages.length} 页）`
       : '请先导入 MinerU 压缩后的电子书（.md / .zip）';
 
     return h(
@@ -628,7 +628,8 @@ export async function renderUploadView(rootEl) {
             endInp,
             h('span', { className: 'muted', style: { fontSize: '13px' } }, '页')
           )
-        )
+        ),
+        h('div', { className: 'wb-field' }, h('label', null, '选择第几题'), qSelect)
       ),
       h(
         'div',
