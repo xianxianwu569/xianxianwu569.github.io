@@ -378,8 +378,8 @@ export function getQuestionNumbersInRange(book, startPage, endPage) {
  */
 export async function saveQuestionSliceToBank(slice, { subject = 'chinese' } = {}) {
   const rawStr = String(slice?.text || '');
-  // 分离原书自带的「思路分析 / 满分解答 / 精要点评」与题干
-  const splitMatch = rawStr.match(/(?:^|\n)(思路分析|满分解答|精要点评|【解析】|解析[:：])/);
+  // 分离原书自带的「思路分析 / 满分解答 / 精要点评」（兼容 ### 标题与纯文本行）
+  const splitMatch = rawStr.match(/(?:^|\n)\s*#{0,6}\s*(思路分析|满分解答|精要点评|【解析】|解析[:：])/);
   const stemPart = splitMatch ? rawStr.slice(0, splitMatch.index) : rawStr;
   const analysisPart = splitMatch ? rawStr.slice(splitMatch.index).trim() : '';
 
@@ -396,7 +396,7 @@ export async function saveQuestionSliceToBank(slice, { subject = 'chinese' } = {
     }
   }
   const extractSection = (label) => {
-    const re = new RegExp(`(?:^|\\n)${label}\\s*\\n([\\s\\S]*?)(?=\\n(?:思路分析|满分解答|精要点评|<!--)|$)`);
+    const re = new RegExp(`(?:^|\\n)\\s*#{0,6}\\s*${label}\\s*\\n([\\s\\S]*?)(?=\\n\\s*#{0,6}\\s*(?:思路分析|满分解答|精要点评)|\\n<!--|$)`);
     const m = analysisPart.match(re);
     return m && m[1] ? m[1].replace(/!\[[^\]]*\]\([^)]+\)/g, '').trim() : '';
   };
