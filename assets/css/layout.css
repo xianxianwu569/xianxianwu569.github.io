@@ -43,19 +43,21 @@
 @media (max-width: 560px) {
   :root { --topbar-h: 56px; }
   .container { padding: 0 16px; }
-  .topbar-inner { gap: 12px; }
-  .topbar-left { gap: 2px; }
-  .topbar-right { gap: 4px; flex: none; }
-  .brand { font-size: 15.5px; gap: 5px; padding-right: 2px; }
-  .brand-mark { width: 24px; height: 24px; }
-  .nav-link { padding: 0 5px; gap: 3px; font-size: 13px; }
+  .topbar-inner { gap: 8px; }
+  .topbar-left { flex: 1 1 auto; min-width: 0; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .topbar-left::-webkit-scrollbar { display: none; }
+  .topbar-right { gap: 2px; flex: none; margin-left: 6px; }
+  .brand { font-size: 15.5px; gap: 5px; padding-right: 2px; flex: none; }
+  .brand-mark { width: 26px; height: 26px; }
+  .nav-link { padding: 0 6px; gap: 4px; font-size: 13.5px; flex: none; }
   .nav-link .badge { min-width: 16px; height: 16px; font-size: 10.5px; padding: 0 4px; }
-  .mode-pill { padding: 0 8px; font-size: 11.5px; min-height: 34px; margin-left: 4px; }
+  .mode-pill { padding: 0 8px; font-size: 11.5px; min-height: 34px; flex: none; }
   .mode-pill .mode-long { display: none; }
   .gear-btn { width: 34px; min-width: 34px; }
 }
 @media (min-width: 561px) { .mode-pill .mode-short { display: none; } }
 @media (max-width: 480px) { .brand-text-tail { display: none; } }
+@media (max-width: 440px) { .brand > span:not(.brand-mark) { display: none; } }
 
 /* ---------- 遮罩 / 抽屉 / 弹窗 ---------- */
 .scrim {
