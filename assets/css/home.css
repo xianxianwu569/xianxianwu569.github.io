@@ -81,8 +81,9 @@
 .plan-list li + li { margin-top: 4px; }
 
 @media (max-width: 560px) {
-  .hero { padding: 40px 0 26px; }
-  .hero-sub { margin-top: 16px; }
+  .hero { padding: 36px 0 24px; }
+  .hero-title { font-size: clamp(28px, 8.2vw, 34px); line-height: 1.24; }
+  .hero-sub { margin-top: 14px; font-size: 15px; }
   .hero-anchor { margin-top: 18px; }
   .entry { padding: 18px 16px; gap: 14px; min-height: 0; }
   .entry-title { font-size: 19.5px; }
