@@ -5,16 +5,16 @@ import { db } from './core/db.js';
 import { seedDemosToDB } from './data/demos/index.js';
 import { seedPastPapersToDB } from './core/past-papers.js';
 import { seedClassicalDemo } from './core/classical.js';
-import { mountTopbar } from './components/topbar.js?v=4';
+import { mountTopbar } from './components/topbar.js?v=5';
 import { toast } from './components/toast.js';
 import { createRouter } from './router.js';
-import { renderHomeView } from './views/home.js?v=3';
+import { renderHomeView } from './views/home.js?v=4';
 import { renderUploadView } from './views/upload.js?v=5';
 import { renderLearnView } from './views/learn.js?v=10';
 import { renderLibraryView } from './views/library/index.js?v=33';
 import { renderProblemDetailView } from './views/library/detail.js';
 import { renderRetestView } from './views/library/retest.js?v=5';
-import { renderReadView } from './views/read/index.js?v=10';
+import { renderReadView } from './views/read/index.js?v=11';
 import { renderPassageDetailView } from './views/read/passage.js?v=4';
 
 async function boot() {

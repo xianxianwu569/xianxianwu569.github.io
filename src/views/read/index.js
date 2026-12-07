@@ -731,11 +731,11 @@ export async function renderReadView(rootEl, { tab } = {}) {
           } finally {
             busy = false;
             apiBtn.disabled = false;
-            apiBtn.textContent = 'AI 先行排查难点（过滤常见词 · 待你挑选）';
+            apiBtn.textContent = 'AI 排查 · 待你挑选';
           }
         },
       },
-      'AI 先行排查难点（过滤常见词 · 待你挑选）'
+      'AI 排查 · 待你挑选'
     );
 
     const manualOnlyBtn = h(

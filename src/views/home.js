@@ -21,12 +21,6 @@ export async function renderHomeView(rootEl) {
     'section',
     { className: 'hero' },
     h(
-      'div',
-      { className: 'hero-eyebrow' },
-      h('span', { className: 'dot', 'aria-hidden': 'true' }),
-      '纯前端 · 暖纸质教研讲义 · 零后端隐私留存本机'
-    ),
-    h(
       'h1',
       { className: 'hero-title' },
       '自学卡住了，',

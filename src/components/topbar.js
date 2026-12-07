@@ -53,9 +53,9 @@ export function mountTopbar(rootEl) {
           { className: 'topbar-left' },
           h(
             'a',
-            { href: '#/', className: 'brand', 'aria-label': '思彦自学台首页' },
+            { href: '#/', className: 'brand', 'aria-label': '思彦自学首页' },
             h('span', { className: 'brand-mark', html: icon('leaf'), style: { color: '#F6F5F0' } }),
-            h('span', null, '思彦', h('span', { className: 'brand-text-tail' }, '自学台'))
+            h('span', null, '思彦', h('span', { className: 'brand-text-tail' }, '自学'))
           ),
           h(
             'a',
