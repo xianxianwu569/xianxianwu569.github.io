@@ -517,7 +517,7 @@ export async function renderUploadView(rootEl) {
         h(
           'option',
           { value: b.id, selected: b.id === (curBook?.id || '') },
-          `${b.bookName}（${b.pageCount || b.pages?.length || 0} 页 · ${formatBytes(b.markdownSize || 0)}）`
+          String(b.bookName || '').replace(/（全本[^）]*）/g, '').trim()
         )
       )
     );
@@ -584,7 +584,7 @@ export async function renderUploadView(rootEl) {
     };
 
     const pageRangeHint = curBook?.pages?.length
-      ? `本书已有页码：第 ${curBook.pages.map((p) => p.printedPage).join('、')} 页`
+      ? `页码范围：第 ${curBook.pages[0].printedPage}–${curBook.pages[curBook.pages.length - 1].printedPage} 页`
       : '请先导入 MinerU 压缩后的电子书（.md / .zip）';
 
     return h(
