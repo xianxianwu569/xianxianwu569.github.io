@@ -128,6 +128,97 @@ export function openSettingsDrawer() {
     '保存设置'
   );
 
+  const BACKUP_STORES = ['problems', 'progress', 'reviews', 'cards', 'notes', 'passages', 'classicalPoints', 'pastPapers'];
+
+  const exportBackupBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-soft btn-sm',
+      onClick: async () => {
+        exportBackupBtn.disabled = true;
+        exportBackupBtn.textContent = '打包中…';
+        try {
+          const stores = {};
+          let total = 0;
+          for (const s of BACKUP_STORES) {
+            const rows = await db.getAll(s).catch(() => []);
+            stores[s] = rows;
+            total += rows.length;
+          }
+          const payload = {
+            app: 'siyan-study-site',
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            passedPaperIds: JSON.parse(localStorage.getItem('siyan_pp_passed_v1') || '[]'),
+            stores,
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const ts = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+          a.href = url;
+          a.download = `siyan-backup-${ts}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          toast(`已导出全站备份（共 ${total} 条记录）`, 'ok');
+        } catch (err) {
+          toast(`导出失败：${err?.message || err}`, 'err');
+        } finally {
+          exportBackupBtn.disabled = false;
+          exportBackupBtn.textContent = '导出全站备份 (.json)';
+        }
+      },
+    },
+    '导出全站备份 (.json)'
+  );
+
+  const importBackupInput = h('input', {
+    type: 'file',
+    accept: '.json,application/json',
+    style: { display: 'none' },
+    onChange: async () => {
+      const f = importBackupInput.files?.[0];
+      importBackupInput.value = '';
+      if (!f) return;
+      try {
+        const parsed = JSON.parse(await f.text());
+        const stores = parsed?.stores || {};
+        let restored = 0;
+        for (const s of BACKUP_STORES) {
+          const rows = Array.isArray(stores[s]) ? stores[s] : [];
+          for (const row of rows) {
+            if (row && typeof row === 'object') {
+              await db.put(s, row).catch(() => {});
+              restored += 1;
+            }
+          }
+        }
+        if (Array.isArray(parsed?.passedPaperIds)) {
+          const prev = JSON.parse(localStorage.getItem('siyan_pp_passed_v1') || '[]');
+          const merged = Array.from(new Set([...(Array.isArray(prev) ? prev : []), ...parsed.passedPaperIds]));
+          localStorage.setItem('siyan_pp_passed_v1', JSON.stringify(merged));
+        }
+        toast(`已合并恢复 ${restored} 条记录（含错题与文言文精读），即将刷新`, 'ok', 2800);
+        setTimeout(() => location.reload(), 700);
+      } catch (err) {
+        toast(`恢复失败：${err?.message || err}`, 'err');
+      }
+    },
+  });
+
+  const importBackupBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-outline btn-sm',
+      onClick: () => importBackupInput.click(),
+    },
+    '导入恢复备份 (.json)'
+  );
+
   const clearBtn = h(
     'button',
     {
@@ -218,7 +309,15 @@ export function openSettingsDrawer() {
       ),
       h(
         'div',
-        { style: { marginTop: '28px', paddingTop: '18px', borderTop: '1px dashed var(--line-2)' } },
+        { style: { marginTop: '24px', paddingTop: '16px', borderTop: '1px dashed var(--line-2)' } },
+        h('div', { style: { fontSize: '13.5px', fontWeight: 700, marginBottom: '6px' } }, '跨设备同步（电脑 ↔ 手机全站备份）'),
+        h(
+          'p',
+          { className: 'muted', style: { fontSize: '12.5px', lineHeight: 1.6, marginBottom: '10px' } },
+          '导出包含错题本、复习进度、笔记与「带我精读」文言文篇目/字词句的完整备份文件，发送到手机导入即可同步。'
+        ),
+        importBackupInput,
+        h('div', { className: 'row', style: { gap: '8px', flexWrap: 'wrap', marginBottom: '16px' } }, exportBackupBtn, importBackupBtn),
         clearBtn
       )
     ),
