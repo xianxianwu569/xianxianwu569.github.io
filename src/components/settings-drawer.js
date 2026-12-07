@@ -115,6 +115,7 @@ export function openSettingsDrawer() {
         syncStatusEl.textContent = res.message || (res.ok ? '同步完成' : '同步失败');
         syncStatusEl.style.color = res.ok ? 'var(--pine)' : 'var(--err)';
         toast(res.message || (res.ok ? '云同步完成' : '云同步失败'), res.ok ? 'ok' : 'err');
+        if (res.ok && res.action === 'pulled') setTimeout(() => location.reload(), 400);
       },
     },
     '立即同步'
@@ -149,6 +150,7 @@ export function openSettingsDrawer() {
         syncStatusEl.textContent = res.message || (res.ok ? '已拉取' : '拉取失败');
         syncStatusEl.style.color = res.ok ? 'var(--pine)' : 'var(--err)';
         toast(res.message || (res.ok ? '已从云端拉取' : '拉取失败'), res.ok ? 'ok' : 'err');
+        if (res.ok && res.action === 'pulled') setTimeout(() => location.reload(), 400);
       },
     },
     '拉取覆盖本机'
