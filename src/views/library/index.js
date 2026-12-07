@@ -11,7 +11,7 @@ import { downloadJSON, dateStamp } from '../../core/download.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
 import { openModal } from '../../components/modal.js';
-import { renderBankTab } from './bank.js?v=13';
+import { renderBankTab } from './bank.js?v=16';
 import { renderReviewTab } from './review.js?v=12';
 import { renderCardsTab } from './cards.js?v=17';
 

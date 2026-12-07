@@ -6,7 +6,7 @@
 import { h, clear } from '../../core/dom.js';
 import { db } from '../../core/db.js';
 import { OTHER_BOARD, classifyBoards, getBoardsForSubject } from '../../core/boards.js';
-import { inferPhysicsModelKey, getPhysicsModelMeta, buildQueryFromProblem } from '../../core/past-papers.js';
+import { inferPhysicsModelKey, getPhysicsModelMeta, buildQueryFromProblem, importBankBundleToDb } from '../../core/past-papers.js';
 import { SUBJECTS, ERROR_TYPES, normalizeErrorType, inferSubject, getSubjectLabel, getDomainConfig, getTypeLabel } from '../../core/schema.js';
 import { isDue, fmtDate } from '../../core/review.js';
 import { formatSize } from '../../core/image-utils.js';
@@ -159,10 +159,30 @@ export async function renderBankTab(rootEl, { rerender, refreshCounts } = {}) {
     });
     const n = selected.size;
     toolbar.appendChild(h('label', { className: 'bank-selall' }, cb, h('span', { 'data-testid': 'sel-count' }, `全选（已选 ${n} 题）`)));
+    const fileInput = h('input', {
+      type: 'file',
+      accept: '.json,application/json',
+      style: { display: 'none' },
+      onChange: async () => {
+        const f = fileInput.files?.[0];
+        if (!f) return;
+        try {
+          const bundle = JSON.parse(await f.text());
+          const cnt = await importBankBundleToDb(bundle);
+          toast(`已导入 ${cnt} 道题（含矢量图与基因指纹）`, 'ok');
+          await refreshCounts?.();
+          rerender();
+        } catch (err) {
+          toast(`导入失败：${err.message}`, 'err');
+        }
+      },
+    });
+    toolbar.appendChild(fileInput);
     toolbar.appendChild(
       h(
         'div',
-        { className: 'row' },
+        { className: 'row', style: { flexWrap: 'wrap', gap: '6px' } },
+        h('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: () => fileInput.click() }, '导入题库包 JSON'),
         h('button', { type: 'button', className: 'btn btn-primary btn-sm', disabled: n === 0, 'data-testid': 'export-selected', onClick: openExportModal }, '导出所选（空白版 / 含解答版）'),
         h('button', { type: 'button', className: 'btn btn-danger btn-sm', disabled: n === 0, 'data-testid': 'delete-selected', onClick: confirmDelete }, '删除所选')
       )
