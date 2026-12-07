@@ -9,6 +9,7 @@ import { listZipEntries, extractZipEntryText } from './zip.js';
 import { openPdf, inspectPdfDensity, extractPdfPagesWithLayout } from './pdf.js';
 import { detectPrintedPageFromFooter, resolvePrintedPage } from './workbook.js';
 import { normalizeProblem, defaultDomainForSubject } from './schema.js';
+import { saveClassicalPassage } from './classical.js';
 
 const MAIN_Q_LINE_RE = /^(?:第\s*(\d{1,3})\s*题|例\s*(\d{1,3})|(\d{1,3})\s*[.、．])/;
 const SUB_Q_LINE_RE = /^(?:[（(]\s*\d+\s*[)）]|[①②③④⑤⑥⑦⑧]|[A-D]\s*[.、．])/;
@@ -629,4 +630,37 @@ D. 累召不应（屡次）
   };
   await db.put('bookPackages', demoBook);
   return demoBook;
+}
+
+const TODAY_CL_SEED_FLAG = 'siyan_seed_today_cl_20261207_v1';
+
+/**
+ * 将今天（2026-12-07）的 3 篇文言文核心字词句（11 条）灌入「带我精读 · 当天快刷」与「认知自测本」
+ */
+export async function seedTodayClassicalPassages() {
+  try {
+    if (localStorage.getItem(TODAY_CL_SEED_FLAG) === '1') return;
+  } catch {}
+
+  const book = await seedDemoClassicalBook();
+  const pages = Array.isArray(book?.pages) ? book.pages : [];
+  const existing = await db.getAll('passages').catch(() => []);
+  const existingTitles = new Set(existing.map((p) => p.title));
+
+  for (let i = 0; i < pages.length; i++) {
+    const pg = pages[i];
+    const preset = pg?.presetExtraction;
+    if (!preset || !Array.isArray(preset.points) || !preset.points.length) continue;
+    if (existingTitles.has(preset.title)) continue;
+    await saveClassicalPassage(preset, {
+      rawText: pg.bodyText || '',
+      isDemo: false,
+      demoId: `cl-today-20261207-${i + 1}`,
+      demoVersion: 1,
+    });
+  }
+
+  try {
+    localStorage.setItem(TODAY_CL_SEED_FLAG, '1');
+  } catch {}
 }

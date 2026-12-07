@@ -4,6 +4,7 @@
 import { db } from './core/db.js';
 import { inferSubject } from './core/schema.js';
 import { deleteClassicalPassage } from './core/classical.js';
+import { seedTodayClassicalPassages } from './core/md-books.js';
 import { mountTopbar } from './components/topbar.js?v=6';
 import { toast } from './components/toast.js';
 import { createRouter } from './router.js';
@@ -73,6 +74,7 @@ async function boot() {
 
   try {
     await cleanupLegacyDataOnce();
+    await seedTodayClassicalPassages();
   } catch (err) {
     console.warn('[cleanup]', err);
   }
