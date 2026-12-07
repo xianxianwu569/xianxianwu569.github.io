@@ -243,7 +243,11 @@
   padding: 20px 22px;
   display: grid;
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
+.cl-capture-card > * { min-width: 0; max-width: 100%; }
 .cl-rule-strip {
   background: var(--paper-2);
   border: 1px dashed var(--line-2);
@@ -356,10 +360,24 @@
   .cl-stat { padding: 11px 10px; }
   .cl-stat-num { font-size: 21px; }
   .cl-stat-label { font-size: 11.5px; }
-  .cl-stage { padding: 16px; }
+  .cl-stage { padding: 16px; min-width: 0; max-width: 100%; overflow: hidden; }
   .cl-sentence { font-size: 19px; }
   .cl-point-grid { grid-template-columns: 1fr; }
   .cl-drill-hero { padding: 15px 16px; }
-  .cl-capture-card { padding: 16px; }
-  .cl-archive-card { padding: 15px 16px; }
+  .cl-capture-card { padding: 14px; }
+  .cl-capture-card .btn,
+  .cl-stage .btn,
+  .cl-drill-hero .btn {
+    white-space: normal;
+    text-align: center;
+    height: auto;
+    min-height: 42px;
+    padding: 8px 12px;
+    max-width: 100%;
+  }
+  .cl-capture-card .wb-cal-bar { padding: 10px; min-width: 0; max-width: 100%; }
+  .cl-capture-card select.input,
+  .cl-capture-card input.input { max-width: 100%; min-width: 0; }
+  .cl-point-card { padding: 14px; min-width: 0; max-width: 100%; overflow: hidden; }
+  .cl-archive-card { padding: 15px 16px; min-width: 0; max-width: 100%; overflow: hidden; }
 }
