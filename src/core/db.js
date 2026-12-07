@@ -44,6 +44,7 @@ let ppPromise = null;
 let classicalPromise = null;
 let workbookPromise = null;
 let fallbackMode = false;
+let silentImport = false;
 const memStores = new Map(Object.keys(STORES).map((k) => [k, new Map()]));
 
 function openSingleDB(name, version, storeDefs) {
@@ -170,12 +171,14 @@ export const db = {
       memStores.get(storeName).set(value[keyPath], structuredClone(value));
       if (storeName === 'problems') bus.emit('db:problems-changed');
       if (CLASSICAL_STORES[storeName]) bus.emit('db:classical-changed');
+      if (!silentImport) bus.emit('db:changed', { storeName });
       return value;
     }
     const tx = d.transaction(storeName, 'readwrite');
     await reqToPromise(tx.objectStore(storeName).put(value));
     if (storeName === 'problems') bus.emit('db:problems-changed');
     if (CLASSICAL_STORES[storeName]) bus.emit('db:classical-changed');
+    if (!silentImport) bus.emit('db:changed', { storeName });
     return value;
   },
 
@@ -204,12 +207,14 @@ export const db = {
       memStores.get(storeName).delete(key);
       if (storeName === 'problems') bus.emit('db:problems-changed');
       if (CLASSICAL_STORES[storeName]) bus.emit('db:classical-changed');
+      if (!silentImport) bus.emit('db:changed', { storeName });
       return;
     }
     const tx = d.transaction(storeName, 'readwrite');
     await reqToPromise(tx.objectStore(storeName).delete(key));
     if (storeName === 'problems') bus.emit('db:problems-changed');
     if (CLASSICAL_STORES[storeName]) bus.emit('db:classical-changed');
+    if (!silentImport) bus.emit('db:changed', { storeName });
   },
 
   async count(storeName) {
@@ -334,30 +339,43 @@ export const db = {
     return dump;
   },
 
-  async importAll(dump) {
+  async importAll(dump, { replace = false, silent = false } = {}) {
     if (!dump || typeof dump !== 'object' || !dump.stores) throw new Error('备份文件格式不正确（缺少 stores）');
     const { dataURLToBlob } = await import('./image-utils.js');
     let count = 0;
-    for (const [name, list] of Object.entries(dump.stores)) {
-      if (!STORES[name] || !Array.isArray(list)) continue;
-      for (const item of list) {
-        if (name === 'images') {
-          const { dataUrl, ...rest } = item;
-          if (dataUrl) rest.blob = await dataURLToBlob(dataUrl);
-          await this.put(name, rest);
-        } else {
-          await this.put(name, item);
+    const prevSilent = silentImport;
+    silentImport = Boolean(silent);
+    try {
+      if (replace) {
+        for (const name of Object.keys(STORES)) {
+          await this.clear(name);
         }
-        count++;
       }
+      for (const [name, list] of Object.entries(dump.stores)) {
+        if (!STORES[name] || !Array.isArray(list)) continue;
+        for (const item of list) {
+          if (name === 'images') {
+            const { dataUrl, ...rest } = item;
+            if (dataUrl) rest.blob = await dataURLToBlob(dataUrl);
+            await this.put(name, rest);
+          } else {
+            await this.put(name, item);
+          }
+          count++;
+        }
+      }
+      if (Array.isArray(dump.ebooks)) {
+        try {
+          const { importEbooksSnapshot } = await import('./ebooks.js');
+          count += importEbooksSnapshot(dump.ebooks);
+        } catch { /* ignore */ }
+      }
+      bus.emit('db:problems-changed');
+      bus.emit('db:classical-changed');
+    } finally {
+      silentImport = prevSilent;
     }
-    if (Array.isArray(dump.ebooks)) {
-      try {
-        const { importEbooksSnapshot } = await import('./ebooks.js');
-        count += importEbooksSnapshot(dump.ebooks);
-      } catch { /* ignore */ }
-    }
-    bus.emit('db:problems-changed');
+    if (!silent) bus.emit('db:changed', { storeName: 'importAll' });
     return count;
   },
 };
