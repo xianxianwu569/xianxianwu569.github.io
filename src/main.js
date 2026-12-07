@@ -9,7 +9,7 @@ import { mountTopbar } from './components/topbar.js?v=5';
 import { toast } from './components/toast.js';
 import { createRouter } from './router.js';
 import { renderHomeView } from './views/home.js?v=5';
-import { renderUploadView } from './views/upload.js?v=8';
+import { renderUploadView } from './views/upload.js?v=9';
 import { renderLearnView } from './views/learn.js?v=10';
 import { renderLibraryView } from './views/library/index.js?v=35';
 import { renderProblemDetailView } from './views/library/detail.js';
