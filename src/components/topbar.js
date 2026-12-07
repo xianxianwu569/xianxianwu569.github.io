@@ -35,6 +35,19 @@ export function mountTopbar(rootEl) {
 
     clear(rootEl);
 
+    const modeBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: `mode-pill${isApi ? ' is-api' : ''}`,
+        title: isApi ? '当前已配置 API Key（点击修改设置）' : '未配置 API Key，使用免 API 粘贴模式（点击配置）',
+        onClick: () => openSettingsDrawer(),
+      },
+      h('span', { className: 'dot', 'aria-hidden': 'true' }),
+      h('span', { className: 'mode-long' }, isApi ? 'API 直传' : '免 API 粘贴'),
+      h('span', { className: 'mode-short' }, isApi ? 'API' : '免API')
+    );
+
     const gearBtn = h('button', {
       type: 'button',
       className: 'gear-btn',
@@ -55,7 +68,7 @@ export function mountTopbar(rootEl) {
             'a',
             { href: '#/', className: 'brand', 'aria-label': '思彦自学台首页' },
             h('span', { className: 'brand-mark', html: icon('leaf'), style: { color: '#F6F5F0' } }),
-            h('span', null, '思彦', h('span', { className: 'brand-text-tail' }, '自学台'))
+            h('span', null, '思彦自学', h('span', { className: 'brand-desktop-tail' }, '台'))
           ),
           h(
             'a',
@@ -70,7 +83,7 @@ export function mountTopbar(rootEl) {
             classicalDue > 0 ? h('span', { className: 'badge badge-warm', 'aria-label': `今日待刷 ${classicalDue} 条` }, String(classicalDue)) : null
           )
         ),
-        h('div', { className: 'topbar-right' }, gearBtn)
+        h('div', { className: 'topbar-right' }, modeBtn, gearBtn)
       )
     );
   }

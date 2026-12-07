@@ -8,6 +8,7 @@
 import { h } from '../core/dom.js';
 import { settings, MODEL_PRESETS, DEFAULT_BASE_URL } from '../core/settings.js';
 import { db } from '../core/db.js';
+import { getSyncConfig, setSyncConfig, syncNow, pushToCloud, pullFromCloud } from '../core/cloud-sync.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
 import { openModal } from './modal.js';
@@ -82,6 +83,127 @@ export function openSettingsDrawer() {
     value: cur.baseUrl || DEFAULT_BASE_URL,
   });
 
+  const syncCfg = getSyncConfig();
+  const syncKeyInput = h('input', {
+    type: 'text',
+    className: 'input',
+    placeholder: '至少 4 位字符，例如 siyan-2026',
+    value: syncCfg.syncKey || 'siyan-2026',
+    autocomplete: 'off',
+    spellcheck: 'false',
+  });
+  const syncStatusEl = h(
+    'div',
+    { className: 'field-help', style: { minHeight: '18px' } },
+    syncCfg.lastSyncedAt
+      ? `上次同步：${new Date(syncCfg.lastSyncedAt).toLocaleString()}（${syncCfg.lastStatus || '已同步'}）`
+      : '电脑与手机填写相同同步口令即可自动同步错题、精读与电子书'
+  );
+  const syncNowBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-soft btn-sm',
+      'data-testid': 'cloud-sync-now',
+      onClick: async () => {
+        setSyncConfig({ syncKey: syncKeyInput.value.trim() || 'siyan-2026' });
+        syncNowBtn.disabled = true;
+        syncNowBtn.textContent = '同步中…';
+        const res = await syncNow();
+        syncNowBtn.disabled = false;
+        syncNowBtn.textContent = '立即同步';
+        syncStatusEl.textContent = res.message || (res.ok ? '同步完成' : '同步失败');
+        syncStatusEl.style.color = res.ok ? 'var(--pine)' : 'var(--err)';
+        toast(res.message || (res.ok ? '云同步完成' : '云同步失败'), res.ok ? 'ok' : 'err');
+      },
+    },
+    '立即同步'
+  );
+  const syncPushBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-outline btn-sm',
+      onClick: async () => {
+        setSyncConfig({ syncKey: syncKeyInput.value.trim() || 'siyan-2026' });
+        syncPushBtn.disabled = true;
+        const res = await pushToCloud();
+        syncPushBtn.disabled = false;
+        syncStatusEl.textContent = res.message || (res.ok ? '已上传' : '上传失败');
+        syncStatusEl.style.color = res.ok ? 'var(--pine)' : 'var(--err)';
+        toast(res.message || (res.ok ? '已上传到云端' : '上传失败'), res.ok ? 'ok' : 'err');
+      },
+    },
+    '上传覆盖云端'
+  );
+  const syncPullBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-outline btn-sm',
+      onClick: async () => {
+        setSyncConfig({ syncKey: syncKeyInput.value.trim() || 'siyan-2026' });
+        syncPullBtn.disabled = true;
+        const res = await pullFromCloud({ force: true });
+        syncPullBtn.disabled = false;
+        syncStatusEl.textContent = res.message || (res.ok ? '已拉取' : '拉取失败');
+        syncStatusEl.style.color = res.ok ? 'var(--pine)' : 'var(--err)';
+        toast(res.message || (res.ok ? '已从云端拉取' : '拉取失败'), res.ok ? 'ok' : 'err');
+      },
+    },
+    '拉取覆盖本机'
+  );
+
+  const backupImportInput = h('input', {
+    type: 'file',
+    accept: '.json,application/json',
+    style: { display: 'none' },
+    onChange: async () => {
+      const f = backupImportInput.files?.[0];
+      backupImportInput.value = '';
+      if (!f) return;
+      try {
+        const dump = JSON.parse(await f.text());
+        const n = await db.importAll(dump);
+        toast(`已导入备份（${n} 条记录）`, 'ok', 3500);
+      } catch (err) {
+        toast(`导入失败：${err?.message || err}`, 'err');
+      }
+    },
+  });
+  const backupExportBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-outline btn-sm',
+      onClick: async () => {
+        try {
+          const dump = await db.exportAll();
+          const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `siyan-backup-${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          toast('已导出全站备份 (.json)', 'ok');
+        } catch (err) {
+          toast(`导出失败：${err?.message || err}`, 'err');
+        }
+      },
+    },
+    '导出全站备份 (.json)'
+  );
+  const backupImportBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-outline btn-sm',
+      onClick: () => backupImportInput.click(),
+    },
+    '导入恢复备份 (.json)'
+  );
+
   const getSelectedModel = () =>
     modelSelect.value === 'custom' ? customModelInput.value.trim() : modelSelect.value;
 
@@ -121,102 +243,13 @@ export function openSettingsDrawer() {
           model: mdl,
           baseUrl: baseUrlInput.value.trim() || DEFAULT_BASE_URL,
         });
+        const sk = syncKeyInput.value.trim() || 'siyan-2026';
+        setSyncConfig({ syncKey: sk });
         toast(keyInput.value.trim() ? '已保存设置，当前为「API 直传」模式' : '已保存设置，当前为「免 API 粘贴」模式', 'ok');
         close();
       },
     },
     '保存设置'
-  );
-
-  const BACKUP_STORES = ['problems', 'progress', 'reviews', 'cards', 'notes', 'passages', 'classicalPoints', 'pastPapers'];
-
-  const exportBackupBtn = h(
-    'button',
-    {
-      type: 'button',
-      className: 'btn btn-soft btn-sm',
-      onClick: async () => {
-        exportBackupBtn.disabled = true;
-        exportBackupBtn.textContent = '打包中…';
-        try {
-          const stores = {};
-          let total = 0;
-          for (const s of BACKUP_STORES) {
-            const rows = await db.getAll(s).catch(() => []);
-            stores[s] = rows;
-            total += rows.length;
-          }
-          const payload = {
-            app: 'siyan-study-site',
-            version: 1,
-            exportedAt: new Date().toISOString(),
-            passedPaperIds: JSON.parse(localStorage.getItem('siyan_pp_passed_v1') || '[]'),
-            stores,
-          };
-          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          const ts = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-          a.href = url;
-          a.download = `siyan-backup-${ts}.json`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          URL.revokeObjectURL(url);
-          toast(`已导出全站备份（共 ${total} 条记录）`, 'ok');
-        } catch (err) {
-          toast(`导出失败：${err?.message || err}`, 'err');
-        } finally {
-          exportBackupBtn.disabled = false;
-          exportBackupBtn.textContent = '导出全站备份 (.json)';
-        }
-      },
-    },
-    '导出全站备份 (.json)'
-  );
-
-  const importBackupInput = h('input', {
-    type: 'file',
-    accept: '.json,application/json',
-    style: { display: 'none' },
-    onChange: async () => {
-      const f = importBackupInput.files?.[0];
-      importBackupInput.value = '';
-      if (!f) return;
-      try {
-        const parsed = JSON.parse(await f.text());
-        const stores = parsed?.stores || {};
-        let restored = 0;
-        for (const s of BACKUP_STORES) {
-          const rows = Array.isArray(stores[s]) ? stores[s] : [];
-          for (const row of rows) {
-            if (row && typeof row === 'object') {
-              await db.put(s, row).catch(() => {});
-              restored += 1;
-            }
-          }
-        }
-        if (Array.isArray(parsed?.passedPaperIds)) {
-          const prev = JSON.parse(localStorage.getItem('siyan_pp_passed_v1') || '[]');
-          const merged = Array.from(new Set([...(Array.isArray(prev) ? prev : []), ...parsed.passedPaperIds]));
-          localStorage.setItem('siyan_pp_passed_v1', JSON.stringify(merged));
-        }
-        toast(`已合并恢复 ${restored} 条记录（含错题与文言文精读），即将刷新`, 'ok', 2800);
-        setTimeout(() => location.reload(), 700);
-      } catch (err) {
-        toast(`恢复失败：${err?.message || err}`, 'err');
-      }
-    },
-  });
-
-  const importBackupBtn = h(
-    'button',
-    {
-      type: 'button',
-      className: 'btn btn-outline btn-sm',
-      onClick: () => importBackupInput.click(),
-    },
-    '导入恢复备份 (.json)'
   );
 
   const clearBtn = h(
@@ -309,15 +342,22 @@ export function openSettingsDrawer() {
       ),
       h(
         'div',
-        { style: { marginTop: '24px', paddingTop: '16px', borderTop: '1px dashed var(--line-2)' } },
-        h('div', { style: { fontSize: '13.5px', fontWeight: 700, marginBottom: '6px' } }, '跨设备同步（电脑 ↔ 手机全站备份）'),
-        h(
-          'p',
-          { className: 'muted', style: { fontSize: '12.5px', lineHeight: 1.6, marginBottom: '10px' } },
-          '导出包含错题本、复习进度、笔记与「带我精读」文言文篇目/字词句的完整备份文件，发送到手机导入即可同步。'
-        ),
-        importBackupInput,
-        h('div', { className: 'row', style: { gap: '8px', flexWrap: 'wrap', marginBottom: '16px' } }, exportBackupBtn, importBackupBtn),
+        { style: { marginTop: '20px', paddingTop: '16px', borderTop: '1px dashed var(--line-2)' } },
+        h('div', { className: 'field-label', style: { marginBottom: '6px' } }, '多端云同步（Supabase）'),
+        syncKeyInput,
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' } }, syncNowBtn, syncPushBtn, syncPullBtn),
+        syncStatusEl
+      ),
+      h(
+        'div',
+        { style: { marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed var(--line-2)' } },
+        h('div', { className: 'field-label', style: { marginBottom: '8px' } }, '本地备份（双保险）'),
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px' } }, backupExportBtn, backupImportBtn),
+        backupImportInput
+      ),
+      h(
+        'div',
+        { style: { marginTop: '20px', paddingTop: '16px', borderTop: '1px dashed var(--line-2)' } },
         clearBtn
       )
     ),
