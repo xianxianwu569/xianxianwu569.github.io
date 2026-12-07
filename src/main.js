@@ -14,7 +14,7 @@ import { renderLearnView } from './views/learn.js?v=10';
 import { renderLibraryView } from './views/library/index.js?v=33';
 import { renderProblemDetailView } from './views/library/detail.js';
 import { renderRetestView } from './views/library/retest.js?v=5';
-import { renderReadView } from './views/read/index.js?v=11';
+import { renderReadView } from './views/read/index.js?v=12';
 import { renderPassageDetailView } from './views/read/passage.js?v=4';
 
 async function boot() {

@@ -731,11 +731,11 @@ export async function renderReadView(rootEl, { tab } = {}) {
           } finally {
             busy = false;
             apiBtn.disabled = false;
-            apiBtn.textContent = 'AI 排查 · 待你挑选';
+            apiBtn.textContent = 'AI排查 待你挑选';
           }
         },
       },
-      'AI 排查 · 待你挑选'
+      'AI排查 待你挑选'
     );
 
     const manualOnlyBtn = h(
@@ -755,7 +755,7 @@ export async function renderReadView(rootEl, { tab } = {}) {
           });
         },
       },
-      '跳过 AI · 直接手动录入'
+      '跳过AI 手动录入'
     );
 
     const copyPromptBtn = h(
