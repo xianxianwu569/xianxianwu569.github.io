@@ -8,6 +8,7 @@
  * 单元 5 · 锚点复盘卡（裸信号→工具，当天回顾打卡）+ 默认折叠的「进阶：横向串联 & 变题思考」
  */
 import { h, clear } from '../../core/dom.js';
+import { renderRichText } from '../../core/tex.js';
 import { db } from '../../core/db.js';
 import { renderRichText } from '../../core/tex.js';
 import { markTodayChecked } from '../../core/review.js';
@@ -364,7 +365,7 @@ export async function renderMathEngine({
           h(
             'div',
             { className: 'd-step-head' },
-            h('h3', { className: 'd-step-title' }, h('span', { className: 'no' }, String(idx + 1)), h('span', null, item.title)),
+            h('h3', { className: 'd-step-title' }, h('span', { className: 'no' }, String(idx + 1)), h('span', { html: renderRichText(item.title) })),
             !isHidden ? h('div', { className: 'd-step-tools' }, askBtn) : h('span', { className: 'pill' }, '已遮挡 · 先自己往下推')
           ),
           isHidden
