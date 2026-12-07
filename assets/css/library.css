@@ -110,14 +110,14 @@
 .detail-stats { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- 5 轮复习 ---------- */
-.rv-due { padding: 18px; border: 1px solid #EBD9B4; background: var(--crit-bg); border-left: 3px solid var(--crit-bar); border-radius: 4px 16px 16px 4px; }
+.rv-due { padding: 18px; border: 1px solid #EBD9B4; background: var(--crit-bg); border-left: 3px solid var(--crit-bar); border-radius: 4px 16px 16px 4px; min-width: 0; max-width: 100%; overflow: hidden; }
 .rv-due-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .rv-due-head h2 { font-size: 20px; font-weight: 900; }
-.rv-list { display: grid; gap: 12px; }
-.rv-card { padding: 16px 18px; display: grid; gap: 12px; }
+.rv-list { display: grid; gap: 12px; min-width: 0; max-width: 100%; }
+.rv-card { padding: 16px 18px; display: grid; gap: 12px; min-width: 0; max-width: 100%; overflow: hidden; }
 .rv-card.is-due { border-color: #E3C890; }
-.rv-top { display: flex; align-items: flex-start; gap: 10px; }
-.rv-title { font-family: var(--serif); font-size: 17px; font-weight: 800; margin-top: 6px; }
+.rv-top { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.rv-title { font-family: var(--serif); font-size: 17px; font-weight: 800; margin-top: 6px; word-break: break-word; }
 .rv-progress { flex: none; padding: 3px 12px; border-radius: 99px; background: var(--chip); font-weight: 800; font-size: 13px; color: var(--ink-2); }
 .rv-progress.is-done { background: var(--pine); color: #fff; }
 .rv-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
@@ -133,7 +133,20 @@
 .retest-banner strong { color: var(--pine); font-size: 15px; }
 .retest-page { max-width: 860px; }
 .retest-actions { margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap; position: sticky; bottom: 12px; padding: 12px; background: rgba(246, 245, 240, .92); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 16px; }
-@media (max-width: 560px) { .retest-actions .btn { flex: 1 1 100%; } }
+@media (max-width: 560px) {
+  .retest-actions .btn { flex: 1 1 100%; }
+  .rv-due { padding: 12px; }
+  .rv-due-head h2 { font-size: 17.5px; }
+  .rv-card { padding: 12px; gap: 10px; }
+  .rv-top { gap: 6px; }
+  .rv-title { font-size: 15.5px; }
+  .rv-progress { padding: 2px 9px; font-size: 12px; }
+  .rv-steps { gap: 4px; }
+  .rv-step { padding: 6px 2px; font-size: 10.5px; min-width: 0; overflow: hidden; }
+  .rv-dot { width: 20px; height: 20px; font-size: 11px; }
+  .rv-day, .rv-date { font-size: 10.5px; text-align: center; word-break: break-all; }
+  .rv-card .pill { max-width: 100%; white-space: normal; height: auto; min-height: 24px; padding: 2px 8px; }
+}
 
 /* ---------- 认知自测本 / 我该记的点（分组清单表样式 · 暖纸质深松绿） ---------- */
 .kp-toolbar {

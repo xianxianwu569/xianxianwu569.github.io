@@ -375,7 +375,23 @@
     padding: 8px 12px;
     max-width: 100%;
   }
-  .cl-capture-card .wb-cal-bar { padding: 10px; min-width: 0; max-width: 100%; }
+  .cl-capture-card .wb-cal-bar { padding: 10px 12px; min-width: 0; max-width: 100%; overflow: hidden; }
+  .cl-capture-card .wb-cal-bar > * { min-width: 0; max-width: 100%; }
+  .cl-capture-card .wb-cal-bar .btn-sm { width: 100%; }
+  .cl-capture-card .up-page-range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    white-space: normal;
+    max-width: 100%;
+  }
+  .cl-capture-card .up-page-range .wb-num-inp {
+    width: 52px !important;
+    min-width: 44px !important;
+    min-height: 36px;
+    padding: 4px 6px !important;
+  }
   .cl-capture-card select.input,
   .cl-capture-card input.input { max-width: 100%; min-width: 0; }
   .cl-point-card { padding: 14px; min-width: 0; max-width: 100%; overflow: hidden; }
