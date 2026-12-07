@@ -8,7 +8,6 @@
  * 单元 5 · 锚点复盘卡（裸信号→工具，当天回顾打卡）+ 默认折叠的「进阶：横向串联 & 变题思考」
  */
 import { h, clear } from '../../core/dom.js';
-import { renderRichText } from '../../core/tex.js';
 import { db } from '../../core/db.js';
 import { renderRichText } from '../../core/tex.js';
 import { markTodayChecked } from '../../core/review.js';
