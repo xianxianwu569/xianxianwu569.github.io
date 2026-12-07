@@ -160,7 +160,7 @@ export function createDerivationSection(problemData, { progress, onZoomChange, o
           'h3',
           { className: 'd-step-title' },
           h('span', { className: 'no' }, String(idx + 1)),
-          h('span', null, st.title)
+          h('span', { html: renderRichText(st.title) })
         ),
         h('div', { className: 'd-step-tools' }, askBtn)
       ),
