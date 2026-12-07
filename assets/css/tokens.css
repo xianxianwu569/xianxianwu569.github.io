@@ -1,0 +1,78 @@
+/* ==========================================================
+   设计令牌 · 暖纸质深松绿（严格对齐 APP_SPEC §1.2）
+   ========================================================== */
+:root {
+  /* 基础色板 */
+  --bg: #F6F5F0;            /* 暖米灰纸感底色 */
+  --paper: #F6F5F0;         /* 主纸面别名 */
+  --paper-2: #FBFAF6;       /* 二级纸面（卡内分区） */
+  --card: #FFFFFF;
+  --line: #E8E5DC;          /* 1px 边框 */
+  --line-2: #DCD8CC;        /* 稍深分隔线 / 虚线 */
+  --chip: #F1EFE8;          /* 胶囊底 */
+  --radius: 16px;
+  --radius-sm: 12px;
+  --radius-xs: 8px;
+
+  --ink: #1E2E26;           /* 主文字 · 深松墨绿 */
+  --ink-2: #5E6862;         /* 次级文字 */
+  --ink-3: #8D948F;         /* 三级 / 占位 */
+
+  --pine: #2B6E5B;          /* 主按钮与强调 */
+  --pine-hover: #215747;
+  --pine-soft: #EAF4F0;     /* 正确高亮 */
+  --pine-soft-2: #DCEDE6;
+
+  --err: #C94A4A;
+  --err-bg: #FDF2F2;
+
+  --crit-bg: #FDF8EE;       /* 临界检验卡 */
+  --crit-bar: #C88A2B;
+
+  --apricot: #9A6136;       /* 入口卡图标暖杏 */
+  --apricot-soft: #F5EBDF;
+
+  /* 字体 */
+  --serif: "Noto Serif SC", "Source Han Serif SC", "Source Han Serif CN", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Hiragino Sans GB", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+
+  /* 尺寸 */
+  --tap: 44px;              /* 热区 ≥ 40px */
+  --topbar-h: 60px;
+  --container: 1180px;
+
+  /* 阴影与动效 */
+  --shadow-1: 0 1px 2px rgba(30, 46, 38, .04), 0 2px 12px rgba(30, 46, 38, .035);
+  --shadow-2: 0 18px 50px rgba(30, 46, 38, .16);
+  --ease: cubic-bezier(.2, .7, .2, 1);
+
+  /* 物理对象专属色板 · 默认力学 */
+  --d1: #A65233;            /* 赤陶棕 */
+  --d2: #386B8C;            /* 石板蓝 */
+  --d3: #4A7D58;            /* 橄榄绿 */
+  --d-aux: #7A828A;         /* 辅助线灰 */
+  --d-trace: #A65233;
+  --d-tint: rgba(56, 107, 140, .05);
+}
+
+/* 电磁学（电磁场 / 电磁感应） */
+[data-domain="em_field"],
+[data-domain="em_induction"] {
+  --d1: #B87A28;            /* 琥珀金：电场 / 电源 */
+  --d2: #3F6A8A;            /* 靛灰蓝：磁场 */
+  --d3: #B5493A;            /* 赤陶红：轨迹 / 感应电流 */
+  --d-aux: #3B424A;         /* 深炭灰：导轨 / 极板 */
+  --d-trace: #B5493A;
+  --d-tint: rgba(63, 106, 138, .06);
+}
+
+/* 数形结合 */
+[data-domain="math_visual"] {
+  --d1: #2B6E5B;
+  --d2: #386B8C;
+  --d3: #A65233;
+  --d-aux: #7A828A;
+  --d-trace: #A65233;
+  --d-tint: rgba(43, 110, 91, .05);
+}

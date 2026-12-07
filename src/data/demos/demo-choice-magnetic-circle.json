@@ -1,0 +1,214 @@
+{
+  "internalVerification": {
+    "knowns": [
+      "$x$ 轴上方（$y>0$）存在垂直纸面向外的匀强磁场 $B$",
+      "原点 $O$ 处粒子源在纸面内向 $x$ 轴上方 $0^\\circ\\sim 180^\\circ$ 各方向发射带正电粒子",
+      "所有粒子速率均为 $v$，轨道半径均为 $r = \\frac{mv}{qB}$，不计重力与相互作用"
+    ],
+    "processEquations": [
+      "设发射方向与 $+x$ 轴夹角为 $\\theta\\in(0^\\circ, 180^\\circ)$，由左手定则，正电荷在向外磁场中顺时针偏转，圆心 $C=(r\\sin\\theta, -r\\cos\\theta)$。",
+      "粒子落回 $x$ 轴的坐标：$x = 2r\\sin\\theta$。当 $\\theta\\in(0^\\circ,180^\\circ)$ 时，$\\sin\\theta\\in(0,1]$，故落点区间为 $(0, 2r]$，区域长度为 $2r$（A 正确）。",
+      "磁场中轨迹对应的圆心角 $\\varphi = 2\\theta$，运动时间 $t = \\frac{\\varphi}{2\\pi}T = \\frac{\\theta}{\\pi}T$。$\\theta$ 越大时间越长，沿 $+y$ 轴（$\\theta=90^\\circ$）仅为 $T/2$，不是最长（B 错误）。",
+      "圆弧最高点纵坐标 $y_{\\max}(\\theta) = y_C + r = r(1 - \\cos\\theta)$，当 $\\theta\\to 180^\\circ$ 时 $y_{\\max}\\to 2r$，并非 $r$（C 错误）。",
+      "落点在 $x = r$ 时：$2r\\sin\\theta = r \\Rightarrow \\sin\\theta = \\frac{1}{2} \\Rightarrow \\theta_1 = 30^\\circ,\\; \\theta_2 = 150^\\circ$，圆心角之比 $2\\theta_1 : 2\\theta_2 = 60^\\circ : 300^\\circ = 1 : 5$，故时间之比 $1:5$（D 正确）。"
+    ],
+    "criticalChecks": [
+      "$\\theta=90^\\circ$ 时弦长等于直径 $2r$（落点最远），对应相切于 $y$ 轴发射的半圆轨迹。",
+      "$x=r$ 处两互补发射角 $\\theta_1 + \\theta_2 = 180^\\circ$，两段优弧与劣弧恰好拼成一个完整圆周，故 $t_1 + t_2 = T$。"
+    ],
+    "dimensionCheck": "弦长 $x = 2r\\sin\\theta$ 量纲为长度 $[r]$；时间比 $t_1/t_2 = \\theta_1/\\theta_2$ 无量纲，核对无误。",
+    "referenceConsistency": "几何作图法与解析坐标法双重验证一致",
+    "finalAnswers": ["正确答案：AD"]
+  },
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "demo-choice-magnetic-circle",
+    "demoVersion": 2,
+    "title": "磁场中的「旋转动态圆」：落点区间与优劣弧时间比",
+    "type": "choice",
+    "domain": "em_field",
+    "modules": ["磁场", "带电粒子运动", "旋转动态圆"],
+    "difficulty": 4,
+    "source": "公开示范题 · 电磁场动态圆典例",
+    "isDemo": true
+  },
+  "problem": {
+    "sentences": [
+      { "id": "C1", "text": "如图，在平面直角坐标系中，$x$ 轴上方存在垂直纸面向外的匀强磁场。" },
+      { "id": "C2", "text": "位于坐标原点 $O$ 处的粒子源，在纸面内向 $x$ 轴上方 $0^\\circ\\sim 180^\\circ$ 各个方向发射速率均为 $v$ 的带正电粒子，" },
+      { "id": "C3", "text": "粒子在磁场中做匀速圆周运动的轨迹半径均为 $r$，不计粒子重力及粒子间的相互作用。" },
+      { "id": "C4", "text": "关于这些粒子在磁场中的运动，下列说法正确的是（多选）：" }
+    ],
+    "options": [
+      { "key": "A", "text": "粒子打在 $x$ 轴上的区域长度为 $2r$" },
+      { "key": "B", "text": "沿 $y$ 轴正方向射出的粒子在磁场中运动时间最长" },
+      { "key": "C", "text": "有粒子经过的区域中，离 $x$ 轴最远的距离为 $r$" },
+      { "key": "D", "text": "落在 $x=r$ 处的粒子有两种发射方向，二者在磁场中运动时间之比为 $1:5$" }
+    ],
+    "figure": {
+      "type": "svg",
+      "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 210'><rect width='420' height='210' fill='#FCFBF8'/><rect x='16' y='14' width='388' height='142' fill='rgba(63,106,138,0.06)'/><g fill='none' stroke='rgba(63,106,138,0.42)' stroke-width='1.1'><circle cx='55' cy='46' r='4.5'/><circle cx='55' cy='46' r='1.3' fill='rgba(63,106,138,0.5)'/><circle cx='120' cy='46' r='4.5'/><circle cx='120' cy='46' r='1.3' fill='rgba(63,106,138,0.5)'/><circle cx='185' cy='46' r='4.5'/><circle cx='185' cy='46' r='1.3' fill='rgba(63,106,138,0.5)'/><circle cx='250' cy='46' r='4.5'/><circle cx='250' cy='46' r='1.3' fill='rgba(63,106,138,0.5)'/><circle cx='315' cy='46' r='4.5'/><circle cx='315' cy='46' r='1.3' fill='rgba(63,106,138,0.5)'/><circle cx='370' cy='46' r='4.5'/><circle cx='370' cy='46' r='1.3' fill='rgba(63,106,138,0.5)'/><circle cx='55' cy='102' r='4.5'/><circle cx='55' cy='102' r='1.3' fill='rgba(63,106,138,0.5)'/><circle cx='250' cy='102' r='4.5'/><circle cx='250' cy='102' r='1.3' fill='rgba(63,106,138,0.5)'/><circle cx='315' cy='102' r='4.5'/><circle cx='315' cy='102' r='1.3' fill='rgba(63,106,138,0.5)'/><circle cx='370' cy='102' r='4.5'/><circle cx='370' cy='102' r='1.3' fill='rgba(63,106,138,0.5)'/></g><line x1='24' y1='156' x2='396' y2='156' stroke='#3B424A' stroke-width='1.8'/><polygon points='402,156 393,152 393,160' fill='#3B424A'/><line x1='150' y1='194' x2='150' y2='20' stroke='#3B424A' stroke-width='1.5'/><polygon points='150,14 146,23 154,23' fill='#3B424A'/><text x='392' y='173' font-size='13' fill='#3B424A' font-family='Georgia,serif' font-style='italic'>x</text><text x='158' y='26' font-size='13' fill='#3B424A' font-family='Georgia,serif' font-style='italic'>y</text><text x='136' y='173' font-size='13' fill='#3B424A' font-family='Georgia,serif' font-style='italic'>O</text><text x='384' y='32' text-anchor='end' font-size='12' font-weight='700' fill='#3F6A8A'>B（垂直纸面向外）</text><path d='M 150 156 A 64 64 0 0 1 278 156' fill='none' stroke='#B5493A' stroke-width='2.2' stroke-dasharray='5 4'/><line x1='150' y1='156' x2='186' y2='122' stroke='#2B6E5B' stroke-width='2'/><polygon points='191,117 182,120 188,126' fill='#2B6E5B'/><line x1='150' y1='156' x2='150' y2='106' stroke='#2B6E5B' stroke-width='2'/><polygon points='150,100 146,109 154,109' fill='#2B6E5B'/><line x1='150' y1='156' x2='114' y2='122' stroke='#2B6E5B' stroke-width='2'/><polygon points='109,117 112,126 118,120' fill='#2B6E5B'/><circle cx='150' cy='156' r='4.5' fill='#1E2E26'/><text x='278' y='173' text-anchor='middle' font-size='12' fill='#B5493A' font-family='Georgia,serif' font-style='italic'>2r</text></svg>",
+      "caption": "原点 O 向 x 轴上方全方向发射同速正粒子，半径均为 r"
+    },
+    "originalImage": null
+  },
+  "choice": {
+    "multiple": true,
+    "answer": ["A", "D"],
+    "scene": "想象在原点 $O$ 处立着一盏向 $x$ 轴上方 $0^\\circ\\sim 180^\\circ$ 全方位喷射的「粒子喷泉」，所有粒子速度大小一致、半径都等于 $r$。因为每个粒子轨迹都是一个半径相同的圆、且都过原点 $O$，改变发射角 $\\theta$ 就相当于**把一个大小固定的圆绕原点 $O$ 顺时针旋转**——这就是高考最高频的「旋转动态圆」母题。",
+    "auditGuide": [
+      {
+        "quote": "速率均为 $v$、轨迹半径均为 $r$",
+        "sentenceId": "C3",
+        "meaning": "定半径、变方向 $\\Rightarrow$ 锁定**旋转动态圆**模型（区别于同向变速的「放缩动态圆」）。"
+      },
+      {
+        "quote": "带正电粒子 + 磁场垂直纸面向外",
+        "sentenceId": "C1",
+        "meaning": "由左手定则判定所有粒子进入磁场后均向**顺时针**方向偏转，因此全部落在 $x$ 轴**正半轴** $[0, 2r]$。"
+      },
+      {
+        "quote": "向 $x$ 轴上方 $0^\\circ\\sim 180^\\circ$ 各方向发射",
+        "sentenceId": "C2",
+        "meaning": "发射角 $\\theta$ 不仅覆盖第一象限，还覆盖第二象限（$90^\\circ < \\theta < 180^\\circ$），切忌漏掉偏左射出的优弧轨迹！"
+      }
+    ],
+    "modeling": {
+      "motherModel": "直线边界 · 旋转动态圆",
+      "features": [
+        "所有轨迹圆半径同为 $r$，圆心 $C$ 落在以 $O$ 为圆心、半径为 $r$ 的辅助圆上。",
+        "由「弦切角定理」，入射速度与边界（$+x$ 轴）夹角为 $\\theta$，则磁场内圆弧所对圆心角恒为 $\\varphi = 2\\theta$。",
+        "落点横坐标即弦长：$x = 2r\\sin\\theta$；运动时间 $t = \\dfrac{2\\theta}{2\\pi}T = \\dfrac{\\theta}{\\pi}T$。"
+      ],
+      "laws": [
+        "弦长（落点）：$x = 2r\\sin\\theta$",
+        "偏转圆心角：$\\varphi = 2\\theta$",
+        "运动时间：$t = \\dfrac{\\theta}{\\pi}T$"
+      ]
+    },
+    "optionAnalyses": [
+      {
+        "key": "A",
+        "verdict": true,
+        "derivation": [
+          "设粒子初速度与 $+x$ 轴夹角为 $\\theta \\in (0^\\circ, 180^\\circ)$，由左手定则顺时针偏转，打在 $x$ 轴正半轴上的弦长为 $x = 2r\\sin\\theta$。",
+          "当 $\\theta = 90^\\circ$（沿 $+y$ 轴发射）时，轨迹恰为半圆，弦长取最大值 $x_{\\max} = 2r$（即直径）。",
+          "当 $\\theta \\to 0^\\circ$ 或 $180^\\circ$ 时，$x \\to 0$，故落点覆盖 $[0, 2r]$，区域长度为 $2r$，A 正确。"
+        ],
+        "visual": {
+          "type": "parametric",
+          "template": "magnetic_dynamic_circle",
+          "params": { "mode": "rotate", "boundary": "line", "r": 1, "charge": 1, "Bdir": "out" },
+          "slider": { "name": "theta", "label": "发射角 θ", "min": 5, "max": 175, "step": 1, "initial": 90, "unit": "°", "keyframes": [30, 90, 150] },
+          "play": { "autoplay": false, "duration": 6, "loop": true },
+          "captions": [
+            { "range": [0, 88], "text": "$\\theta < 90^\\circ$（劣弧）：$\\theta$ 增大，落点 $x=2r\\sin\\theta$ 持续右移" },
+            { "range": [88, 92], "text": "临界位置 $\\theta = 90^\\circ$：轨迹成半圆，落点达最右端 $x = 2r$（弦长 = 直径）" },
+            { "range": [92, 180], "text": "$\\theta > 90^\\circ$（优弧）：落点向原点回缩，但轨迹弧长与运动时间仍在增大！" }
+          ],
+          "caption": "点击播放或拖动发射角 θ，观察落点在 [0, 2r] 间往返而弧长单调增加"
+        }
+      },
+      {
+        "key": "B",
+        "verdict": false,
+        "errorType": "执行崩溃",
+        "derivation": [
+          "同一磁场中同种粒子周期 $T = \\frac{2\\pi m}{qB}$ 相同，运动时间 $t = \\frac{\\varphi}{2\\pi}T$ 只取决于磁场内圆弧对应的**圆心角** $\\varphi = 2\\theta$。",
+          "沿 $+y$ 轴发射（$\\theta = 90^\\circ$）只是**落点最远**，其圆心角仅 $180^\\circ$（$t = T/2$）；而向第二象限偏左发射（如 $\\theta = 150^\\circ$）绕过大半个圆周，圆心角达 $300^\\circ$，运动时间远大于 $T/2$。",
+          "故沿 $y$ 轴正方向射出并非时间最长，B 错误。"
+        ],
+        "visual": {
+          "type": "svg",
+          "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 190'><rect width='360' height='190' fill='#FCFBF8'/><rect x='14' y='12' width='332' height='136' fill='rgba(63,106,138,0.06)'/><line x1='20' y1='148' x2='342' y2='148' stroke='#3B424A' stroke-width='1.8'/><line x1='140' y1='176' x2='140' y2='18' stroke='#3B424A' stroke-width='1.3'/><path d='M 140 148 A 56 56 0 0 1 252 148' fill='none' stroke='#3F6A8A' stroke-width='2.2' stroke-dasharray='5 4'/><path d='M 140 148 A 56 56 0 1 1 196 148' fill='none' stroke='#B5493A' stroke-width='2.6'/><circle cx='140' cy='148' r='4' fill='#1E2E26'/><text x='254' y='100' font-size='12' font-weight='700' fill='#3F6A8A'>θ=90°：半圆 (t=0.5T)</text><text x='186' y='34' font-size='12' font-weight='700' fill='#B5493A'>θ=150°：优弧 (t=5T/6)</text><text x='140' y='165' text-anchor='middle' font-size='12' fill='#3B424A' font-family='Georgia,serif' font-style='italic'>O</text></svg>",
+          "caption": "静态对比：蓝虚线（90°）落点最远但仅半圆；红实线（150°）弧长更长、时间更久"
+        }
+      },
+      {
+        "key": "C",
+        "verdict": false,
+        "errorType": "审题失误",
+        "derivation": [
+          "轨迹圆心纵坐标为 $y_C = -r\\cos\\theta$，则该粒子在磁场中能到达的最高点纵坐标为 $y_{\\max} = y_C + r = r(1 - \\cos\\theta)$。",
+          "当粒子贴近 $-x$ 轴发射（$\\theta \\to 180^\\circ$）时，圆心逼近 $(0, r)$，粒子几乎沿整个圆周向上绕行，最高点可达 $y_{\\max} \\to 2r$，远大于 $r$。",
+          "C 选项错把半圆最高点 $r$ 当成了全部区域的最高点，故 C 错误。"
+        ],
+        "visual": null
+      },
+      {
+        "key": "D",
+        "verdict": true,
+        "derivation": [
+          "令落点公式 $x = 2r\\sin\\theta = r$，得 $\\sin\\theta = \\dfrac{1}{2}$。",
+          "在 $(0^\\circ, 180^\\circ)$ 内有两个互补解：$\\theta_1 = 30^\\circ$（偏向第一象限，走劣弧）与 $\\theta_2 = 150^\\circ$（偏向第二象限，走优弧）。",
+          "对应圆心角分别为 $2\\theta_1 = 60^\\circ$ 与 $2\\theta_2 = 300^\\circ$，故运动时间之比 $t_1 : t_2 = 60^\\circ : 300^\\circ = 1 : 5$，D 正确。"
+        ],
+        "visual": {
+          "type": "parametric",
+          "template": "magnetic_dynamic_circle",
+          "params": { "mode": "rotate", "boundary": "line", "r": 1, "charge": 1, "Bdir": "out", "highlightX": 1, "showDualAt": 30 },
+          "slider": { "name": "theta", "label": "切换互补发射角 θ", "min": 15, "max": 165, "step": 1, "initial": 30, "unit": "°", "keyframes": [30, 90, 150] },
+          "play": { "autoplay": false, "duration": 5, "loop": true },
+          "captions": [
+            { "range": [28, 32], "text": "定格 $\\theta_1 = 30^\\circ$（红实线劣弧 $60^\\circ$）与互补角 $150^\\circ$（蓝虚线优弧 $300^\\circ$）同落于 $x=r$，时间比 $1:5$！" },
+            { "range": [148, 152], "text": "定格 $\\theta_2 = 150^\\circ$（红实线优弧 $300^\\circ$）与互补角 $30^\\circ$（蓝虚线劣弧 $60^\\circ$）恰好拼成完整圆周！" },
+            { "range": [0, 180], "text": "任意互补角 $\\theta$ 与 $180^\\circ-\\theta$ 具有相同落点 $x=2r\\sin\\theta$，两轨迹时间之和恒等于一个周期 $T$" }
+          ],
+          "caption": "点击「定格：30°」或「150°」，红实线与蓝虚线同落 x = r，圆心角 60° 与 300° 恰好互补成整圆"
+        }
+      }
+    ],
+    "methodSummary": {
+      "knowledge": [
+        "带电粒子在匀强磁场中做匀速圆周运动：$r = \\dfrac{mv}{qB}$，$T = \\dfrac{2\\pi m}{qB}$（周期与速率无关）。",
+        "单一直线边界进出对称性：入射角等于出射角，圆心角 $\\varphi = 2\\theta$（$\\theta$ 为初速度与出射边界正方向夹角）。"
+      ],
+      "strategy": [
+        "看到「同速不同方向」立刻启动**旋转动态圆**思维，用弦长 $2r\\sin\\theta$ 管落点、用圆心角 $2\\theta$ 管时间。",
+        "凡遇落点唯一值反推角度，一定要警惕 $\\sin\\theta = \\sin(180^\\circ - \\theta)$ 带来的**优弧 + 劣弧双解**。"
+      ],
+      "aiPerspective": [
+        "**「两弧拼整圆」秒算口诀**：落点相同的两个互补发射方向（$\\theta$ 与 $180^\\circ-\\theta$），一优一劣必定满足 $t_1 + t_2 = T$；本题 $x=r$ 对应等边三角形弦（圆心角 $60^\\circ = T/6$），另一解立得 $5T/6$，10 秒锁定 $1:5$。",
+        "**落点最远 ≠ 时间最长**：最远落点卡在直径 $2r$（$\\theta=90^\\circ$），而最长时间与最高纵坐标 $2r$ 都逼近 $\\theta\\to 180^\\circ$，切勿把两个极值混为一谈。"
+      ]
+    }
+  },
+  "reviewCards": [
+    {
+      "id": "R1",
+      "category": "方法要点",
+      "topic": "磁场动态圆",
+      "q": "如何一眼区分磁场题该用「旋转动态圆」还是「放缩动态圆」？",
+      "a": "速率相同、发射方向不同 → 半径不变圆旋转（旋转动态圆）；方向相同、速率不同 → 圆心共线半径缩放（放缩动态圆）。"
+    },
+    {
+      "id": "R2",
+      "category": "定义与公式",
+      "topic": "磁场动态圆",
+      "q": "带电粒子在匀强磁场中做圆周运动的半径 $r$ 与周期 $T$ 公式是什么？",
+      "a": "$r = \\frac{mv}{qB}$，$T = \\frac{2\\pi m}{qB}$（周期 $T$ 与速率 $v$、半径 $r$ 均无关）。"
+    },
+    {
+      "id": "R3",
+      "category": "定义与公式",
+      "topic": "磁场动态圆",
+      "q": "直线边界发射角为 $\\theta$ 的旋转动态圆，落点坐标 $x$ 与运动时间 $t$ 怎么算？",
+      "a": "弦长落点 $x = 2r\\sin\\theta$（$\\theta=90^\\circ$ 最远为 $2r$）；圆心角 $\\varphi = 2\\theta$，时间 $t = \\frac{\\theta}{\\pi}T$。"
+    },
+    {
+      "id": "R4",
+      "category": "题型结论与思想",
+      "topic": "磁场动态圆",
+      "q": "落在直线边界同一位置 $x < 2r$ 的两个同速粒子，运动时间有什么固定关系？",
+      "a": "发射角互补（$\\theta_1+\\theta_2=180^\\circ$），优弧与劣弧拼成一个整圆，故 $t_1 + t_2 = T$。"
+    },
+    {
+      "id": "R5",
+      "category": "题型结论与思想",
+      "topic": "磁场动态圆",
+      "q": "为什么容易误选「沿 $y$ 轴射出时间最长」或「离 $x$ 轴最远距离为 $r$」？",
+      "a": "画草图时潜意识只画了第一象限（$0^\\circ\\sim 90^\\circ$）劣弧，漏掉了向第二象限偏左射出的优弧轨迹（最高点趋近 $2r$）。"
+    }
+  ],
+  "knowledgeRefs": []
+}

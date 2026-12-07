@@ -1,0 +1,467 @@
+{
+  "internalVerification": {
+    "knowns": [
+      "椭圆 C: x^2/9 + y^2/4 = 1，a = 3, b = 2",
+      "定点 P(0, 3) 位于椭圆外部（0/9 + 9/4 = 9/4 > 1）",
+      "过 P 的动直线 l: y = kx + 3（斜率存在）"
+    ],
+    "processEquations": [
+      "联立直线与椭圆：4x^2 + 9(kx+3)^2 = 36 => (4 + 9k^2)x^2 + 54kx + 45 = 0",
+      "判别式 Δ = (54k)^2 - 180(4 + 9k^2) = 144(9k^2 - 5) > 0 => |k| > √5/3",
+      "韦达定理：x_M = (x1+x2)/2 = -27k/(4+9k^2)，y_M = kx_M + 3 = 12/(4+9k^2)",
+      "点差法消参：k = (y_M - 3)/x_M 且 k · (y_M/x_M) = -4/9 => 4x^2 + 9y^2 - 27y = 0"
+    ],
+    "criticalChecks": [
+      "相切临界 k = ±√5/3 ≈ ±0.745 时，Δ = 0，切点纵坐标 y_M = 12/(4+5) = 4/3",
+      "当 |k| -> ∞ 时，y_M -> 0+（本题设斜率 k 存在故 y > 0）",
+      "轨迹仅取椭圆内部弧段：0 < y < 4/3"
+    ],
+    "dimensionCheck": "边界点 (±√5, 4/3) 代入 4(5) + 9(16/9) - 27(4/3) = 20 + 16 - 36 = 0 严格成立",
+    "referenceConsistency": "内部独立验算通过",
+    "finalAnswers": [
+      "(1) k < -√5/3 或 k > √5/3",
+      "(2) 4x^2 + 9y^2 - 27y = 0（0 < y < 4/3）"
+    ]
+  },
+  "schemaVersion": "1.1",
+  "meta": {
+    "id": "demo-math-conic-locus",
+    "subject": "math",
+    "title": "过定点直线与椭圆相交及弦中点轨迹",
+    "type": "calculation",
+    "domain": "math_conic",
+    "modules": ["解析几何", "斜率范围", "动点轨迹"],
+    "difficulty": 4,
+    "isDemo": true,
+    "demoVersion": 5,
+    "source": "公开示范题 · 高中数学解析几何"
+  },
+  "mathBook": {
+    "knowledgePoints": [
+      "椭圆标准方程与顶点位置（$a=3,\\;b=2$）",
+      "直线与圆锥曲线联立判别式 $\\Delta > 0$",
+      "椭圆中点弦点差法定积：$k_{AB} \\cdot k_{OM} = -\\frac{b^2}{a^2}$",
+      "切点弦方程与轨迹纯粹性边界"
+    ],
+    "anchors": [
+      {
+        "cue": "定点 $P(0,3)$ 且椭圆 $b=2$",
+        "translation": "$\\frac{0}{9}+\\frac{3^2}{4}=\\frac{9}{4}>1 \\implies P$ 在椭圆**外部**",
+        "why": "外部点发出的动直线并非都相交，必然存在两条相切临界线，决定了第 (1) 问必须算 $\\Delta > 0$。"
+      },
+      {
+        "cue": "斜率为 $k$（斜率存在）",
+        "translation": "可设点斜式 $y=kx+3$，且排除了竖直线 $x=0$",
+        "why": "这个细节悄悄决定了第 (2) 问中点轨迹不能取到原点 $(0,0)$（即 $y > 0$）。"
+      },
+      {
+        "cue": "线段 $AB$ 的中点为 $M$",
+        "translation": "$x_1+x_2=2x_M,\\; y_1+y_2=2y_M$",
+        "why": "圆锥曲线里出现「弦中点」，就是触发「点差法」的最强锚点！"
+      }
+    ],
+    "toolbox": [
+      {
+        "name": "第 (2) 问首选：点差法消参",
+        "role": "primary",
+        "trigger": "圆锥曲线题干同时出现「弦中点 $M$」与「斜率 $k$」",
+        "cost": "极低",
+        "costNote": "3 行代数运算直接得到 $k_{AB}\\cdot k_{OM}=-\\frac{4}{9}$，绕开复杂求根",
+        "failSignal": "点差法只给出必要条件！若忘了结合 $\\Delta > 0$（原曲线内部）截取坐标范围，大题必扣 2–3 分。"
+      },
+      {
+        "name": "第 (2) 问对比：韦达定理参数消元",
+        "role": "compare",
+        "trigger": "已经做完第 (1) 问联立，手头现成有二次方程 $(4+9k^2)x^2+54kx+45=0$",
+        "cost": "中",
+        "costNote": "直接写出 $x_M=\\frac{-27k}{4+9k^2},\\; y_M=\\frac{12}{4+9k^2}$；优点是顺带把 $y_M$ 的范围 $0<y<\\frac{4}{3}$ 看得一清二楚",
+        "failSignal": "若试图硬把 $k$ 用求根公式解出再代入消元，展开超过 4 行立刻止损——直接用 $k=\\frac{y_M-3}{x_M}$ 代回即可！"
+      },
+      {
+        "name": "常见错路：硬解 $A,B$ 两点坐标再求中点",
+        "role": "trap",
+        "trigger": "新手容易条件反射套求根公式 $\\frac{-b\\pm\\sqrt{\\Delta}}{2a}$",
+        "cost": "高",
+        "costNote": "出现二次根式嵌套，极易在中途符号算崩（C 病高发区）",
+        "failSignal": "解析几何里一旦出现含参根式嵌套或展开超 5 行，立刻撤退改用韦达定理/点差法。"
+      }
+    ],
+    "pitfalls": [
+      "二级结论边界：椭圆点差法结论 $k_{AB}\\cdot k_{OM}=-\\frac{b^2}{a^2}$ 在**选填题可直接秒杀**，但**解答大题必须写出“代入作差 → 平方差因式分解”两行推导**才能拿满过程分！",
+      "轨迹纯粹性挖坑：消去 $k$ 得 $4x^2+9y^2-27y=0$ 只是整个小椭圆，必须截出原椭圆内部弧段 $0 < y < \\frac{4}{3}$。"
+    ],
+    "defaultPrescription": "看到「椭圆/双曲线 + 弦中点 $M$ + 过定点斜率」→ 立刻触发点差法 $k_{AB}\\cdot k_{OM}=-b^2/a^2$ 消参，并用切点弦或韦达定理 $y_M$ 锁死内部范围。",
+    "anchorCards": [
+      {
+        "id": "AC1",
+        "signal": "圆锥曲线外部定点发出的动直线，要求「交于不同的两点」",
+        "tool": "→ 联立消元得二次方程，确认二次项非零且 $\\Delta > 0$（临界 $\\Delta=0$ 对应两条切线）。",
+        "topic": "解析几何"
+      },
+      {
+        "id": "AC2",
+        "signal": "圆锥曲线中出现「弦 $AB$ 的中点 $M$」+「斜率 / 过定点」",
+        "tool": "→ **点差法**：$k_{AB}\\cdot k_{OM}=-\\frac{b^2}{a^2}$（椭圆）快速消参；**止损提醒**：点差法只是必要条件，务必补出原曲线内部范围！",
+        "topic": "点差法"
+      }
+    ],
+    "advanced": {
+      "horizontalLink": "椭圆中点弦的定积关系 $k_{AB}\\cdot k_{OM}=-\\frac{b^2}{a^2}$，本质上是圆里「垂径定理 $k_{AB}\\cdot k_{OM}=-1$」经过仿射伸缩变换（把圆压扁成椭圆）后的直接推广——记圆的垂径定理，就永远不会忘椭圆的负号！",
+      "variantThink": "【松紧约束变题】如果把题干里「斜率为 $k$」改成「过定点 $P(0,3)$ 的任意直线 $l$」（允许斜率不存在），第 (2) 问轨迹范围会怎么变？（答案：此时竖直线 $x=0$ 也合法，中点 $(0,0)$ 加入轨迹，范围变成 $0 \\le y < \\frac{4}{3}$！）"
+    }
+  },
+  "problem": {
+    "sentences": [
+      { "id": "C1", "text": "已知椭圆 $C:\\;\\dfrac{x^2}{9}+\\dfrac{y^2}{4}=1$，" },
+      { "id": "C2", "text": "过定点 $P(0,3)$ 且斜率为 $k$ 的直线 $l$ 与椭圆 $C$ 交于不同的两点 $A,B$，" },
+      { "id": "C3", "text": "设线段 $AB$ 的中点为 $M$。" }
+    ],
+    "subQuestions": [
+      { "id": "Q1", "text": "求直线 $l$ 的斜率 $k$ 的取值范围；" },
+      { "id": "Q2", "text": "求弦中点 $M$ 的轨迹方程（注明范围）。" }
+    ],
+    "options": [],
+    "figure": {
+      "type": "svg",
+      "svg": "<svg viewBox='0 0 360 190' xmlns='http://www.w3.org/2000/svg'><rect width='360' height='190' fill='#FCFBF8'/><line x1='24' y1='132' x2='336' y2='132' stroke='#9A978C' stroke-width='1.2'/><line x1='180' y1='178' x2='180' y2='14' stroke='#9A978C' stroke-width='1.2'/><ellipse cx='180' cy='132' rx='96' ry='42' fill='rgba(43,110,91,0.06)' stroke='#2B6E5B' stroke-width='2.2'/><line x1='108' y1='154' x2='244' y2='24' stroke='#386B8C' stroke-width='2'/><line x1='180' y1='52' x2='292' y2='130' stroke='#C88A2B' stroke-width='1.3' stroke-dasharray='4 4'/><circle cx='180' cy='52' r='4.5' fill='#2B6E5B' stroke='#fff' stroke-width='1.4'/><text x='188' y='48' font-size='12' font-weight='700' fill='#2B6E5B'>P(0,3)</text><circle cx='120' cy='142' r='4' fill='#A65233' stroke='#fff' stroke-width='1.3'/><text x='104' y='156' font-size='11' font-weight='700' fill='#A65233'>A</text><circle cx='164' cy='100' r='4' fill='#A65233' stroke='#fff' stroke-width='1.3'/><text x='162' y='92' font-size='11' font-weight='700' fill='#A65233'>B</text><circle cx='142' cy='121' r='4' fill='#C88A2B' stroke='#fff' stroke-width='1.3'/><text x='149' y='125' font-size='11' font-weight='700' fill='#C88A2B'>M</text><text x='282' y='118' font-size='11' fill='#2B6E5B'>椭圆 C</text></svg>",
+      "caption": "定点 P(0,3) 在椭圆外部，直线绕 P 旋转时存在两条临界切线"
+    },
+    "ocrText": "已知椭圆 C: x^2/9 + y^2/4 = 1，过定点 P(0,3) 且斜率为 k 的直线 l 与椭圆 C 交于不同的两点 A,B，设线段 AB 的中点为 M。(1) 求直线 l 的斜率 k 的取值范围；(2) 求弦中点 M 的轨迹方程。"
+  },
+  "calculation": {
+    "sketch": {
+      "viewBox": "0 0 440 215",
+      "baseSvg": "<rect width='440' height='215' fill='#FCFBF8'/><line x1='30' y1='145' x2='410' y2='145' stroke='#9A978C' stroke-width='1.3'/><line x1='220' y1='200' x2='220' y2='18' stroke='#9A978C' stroke-width='1.3'/><text x='404' y='160' font-size='12' fill='#5E6862' font-style='italic'>x</text><text x='228' y='26' font-size='12' fill='#5E6862' font-style='italic'>y</text><text x='206' y='159' font-size='11' fill='#5E6862'>O</text>",
+      "layers": [
+        {
+          "id": "L1",
+          "kind": "shape",
+          "label": "椭圆 C 骨架",
+          "svg": "<g><ellipse cx='220' cy='145' rx='108' ry='48' fill='rgba(43,110,91,0.06)' stroke='#2B6E5B' stroke-width='2.2'/><text x='332' y='136' font-size='12' font-weight='700' fill='#2B6E5B'>a=3, b=2</text></g>"
+        },
+        {
+          "id": "L2",
+          "kind": "shape",
+          "label": "外部定点 P(0,3) 与旋转直线 l",
+          "svg": "<g><circle cx='220' cy='58' r='5' fill='#2B6E5B' stroke='#fff' stroke-width='1.5'/><text x='230' y='56' font-size='12' font-weight='700' fill='#2B6E5B'>P(0, 3) 椭圆外</text><line x1='115' y1='186' x2='256' y2='14' stroke='#386B8C' stroke-width='2'/><text x='254' y='34' font-size='11.5' font-weight='600' fill='#386B8C'>l: y=kx+3</text></g>"
+        },
+        {
+          "id": "L3",
+          "kind": "mark",
+          "label": "两交点 A、B 与中点 M",
+          "svg": "<g><circle cx='144' cy='150' r='4.5' fill='#A65233' stroke='#fff' stroke-width='1.4'/><text x='128' y='166' font-size='12' font-weight='700' fill='#A65233'>A</text><circle cx='186' cy='99' r='4.5' fill='#A65233' stroke='#fff' stroke-width='1.4'/><text x='186' y='90' font-size='12' font-weight='700' fill='#A65233'>B</text><circle cx='165' cy='125' r='4.8' fill='#C88A2B' stroke='#fff' stroke-width='1.4'/><text x='174' y='131' font-size='12' font-weight='700' fill='#C88A2B'>M(x,y)</text></g>"
+        },
+        {
+          "id": "L4",
+          "kind": "mark",
+          "label": "相切临界线与中点轨迹弧",
+          "svg": "<g><line x1='220' y1='58' x2='350' y2='130' stroke='#C88A2B' stroke-width='1.5' stroke-dasharray='5 4'/><line x1='220' y1='58' x2='90' y2='130' stroke='#C88A2B' stroke-width='1.5' stroke-dasharray='5 4'/><path d='M 139 113 Q 220 170 301 113' fill='none' stroke='#A65233' stroke-width='2.4' stroke-dasharray='5 3'/><text x='220' y='182' text-anchor='middle' font-size='11.5' font-weight='700' fill='#A65233'>中点 M 轨迹弧（严格在椭圆内部）</text></g>"
+        }
+      ]
+    },
+    "audit": [
+      {
+        "step": "sketch",
+        "questions": [
+          {
+            "id": "MA1",
+            "kind": "single",
+            "stem": "先画椭圆骨架：椭圆 $C:\\dfrac{x^2}{9}+\\dfrac{y^2}{4}=1$ 的半长轴、半短轴及定点 $P(0,3)$ 的位置关系是？",
+            "quote": "已知椭圆 C: x^2/9 + y^2/4 = 1，过定点 P(0,3)",
+            "answerSentenceIds": ["C1", "C2"],
+            "unlockLayers": ["L1", "L2"],
+            "whiteboardTag": { "column": "object", "label": "椭圆 $a=3, b=2$；$P(0,3)$ 在**椭圆外**" },
+            "options": [
+              {
+                "key": "A",
+                "text": "$a=3,\\;b=2$，因为 $0/9 + 3^2/4 = 9/4 > 1$，所以 $P(0,3)$ 在椭圆**外部**",
+                "correct": true
+              },
+              {
+                "key": "B",
+                "text": "$a=9,\\;b=4$，所以 $P(0,3)$ 在椭圆内部，任意斜率都必有两个交点",
+                "correct": false,
+                "errorType": "知识盲区",
+                "correction": {
+                  "diagnosis": "把标准方程分母 $a^2=9, b^2=4$ 误当成了 $a,b$。",
+                  "principle": "椭圆 $\\frac{x^2}{a^2}+\\frac{y^2}{b^2}=1$ 中 $b=2$，上顶点为 $(0,2)$，故 $P(0,3)$ 在外部。",
+                  "action": "画草图前务必先开方确定顶点 $(±3,0),(0,±2)$，再把 $P(0,3)$ 点在椭圆外上方。"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "step": "geometry",
+        "questions": [
+          {
+            "id": "MA2",
+            "kind": "single",
+            "stem": "第 1 问：直线 $y=kx+3$ 绕外部定点 $P(0,3)$ 旋转，要求与椭圆「交于不同的两点」，核心等价条件是什么？",
+            "quote": "斜率为 k 的直线 l 与椭圆 C 交于不同的两点 A,B",
+            "answerSentenceIds": ["C2"],
+            "unlockLayers": ["L3"],
+            "whiteboardTag": { "column": "object", "label": "两交点 $\\iff \\Delta > 0$" },
+            "options": [
+              {
+                "key": "A",
+                "text": "联立消去 $y$ 得二次方程，需判别式 $\\Delta > 0$（越过两条临界切线）",
+                "correct": true
+              },
+              {
+                "key": "B",
+                "text": "只要 $k \\neq 0$ 直线就不水平，必然与椭圆有两个交点",
+                "correct": false,
+                "errorType": "审题失误",
+                "correction": {
+                  "diagnosis": "忽略了点 $P$ 在椭圆外部，斜率太缓时直线会从椭圆上方掠过不相交。",
+                  "principle": "过椭圆外一点作直线，只有斜率越过两条切线的临界值（$\\Delta > 0$）才能截出弦。",
+                  "action": "先联立写出二次方程，再严格解不等式 $\\Delta > 0$。"
+                }
+              }
+            ]
+          },
+          {
+            "id": "MA3",
+            "kind": "single",
+            "stem": "第 2 问：用点差法消参求得中点方程 $4x^2+9y^2-27y=0$ 后，最容易丢分的边界条件是什么？",
+            "quote": "设线段 AB 的中点为 M……求轨迹方程（注明范围）",
+            "answerSentenceIds": ["C3"],
+            "unlockLayers": ["L4"],
+            "whiteboardTag": { "column": "contact", "label": "点差法消参，轨迹范围 $0 < y < \\frac{4}{3}$" },
+            "options": [
+              {
+                "key": "A",
+                "text": "点差法只是必要条件，必须把 $M$ 限制在椭圆内部（$0 < y < \\frac{4}{3}$）",
+                "correct": true
+              },
+              {
+                "key": "B",
+                "text": "消去 $k$ 得到的方程本身就是完整椭圆，无需限制范围",
+                "correct": false,
+                "errorType": "执行崩溃",
+                "correction": {
+                  "diagnosis": "忘记检验中点轨迹的纯粹性，把椭圆外部的虚假点也算进去了。",
+                  "principle": "中点 $M$ 必须严格落在原椭圆内部，且题设斜率 $k$ 存在排除了 $y=0$。",
+                  "action": "轨迹题收尾前强制检查边界：把临界切点纵坐标 $y_M=\\frac{4}{3}$ 算出来。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "pitfallSummary": [
+      "椭圆外定点作动直线：必须用 Δ > 0 锁定临界切线斜率，切忌凭直觉认为任意直线都相交。",
+      "点差法求弦中点轨迹：点差法只是必要条件，收官必须补出由 Δ > 0 决定的纵坐标范围 0 < y < 4/3。"
+    ],
+    "modules": [
+      {
+        "id": "M1",
+        "title": "斜率旋转与相切临界（动图）",
+        "excerptSentenceIds": ["C1", "C2"],
+        "visual": {
+          "type": "parametric",
+          "template": "slope_pivot_line",
+          "params": {
+            "conic": { "kind": "ellipse", "a": 3, "b": 2 },
+            "pivot": { "x": 0, "y": 3, "label": "P(0, 3)" },
+            "mode": "slope",
+            "showMidpoint": true,
+            "showTangentGuides": true,
+            "bounds": { "xmin": -4.6, "xmax": 4.6, "ymin": -2.8, "ymax": 3.8 }
+          },
+          "slider": {
+            "label": "斜率 k",
+            "min": -3.0,
+            "max": 3.0,
+            "step": 0.05,
+            "initial": 1.2,
+            "unit": "",
+            "keyframes": [-0.75, 0, 0.75, 1.5]
+          },
+          "captions": [
+            { "range": [-3.0, -0.78], "text": "$k < -\\frac{\\sqrt{5}}{3}$：直线够陡，穿过椭圆得到两交点 $A,B$" },
+            { "range": [-0.78, -0.71], "text": "临界相切（$k \\approx -0.75, \\Delta=0$）：左侧唯一切点" },
+            { "range": [-0.71, 0.71], "text": "$-\\frac{\\sqrt{5}}{3} < k < \\frac{\\sqrt{5}}{3}$：直线过缓，与椭圆相离（0 交点）" },
+            { "range": [0.71, 0.78], "text": "临界相切（$k \\approx +0.75, \\Delta=0$）：右侧唯一切点" },
+            { "range": [0.78, 3.0], "text": "$k > \\frac{\\sqrt{5}}{3}$：直线再次穿过椭圆，弦长随 $|k|$ 增大而变化" }
+          ],
+          "caption": "拖动斜率 k 或点击定格 ±0.75，直观感受过外部定点旋转直线的「相离 → 临界相切 → 两交点」跃变"
+        },
+        "featureCard": [
+          { "k": "位置特征", "v": "定点 $P(0,3)$ 位于椭圆外，存在两条临界切线" },
+          { "k": "核心判据", "v": "联立消元后二次项 $4+9k^2 > 0$，两交点 $\\iff \\Delta > 0$" }
+        ],
+        "entryQuestion": {
+          "stem": "观察上方动图，当斜率 $k$ 从 $0$ 逐渐增大到 $1.5$，直线与椭圆的交点数如何演变？",
+          "options": [
+            { "key": "A", "text": "先为 0（相离），在 $k = \\frac{\\sqrt{5}}{3} \\approx 0.75$ 处恰为 1（相切），之后变为 2（相交）", "correct": true },
+            {
+              "key": "B",
+              "text": "始终保持 2 个交点，只在 $k=0$ 时重合为 1 个点",
+              "correct": false,
+              "errorType": "执行崩溃",
+              "correction": {
+                "diagnosis": "混淆了点在椭圆内与点在椭圆外两种情景。",
+                "principle": "点 $P(0,3)$ 在椭圆上顶点 $(0,2)$ 上方，水平线 $y=3$ 与椭圆完全相离。",
+                "action": "点击动图定格按钮 0 与 0.75 对比即可一眼看清。"
+              }
+            }
+          ]
+        },
+        "conclusion": "过外部定点旋转直线截圆锥曲线：临界切线斜率 $\\pm\\frac{\\sqrt{5}}{3}$ 把斜率数轴分成相离区与相交区，故 $|k| > \\frac{\\sqrt{5}}{3}$。"
+      },
+      {
+        "id": "M2",
+        "title": "弦中点轨迹留痕（geo_scene）",
+        "excerptSentenceIds": ["C2", "C3"],
+        "visual": {
+          "type": "parametric",
+          "template": "geo_scene",
+          "params": {
+            "varName": "k",
+            "bounds": { "xmin": -4.5, "xmax": 4.5, "ymin": -2.6, "ymax": 3.6 },
+            "objects": [
+              { "id": "E", "kind": "conic", "conic": "ellipse", "a": 3, "b": 2, "label": "椭圆 C" },
+              { "id": "P", "kind": "point", "x": 0, "y": 3, "label": "P(0,3)" },
+              { "id": "L", "kind": "line_point_slope", "through": "P", "slope": "k", "color": "c2" },
+              { "id": "AB", "kind": "intersections", "of": ["L", "E"], "labels": ["A", "B"], "highlightTangent": true },
+              { "id": "M", "kind": "midpoint", "of": ["AB[0]", "AB[1]"], "label": "中点 M", "trace": true, "color": "c3" }
+            ],
+            "readouts": [
+              "斜率 k = {{k}}",
+              "交点数 = {{AB.count}} ，弦长 |AB| = {{dist(AB[0], AB[1])}}",
+              "中点 M = ({{M.x}}, {{M.y}})"
+            ]
+          },
+          "slider": {
+            "name": "k",
+            "label": "斜率 k",
+            "min": -3.5,
+            "max": 3.5,
+            "step": 0.05,
+            "initial": 1.4,
+            "keyframes": [-2.0, -0.75, 0.75, 2.0]
+          },
+          "caption": "由通用动态几何引擎 geo_scene 实时留痕：拖动斜率 k，亲眼看到中点 M 只描绘出椭圆内部 0 < y < 4/3 的赤陶色轨迹弧！"
+        },
+        "featureCard": [
+          { "k": "核心方法", "v": "点差法：$k_{AB} \\cdot k_{OM} = -\\frac{b^2}{a^2}$" },
+          { "k": "纯粹性边界", "v": "由韦达定理 $y_M = \\frac{12}{4+9k^2}$ 及 $k^2 > \\frac{5}{9}$ 得 $0 < y < \\frac{4}{3}$" }
+        ],
+        "conclusion": "弦中点轨迹为椭圆 $4x^2 + 9y^2 - 27y = 0$ 落在原椭圆内部的一段弧（$0 < y < \\frac{4}{3}$）。"
+      }
+    ],
+    "derivation": {
+      "steps": [
+        {
+          "id": "S1",
+          "title": "第 1 问：联立消元 + 判别式 Δ > 0 求斜率范围",
+          "skeleton": "将过定点直线 $y=kx+3$ 代入椭圆方程消去 $y$，利用两不同交点 $\\iff \\Delta > 0$ 解出斜率范围。",
+          "equations": [
+            {
+              "kind": "law",
+              "header": { "object": "直线 l 与椭圆 C", "process": "联立消元", "reference": "将 y=kx+3 代入 4x^2+9y^2=36" },
+              "terms": [
+                { "tex": "(4+9k^2)x^2", "note": "二次项恒正" },
+                { "tex": "+ 54kx", "note": "一次项系数" },
+                { "tex": "+ 45 = 0", "note": "常数项" }
+              ]
+            },
+            {
+              "kind": "law",
+              "header": { "object": "交点个数判据", "process": "两不同交点条件", "reference": "首项非零，Δ > 0" },
+              "terms": [
+                { "tex": "\\Delta = (54k)^2 - 4(4+9k^2)\\cdot 45", "note": "判别式展开" },
+                { "tex": "= 144(9k^2 - 5) > 0", "note": "化简得斜率临界" }
+              ]
+            },
+            {
+              "kind": "algebra",
+              "tex": "k^2 > \\frac{5}{9} \\implies k < -\\frac{\\sqrt{5}}{3} \\text{ 或 } k > \\frac{\\sqrt{5}}{3}"
+            }
+          ],
+          "criticalChecks": [
+            {
+              "item": "相切临界斜率 $k = \\pm\\frac{\\sqrt{5}}{3}$ 能否取等号？",
+              "derivation": "当 $\\Delta = 0$ 时方程仅有重根，直线与椭圆相切于 $(\\mp\\sqrt{5}, \\frac{4}{3})$，不满足「不同两点」。",
+              "conclusion": "严格开区间：$k \\in (-\\infty, -\\frac{\\sqrt{5}}{3}) \\cup (\\frac{\\sqrt{5}}{3}, +\\infty)$。"
+            }
+          ],
+          "result": "斜率取值范围为 $k < -\\dfrac{\\sqrt{5}}{3}$ 或 $k > \\dfrac{\\sqrt{5}}{3}$。"
+        },
+        {
+          "id": "S2",
+          "title": "第 2 问：点差法速求中点轨迹方程 + 截取有效范围",
+          "skeleton": "用点差法定积结论 $k_{AB} \\cdot k_{OM} = -\\frac{b^2}{a^2}$ 一举消去斜率 $k$，再结合韦达定理写出 $y$ 的有效范围。",
+          "equations": [
+            {
+              "kind": "law",
+              "header": { "object": "椭圆弦 AB 中点 M(x,y)", "process": "点差法核心关系", "reference": "椭圆 x^2/a^2 + y^2/b^2 = 1" },
+              "terms": [
+                { "tex": "k_{AB} \\cdot \\frac{y}{x}", "note": "弦斜率×中点连原点斜率" },
+                { "tex": "= -\\frac{b^2}{a^2} = -\\frac{4}{9}", "note": "椭圆定值结论" }
+              ]
+            },
+            {
+              "kind": "law",
+              "header": { "object": "动点 M 与定点 P(0,3)", "process": "共线斜率代换", "reference": "M 在直线 l 上" },
+              "terms": [
+                { "tex": "\\frac{y - 3}{x}", "note": "k_{PM} 即 k_{AB}" },
+                { "tex": "\\cdot \\frac{y}{x} = -\\frac{4}{9}", "note": "消去斜率参数 k" }
+              ]
+            },
+            {
+              "kind": "algebra",
+              "tex": "4x^2 + 9y^2 - 27y = 0"
+            },
+            {
+              "kind": "numeric",
+              "tex": "\\text{由韦达定理 } y_M = \\frac{12}{4+9k^2},\\; k^2 > \\frac{5}{9} \\implies 0 < y < \\frac{4}{3}"
+            }
+          ],
+          "probes": [
+            {
+              "q": "为什么点差法里分母出现 $x$，不需要担心漏掉 $x=0$？",
+              "a": "若 $x_M=0$，由于 $P(0,3)$ 在 $y$ 轴上，直线必须竖直（$x=0$），但题干明确给出「斜率为 $k$」（斜率存在），故 $x=0$ 本就不在轨迹内，$0 < y < \\frac{4}{3}$ 恰好自动排除了 $(0,0)$。"
+            }
+          ],
+          "result": "中点 $M$ 的轨迹方程为 $4x^2 + 9y^2 - 27y = 0\\;(0 < y < \\dfrac{4}{3})$。"
+        }
+      ],
+      "aiPerspective": {
+        "title": "高阶数形视角：切点弦一秒锁定边界",
+        "points": [
+          "过点 $P(0,3)$ 作椭圆的两条切线，两切点连线（切点弦）方程为 $\\frac{0\\cdot x}{9}+\\frac{3y}{4}=1 \\implies y=\\frac{4}{3}$。",
+          "因此中点 $M$ 的轨迹弧恰被水平切点弦 $y=\\frac{4}{3}$ 截断在下方，不用解复杂不等式就能一眼验证上界 $y < \\frac{4}{3}$！"
+        ]
+      }
+    }
+  },
+  "reviewCards": [
+    {
+      "id": "MR1",
+      "category": "方法要点",
+      "topic": "解析几何",
+      "q": "过圆锥曲线外一点的动直线与曲线有两个不同交点，怎么求斜率范围？",
+      "a": "设点斜式联立消元得到二次方程，保证二次项系数非零且判别式 $\\Delta > 0$，临界点 $\\Delta = 0$ 恰对应两条切线。"
+    },
+    {
+      "id": "MR2",
+      "category": "定义与公式",
+      "topic": "点差法",
+      "q": "椭圆 $\\frac{x^2}{a^2}+\\frac{y^2}{b^2}=1$ 中，弦 $AB$ 斜率与中点 $M$ 连原点斜率满足什么定积公式？",
+      "a": "$k_{AB} \\cdot k_{OM} = -\\frac{b^2}{a^2}$（当 $x_M \\neq 0$ 时成立）。"
+    },
+    {
+      "id": "MR3",
+      "category": "题型结论与思想",
+      "topic": "动点轨迹",
+      "q": "用点差法求弦中点轨迹方程后，为什么必须再写坐标范围？",
+      "a": "点差法仅是必要条件（未检验 $\\Delta > 0$）；弦中点必须严格落在原椭圆内部，常结合韦达定理 $y_M$ 或切点弦直线确定界限。"
+    }
+  ],
+  "knowledgeRefs": []
+}

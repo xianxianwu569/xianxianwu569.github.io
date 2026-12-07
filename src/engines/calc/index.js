@@ -1,0 +1,133 @@
+/**
+ * 计算大题五步互动精析引擎总装（APP_SPEC §5）
+ * 一 · 审题训练（5 步一体：画简图 | 查物体 | 标几何 | 看接触 | 分模型 + 动态生长「我的简图」）
+ * 二 · 解题推演（三档变焦 + 常驻方程头标 + 逐项公式批注 + 淡琥珀临界检验卡 + AI 巧妙视角）
+ * 记 · 本题认知自测卡
+ */
+import { db } from '../../core/db.js';
+import { inferSubject } from '../../core/schema.js';
+import { createProblemCard } from '../shared/problem-card.js';
+import { createSplitLayout } from '../shared/split-layout.js';
+import { createReviewCardsSection } from '../shared/verify-sheet.js';
+import { createMistakeRemedySection } from '../shared/mistake-remedy.js';
+import { createWhiteboard } from './whiteboard.js?v=3';
+import { createAuditSection } from './audit.js?v=4';
+import { createDerivationSection } from './derivation.js?v=4';
+
+export async function renderCalcEngine({
+  problemData,
+  originalImageUrl = null,
+  onAskStep,
+  cleanups = [],
+  canUndo = false,
+  onApplyProblem = null,
+  onUndo = null,
+  onPersist = null,
+}) {
+  const pid = problemData.meta.id;
+  const isMath = inferSubject(problemData) === 'math';
+  const saved = (await db.get('progress', pid)) || {
+    problemId: pid,
+    solvedAudit: [],
+    mistakes: [],
+    solvedModules: [],
+    zoomLevel: isMath ? 3 : 2,
+  };
+
+  const persist = () => db.put('progress', saved).catch(() => {});
+
+  // 1. 原题卡
+  const problemCard = createProblemCard(problemData, { originalImageUrl });
+
+  // 恢复之前已命中的高亮句子
+  const preHitSentences = [];
+  for (const st of problemData.calculation?.audit || []) {
+    for (const q of st.questions || []) {
+      if (saved.solvedAudit.includes(q.id) && Array.isArray(q.answerSentenceIds)) {
+        preHitSentences.push(...q.answerSentenceIds);
+      }
+    }
+  }
+  if (preHitSentences.length) problemCard.highlightSentences(preHitSentences);
+
+  // 2. 动态「我的审题白板」
+  const whiteboard = createWhiteboard(problemData, { initialSolvedIds: saved.solvedAudit });
+
+  // 3. 审题训练（5 步一体：画简图 / 查物体 / 标几何 / 看接触 / 分模型 + 动态「我的简图」）
+  const auditSection = createAuditSection(problemData, {
+    progress: saved,
+    problemCard,
+    cleanups,
+    onPersist,
+    onSolved: (qid, sourceEl) => {
+      if (!saved.solvedAudit.includes(qid)) saved.solvedAudit.push(qid);
+      whiteboard.light(qid, sourceEl);
+      persist();
+    },
+    onMistake: (mistakes) => {
+      saved.mistakes = mistakes;
+      remedySection?.sync(saved.mistakes);
+      persist();
+    },
+    onModuleSolved: (mid) => {
+      if (!saved.solvedModules.includes(mid)) saved.solvedModules.push(mid);
+      persist();
+    },
+    onResetAll: () => {
+      saved.solvedAudit = [];
+      saved.mistakes = [];
+      saved.solvedModules = [];
+      whiteboard.reset();
+      remedySection?.sync([]);
+      persist();
+    },
+  });
+
+  // 4. 解题推演
+  const derivationSection = createDerivationSection(problemData, {
+    progress: saved,
+    cleanups,
+    onAskStep,
+    onZoomChange: (lv) => {
+      saved.zoomLevel = lv;
+      persist();
+    },
+  });
+
+  // 5. 错因归类与针对性改进处方（物理同时启用四格卡决策回写）
+  const remedySection = createMistakeRemedySection(problemData, {
+    initialMistakes: saved.mistakes,
+    initialDecision: saved.decision || null,
+    enableDecisionLog: true,
+    onAddMistake: (entry) => {
+      saved.mistakes = Array.isArray(saved.mistakes) ? [...saved.mistakes, entry] : [entry];
+      persist();
+    },
+    onRemoveMistake: (_removed, idx) => {
+      if (Array.isArray(saved.mistakes)) {
+        saved.mistakes.splice(idx, 1);
+        persist();
+      }
+    },
+    onDecisionChange: (decision) => {
+      saved.decision = decision;
+      persist();
+    },
+  });
+
+  // 6. 认知自测卡片（当天回顾）
+  const reviewSection = createReviewCardsSection(problemData.reviewCards, { problemId: pid });
+
+  const rightBlocks = [auditSection, derivationSection, remedySection.el];
+  if (reviewSection) rightBlocks.push(reviewSection);
+
+  return createSplitLayout({
+    problemData,
+    leftBlocks: [problemCard.el, whiteboard.el],
+    rightBlocks,
+    cleanups,
+    canUndo,
+    onApplyProblem,
+    onUndo,
+  });
+}

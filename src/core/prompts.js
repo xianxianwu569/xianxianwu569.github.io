@@ -1,0 +1,160 @@
+/**
+ * 全学科免 API 粘贴 / 修订 / 重绘 / 苏格拉底追问 提示词模板
+ * 支持学科：auto（自动识别）| physics（物理）| math（数学）| english（英语）| chinese（语文）
+ */
+import { inferSubject, getSubjectLabel } from './schema.js';
+
+const MATH_VISUAL_GUIDE = `【数学动态图模板库（涉及斜率变化、动点轨迹、几何旋转、导数切线、立体截面、单位圆时优先选用 type:"parametric"）】
+- geo_scene（万能声明式动态几何引擎：可任意组合 conic / func / point / rotate_point / midpoint / foot / reflect / line_point_slope / tangent_line / intersections / polygon / angle_arc，给任意动点加 "trace":true 即可自动留痕画轨迹！）
+- slope_pivot_line（过定点旋转直线与圆锥曲线相交，斜率变化与 Δ=0 相切临界）
+- derivative_tangent（导数与动态切线 + 右上角同步 f'(x) 导函数图像）
+- moving_point_locus（主动点沿曲线运动 + 从动点中点/定比/旋转轨迹留痕）
+- geometry_rotate（平面几何绕定点旋转/手拉手模型与对应边全等）
+- solid_3d_section（立体几何 3D 可拖拽旋转视角 + 动态截面多边形自动求交）
+- trig_unit_circle（单位圆动点与 sin/cos 波形展开联动）
+- conic_line_intersect / param_curve_morph / wave_shift`;
+
+const PHYSICS_VISUAL_GUIDE = `【物理动态图模板库（涉及板块滑动、动态圆、临界圆周、简谐波、动态受力三角形、单杆切割时优先选用 type:"parametric"）】
+- magnetic_dynamic_circle | block_board_slide | circular_critical | wave_shift | force_dynamic_triangle | rod_cutting_terminal | conic_line_intersect | param_curve_morph | geo_scene`;
+
+export function buildSolvePrompt({ subject = 'auto', kbSnippets = [], kbIndex = [] } = {}) {
+  let kbBlock = '';
+  if (kbSnippets.length) {
+    kbBlock += `\n【用户本地个人知识库命中片段（讲解时请优先采用这些口诀与二级结论；用到时，在对应解题步骤 derivation.steps[].noteRefs 或选项 optionAnalyses[].noteRefs 中填入 noteId，前端会挂出「引用笔记」胶囊）】\n${kbSnippets
+      .map((s, i) => `${i + 1}. noteId=${s.noteId} ｜ 《${s.noteTitle || '笔记'}》[${s.tag || '笔记'}]：${s.content}`)
+      .join('\n')}\n`;
+  }
+  if (kbIndex.length) {
+    kbBlock += `\n【知识库目录（先判定本题所属学科与模块；仅当笔记确实相关时才引用，不相关请忽略，绝不硬套）】\n${kbIndex
+      .map((n) => `- noteId=${n.id} ｜ ${n.title} ｜ 标签：${(n.tags || []).join('、') || '无'}`)
+      .join('\n')}\n`;
+  }
+
+  const roleMap = {
+    physics: '深耕高中物理教研的金牌教练',
+    math: '深耕高中数学教研与数形结合的金牌教练',
+    english: '深耕高中英语阅读与语法精析的金牌教练',
+    chinese: '深耕高中语文现代文与古诗文精读的金牌教练',
+    auto: '深耕高中全学科（物理 / 数学 / 英语 / 语文）教研的金牌教练',
+  };
+  const role = roleMap[subject] || roleMap.auto;
+
+  const subjectRule = subject === 'auto'
+    ? '先自动判定题目所属学科 meta.subject（"physics" | "math" | "english" | "chinese"）与细分领域 meta.domain。若是数学题，严禁写"注意到"式马后炮解析：无需分步审题（audit 可留空 []），请重点输出顶层 mathBook（knowledgePoints、anchors 扫锚点与出题人意图、toolbox 含触发信号/代价/失败止损红线的候选方法队列、pitfalls 坑点与二级结论边界、defaultPrescription、anchorCards 裸题信号→工具锚点卡、advanced 横向串联与变题思考）以及清晰解题步骤！'
+    : subject === 'math'
+      ? '本题学科已指定为「数学」（meta.subject 必须填 "math"）。严格遵循《数学解题大法》前向搜索思想，严禁写"注意到"式马后炮：无需繁琐审题（audit 可留空 []），请重点写透顶层 mathBook（knowledgePoints、anchors 锚点与出题人意图、toolbox 按代价排序的候选路线+触发信号/代价/失败止损红线、pitfalls 坑点与二级结论边界、defaultPrescription 决策处方、anchorCards 剥离章节名的裸信号→工具锚点复盘卡、advanced 横向串联+变题思考）、按需动态图以及清晰分步解题过程！'
+      : `本题学科已指定为「${getSubjectLabel(subject)}」（meta.subject 必须填 "${subject}"），请严格用${getSubjectLabel(subject)}教研口径拆解。`;
+
+  const visualRule = subject === 'math'
+    ? MATH_VISUAL_GUIDE
+    : subject === 'physics'
+      ? PHYSICS_VISUAL_GUIDE
+      : subject === 'english' || subject === 'chinese'
+        ? '【按需可视化路由】文科/语言题目通常将 visual 设为 null；仅当梳理文章逻辑结构或时间线时可用简洁 svg。'
+        : `${PHYSICS_VISUAL_GUIDE}\n${MATH_VISUAL_GUIDE}`;
+
+  const domainEnum = subject === 'math'
+    ? 'math_conic | math_func | math_solid | math_trig_vec | math_visual'
+    : subject === 'physics'
+      ? 'mechanics | em_field | em_induction'
+      : subject === 'english'
+        ? 'en_reading | en_cloze'
+        : subject === 'chinese'
+          ? 'cn_modern | cn_classical'
+          : 'mechanics | em_field | em_induction | math_conic | math_func | math_solid | math_trig_vec | en_reading | en_cloze | cn_modern | cn_classical';
+
+  return `你是一位${role}，请将用户提供的题目拆解为严格合法的 JSON（只输出单个 JSON 代码块，不要夹杂其他解释）。
+
+【铁律】
+1. ${subjectRule}
+2. 必须先在 JSON 顶层首位输出 "internalVerification" 完成完整硬验算（已知条件、逐过程方程/推导依据、临界/定义域判据检验、最终答案），核对无误后再填写面向学生的讲解。
+3. JSON 字符串内所有 LaTeX 命令必须双反斜杠转义（例如 "\\\\frac{1}{2}"、"\\\\theta"、"\\\\Delta"）；行内公式用 $...$ 包裹。
+4. 解答大题填 "calculation" 分支；选择/填空小题填 "choice" 分支。
+5. 审题训练与选项干扰项必须包含 errorType（四选一："知识盲区" | "审题失误" | "检索失败" | "执行崩溃"：知识盲区=概念/公式本身不会或记错；审题失误=漏看/误读题干条件；检索失败=知识知道但本题想不到/不会调用；执行崩溃=思路对但计算错误/链条太长/草稿乱）与三段式纠偏 correction（diagnosis/principle/action，合计 40–65 字）。
+6. 方程批注铁律：仅对原始规律/核心定理方程（kind:"law"）做 terms 逐项拆分（note ≤ 8 字），纯代数化简（algebra）与数值代入（numeric）严禁批注；每条规律方程必须带 header（object/process/reference）。
+7. 纯概念/简单代数 visual 设为 null；静态草图用 type:"svg"；涉及动态参数/斜率变化/动点轨迹/旋转/截面时优先用 type:"parametric"。
+${visualRule}
+${kbBlock}
+【JSON Schema 骨架】
+{
+  "internalVerification": {
+    "knowns": [],
+    "processEquations": [],
+    "criticalChecks": [],
+    "dimensionCheck": "",
+    "referenceConsistency": "未附参考答案",
+    "finalAnswers": []
+  },
+  "schemaVersion": "1.1",
+  "meta": {
+    "id": "prob-unique-id",
+    "subject": "${subject === 'auto' ? 'physics | math | english | chinese' : subject}",
+    "title": "题目标题",
+    "type": "calculation | choice | fill",
+    "domain": "${domainEnum}",
+    "modules": ["专题标签"],
+    "difficulty": 4,
+    "source": "自传题目"
+  },
+  "problem": {
+    "sentences": [{ "id": "C1", "text": "语义切句题干..." }],
+    "subQuestions": [{ "id": "Q1", "text": "小问..." }],
+    "options": [{ "key": "A", "text": "选项内容..." }],
+    "figure": null,
+    "ocrText": "原题完整文字转录（含选项与小问，公式用 $...$）"
+  },
+  "calculation": { "sketch": { "viewBox": "0 0 440 220", "baseSvg": "", "layers": [{ "id": "L1", "kind": "shape | mark", "label": "图层名", "svg": "<g>...</g>" }] }, "audit": [{ "step": "sketch | object | geometry | contact", "questions": [{ "id": "A1", "kind": "single", "stem": "...", "quote": "原文摘录", "unlockLayers": ["L1"], "options": [] }] }], "pitfallSummary": [], "modules": [], "derivation": { "steps": [], "aiPerspective": { "title": "", "points": [] } } },
+  "choice": { "multiple": false, "answer": ["A"], "scene": "", "auditGuide": [], "modeling": { "motherModel": "", "features": [], "laws": [] }, "optionAnalyses": [], "methodSummary": { "knowledge": [], "strategy": [], "aiPerspective": [] } },
+  "mathBook": {
+    "knowledgePoints": ["知识点/核心公式"],
+    "anchors": [{ "cue": "题干/结论中的原词或数字结构", "translation": "数学符号翻译", "why": "出题人给这个条件的意图" }],
+    "toolbox": [{ "name": "方法名", "role": "primary | compare | trap", "trigger": "触发信号", "cost": "极低 | 低 | 中 | 高", "costNote": "计算量简评", "failSignal": "失败特征（止损红线）" }],
+    "pitfalls": ["本题坑点 / 二级结论适用边界（选填秒杀 vs 大题须证）"],
+    "defaultPrescription": "下次看到 xxx 信号，必须先想到 yyy 方法",
+    "anchorCards": [{ "id": "AC1", "signal": "裸题信号（不带章节标题）", "tool": "→ 对应工具 + 核心公式 + 止损提醒", "topic": "专题名" }],
+    "advanced": { "horizontalLink": "它和以前学过的什么其实是同一件事", "variantThink": "变题思考（逆转/一般化/去条件）" }
+  },
+  "reviewCards": [{ "id": "R1", "category": "触发信号表 | 方法要点 | 定义与公式 | 题型结论与思想", "topic": "知识点标签", "q": "精炼自测问题（1句）", "a": "核心公式或判断口诀（含 $...$ 公式）" }]
+}
+
+请根据我下面发给你的题目图片或文字生成上述 JSON：`;
+}
+
+export function buildRevisePrompt({ problemData, instruction }) {
+  const subjLabel = getSubjectLabel(inferSubject(problemData));
+  return `请你作为高中${subjLabel}教研教练，针对下面这道已生成的题目 JSON，严格按我的定向意见做局部修订，并返回修订后的完整合法 JSON（保持 Schema 与 meta.subject 不变、所有 LaTeX 双反斜杠转义、仍保留首位 internalVerification 验算）。
+
+【定向修订意见】
+${instruction || '请补充更清晰的审题与数形结合思路。'}
+
+【当前题目 JSON】
+\`\`\`json
+${JSON.stringify(problemData, null, 2)}
+\`\`\``;
+}
+
+export function buildRedrawPrompt({ problemTitle, contextLabel, currentVisual, instruction }) {
+  return `请你仅重绘题目《${problemTitle}》中「${contextLabel}」的配图，返回一个合法的 Visual JSON 对象（type 为 "svg" 或 "parametric" 之一，无需返回整道题）。
+支持的参数化模板包括：geo_scene（万能声明式动态几何）、slope_pivot_line、derivative_tangent、moving_point_locus、geometry_rotate、solid_3d_section、trig_unit_circle、conic_line_intersect、param_curve_morph、magnetic_dynamic_circle、block_board_slide、circular_critical、wave_shift、force_dynamic_triangle、rod_cutting_terminal。
+
+【重绘要求】
+${instruction || '让图形结构、动态轨迹、临界位置与文字标注更加清晰准确，严格遵守暖纸质深松绿配色。'}
+
+【当前配图描述】
+${JSON.stringify(currentVisual || null, null, 2)}`;
+}
+
+export function buildAskPrompt({ problemData, stepContext, question }) {
+  const subjLabel = getSubjectLabel(inferSubject(problemData));
+  const stem = (problemData?.problem?.sentences || []).map((s) => s.text).join('');
+  return `我正在自学这道高中${subjLabel}题，卡在某一步了。请不要直接抛完整答案，而是用「苏格拉底式启发」每次提 1 个关键引导问题，带我自己想明白。公式请用 $...$ 格式。
+
+【原题】
+${problemData?.meta?.title || ''}：${stem}
+
+【我卡住的位置】
+${stepContext || '整体思路'}
+
+【我的疑问】
+${question || '这一步为什么能这样推导？依据是什么？'}`;
+}

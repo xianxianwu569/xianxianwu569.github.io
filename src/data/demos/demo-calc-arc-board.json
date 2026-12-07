@@ -1,0 +1,605 @@
+{
+  "internalVerification": {
+    "knowns": [
+      "$R = 0.8\\,\\text{m}$（光滑四分之一圆弧轨道，B 端切线水平）",
+      "$m = 1\\,\\text{kg}$（物块从 A 点由静止释放，$v_A = 0$）",
+      "$M = 3\\,\\text{kg}$（静止于光滑水平面上的长木板，上表面与 B 等高）",
+      "$\\mu = 0.3$（物块与木板间动摩擦因数），$g = 10\\,\\text{m/s}^2$"
+    ],
+    "processEquations": [
+      "A→B 圆弧下滑（光滑，机械能守恒）：$mgR = \\frac{1}{2}mv_B^2 \\Rightarrow v_B = \\sqrt{2gR} = \\sqrt{2\\times10\\times0.8} = 4\\,\\text{m/s}$",
+      "B 点圆周动力学：$F_N - mg = m\\frac{v_B^2}{R} = 2mg \\Rightarrow F_N = 3mg = 30\\,\\text{N}$，由牛三得对轨道压力 $F_N' = 30\\,\\text{N}$（竖直向下）",
+      "板块共速（水平面光滑，系统水平动量守恒）：$mv_B = (m+M)v_{\\text{共}} \\Rightarrow v_{\\text{共}} = \\frac{1\\times 4}{1+3} = 1\\,\\text{m/s}$",
+      "恰好不滑出（相对位移等于板长 $L$）：$\\mu mgL = \\frac{1}{2}mv_B^2 - \\frac{1}{2}(m+M)v_{\\text{共}}^2 = 8 - 2 = 6\\,\\text{J} \\Rightarrow L = \\frac{6}{0.3\\times1\\times10} = 2\\,\\text{m}$",
+      "滑行时间（对木板用动量定理）：$\\mu mgt = Mv_{\\text{共}} \\Rightarrow t = \\frac{3\\times 1}{0.3\\times1\\times10} = 1\\,\\text{s}$；交叉检验物块 $a_m = -3\\,\\text{m/s}^2, t = (4-1)/3 = 1\\,\\text{s}$"
+    ],
+    "criticalChecks": [
+      "共速后木板与地面间无摩擦（$\\mu_2=0$），物块与木板间静摩擦力为 0，二者一起匀速，不会再次发生相对滑动。",
+      "恰好不滑出要求共速瞬间物块刚好到达木板右端：$\\Delta x = x_m - x_M = (4\\times1 - \\frac{1}{2}\\times3\\times1^2) - \\frac{1}{2}\\times1\\times1^2 = 2.5 - 0.5 = 2.0\\,\\text{m} = L$，完全一致。"
+    ],
+    "dimensionCheck": "$[v_B]=\\sqrt{\\text{m/s}^2\\cdot\\text{m}}=\\text{m/s}$；$[F_N]=\\text{kg}\\cdot\\text{m/s}^2=\\text{N}$；$[L]=\\text{J}/\\text{N}=\\text{m}$；$[Q]=\\text{J}$，量纲全部闭合。",
+    "referenceConsistency": "独立双法（动力学加速度法与动量能量法）交叉验算完全一致",
+    "finalAnswers": [
+      "(1) $30\\,\\text{N}$，方向竖直向下",
+      "(2) $L = 2\\,\\text{m}$",
+      "(3) $t = 1\\,\\text{s}$，$Q = 6\\,\\text{J}$"
+    ]
+  },
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "demo-calc-arc-board",
+    "demoVersion": 5,
+    "title": "光滑圆弧轨道接板块模型的多过程综合",
+    "type": "calculation",
+    "domain": "mechanics",
+    "modules": ["力学", "圆周运动", "动量守恒", "板块模型"],
+    "difficulty": 4,
+    "source": "公开示范题 · 力学压轴典例",
+    "isDemo": true
+  },
+  "problem": {
+    "sentences": [
+      { "id": "C1", "text": "如图，竖直平面内半径 $R=0.8\\,\\text{m}$ 的光滑四分之一圆弧轨道 $AB$ 固定在水平地面上，$B$ 端切线水平，" },
+      { "id": "C2", "text": "紧靠 $B$ 端静止放置一块质量 $M=3\\,\\text{kg}$ 的长木板，木板上表面与 $B$ 点等高，木板与水平地面间光滑。" },
+      { "id": "C3", "text": "现将质量 $m=1\\,\\text{kg}$ 的小物块（可视为质点）从圆弧顶端 $A$ 点由静止释放，物块滑离 $B$ 点后滑上长木板。" },
+      { "id": "C4", "text": "已知物块与木板间的动摩擦因数 $\\mu=0.3$，重力加速度 $g=10\\,\\text{m/s}^2$，物块最终恰好不滑出木板。" }
+    ],
+    "subQuestions": [
+      { "id": "Q1", "text": "求物块到达圆弧最低点 $B$ 时对轨道的压力；", "score": 4 },
+      { "id": "Q2", "text": "求长木板的长度 $L$；", "score": 6 },
+      { "id": "Q3", "text": "求物块在木板上滑行的时间 $t$ 及系统产生的热量 $Q$。", "score": 6 }
+    ],
+    "figure": {
+      "type": "svg",
+      "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 200'><rect width='420' height='200' fill='#FCFBF8'/><line x1='24' y1='164' x2='400' y2='164' stroke='#7A828A' stroke-width='2'/><g stroke='#9AA1A8' stroke-width='1'><line x1='36' y1='164' x2='28' y2='172'/><line x1='66' y1='164' x2='58' y2='172'/><line x1='96' y1='164' x2='88' y2='172'/><line x1='126' y1='164' x2='118' y2='172'/><line x1='156' y1='164' x2='148' y2='172'/><line x1='186' y1='164' x2='178' y2='172'/><line x1='216' y1='164' x2='208' y2='172'/><line x1='246' y1='164' x2='238' y2='172'/><line x1='276' y1='164' x2='268' y2='172'/><line x1='306' y1='164' x2='298' y2='172'/><line x1='336' y1='164' x2='328' y2='172'/><line x1='366' y1='164' x2='358' y2='172'/></g><path d='M 44 164 L 44 46 L 62 46 A 96 96 0 0 0 158 142 L 158 164 Z' fill='#EFECE3' stroke='#7A828A' stroke-width='1.8'/><path d='M 62 46 A 96 96 0 0 0 158 142' fill='none' stroke='#4A7D58' stroke-width='3'/><line x1='158' y1='46' x2='62' y2='46' stroke='#4A7D58' stroke-width='1.3' stroke-dasharray='4 4'/><line x1='158' y1='46' x2='158' y2='142' stroke='#4A7D58' stroke-width='1.3' stroke-dasharray='4 4'/><circle cx='158' cy='46' r='3' fill='#4A7D58'/><text x='164' y='44' font-size='13' fill='#4A7D58' font-family='Georgia,serif' font-style='italic'>O</text><text x='110' y='40' font-size='13' fill='#4A7D58' font-family='Georgia,serif' font-style='italic'>R</text><rect x='64' y='36' width='18' height='18' rx='3' fill='#F6E5DE' stroke='#A65233' stroke-width='2'/><text x='50' y='34' font-size='13' font-weight='700' fill='#A65233' font-family='Georgia,serif' font-style='italic'>A (m)</text><text x='146' y='136' font-size='13' font-weight='700' fill='#1E2E26' font-family='Georgia,serif' font-style='italic'>B</text><rect x='160' y='142' width='174' height='22' rx='4' fill='#E6EEF2' stroke='#386B8C' stroke-width='2'/><text x='247' y='157' text-anchor='middle' font-size='12' font-weight='700' fill='#386B8C'>长木板 M（板长 L）</text><text x='290' y='188' text-anchor='middle' font-size='12' fill='#5E6862'>光滑水平地面</text></svg>",
+      "caption": "圆弧轨道 AB 光滑固定，木板 M 置光滑地面且上表面与 B 等高"
+    },
+    "originalImage": null
+  },
+  "calculation": {
+    "modelMap": {
+      "main": "板块相对滑动（TOP7 高频压轴）",
+      "supporting": ["竖直面圆周（入口接口：把高度 $R$ 换成水平速度 $v_B$）"],
+      "coupling": "圆弧段 → B 点量传递交出 $v_B$ → 板块段拆为两条并行过程线（物块减速 ∥ 木板加速，在共速点时间对齐）",
+      "events": [
+        "事件点 1（A 点释放）：初速 $v_A=0$",
+        "事件点 2（B 点切离圆弧·受力突变）：支持力归零、上表面出现等大反向滑动摩擦 $f=\\mu mg$",
+        "事件点 3（共速临界·恰好不滑出）：物块到右端与共速同时发生，$\\Delta s = L$"
+      ],
+      "freeConditions": [
+        "光滑圆弧 → A→B 机械能守恒，直接得 $v_B=\\sqrt{2gR}$",
+        "光滑水平地面 → 板块系统水平合外力为零，动量守恒，且共速后静摩擦为 $0$ 必同行"
+      ],
+      "triggerNote": "见到「圆弧下滑 + 光滑地面长木板 + 恰好不滑出」→ 入口圆弧交速度，板块用动量守恒定共速、能量守恒 $\\mu mgL=\\Delta E_k$ 定最小板长（切忌把两位移相加）"
+    },
+    "sketch": {
+      "viewBox": "0 0 440 220",
+      "baseSvg": "<line x1='20' y1='174' x2='420' y2='174' stroke='#B5B0A4' stroke-width='1.6' stroke-dasharray='4 4'/><text x='32' y='194' font-size='11' fill='#8D948F'>草稿水平基准线</text>",
+      "layers": [
+        {
+          "id": "L_arc",
+          "kind": "shape",
+          "label": "四分之一圆弧轨道 AB",
+          "svg": "<path d='M 44 174 L 44 52 L 62 52 A 100 100 0 0 0 162 152 L 162 174 Z' fill='#EFECE3' stroke='#7A828A' stroke-width='1.6'/><path d='M 62 52 A 100 100 0 0 0 162 152' fill='none' stroke='#4A7D58' stroke-width='3.2'/><text x='46' y='44' font-size='13' font-weight='700' fill='#1E2E26' font-family='Georgia,serif' font-style='italic'>A</text><text x='150' y='146' font-size='13' font-weight='700' fill='#1E2E26' font-family='Georgia,serif' font-style='italic'>B</text>"
+        },
+        {
+          "id": "L_board",
+          "kind": "shape",
+          "label": "长木板 M（紧靠 B 且等高）",
+          "svg": "<line x1='20' y1='174' x2='420' y2='174' stroke='#7A828A' stroke-width='2'/><rect x='164' y='152' width='186' height='22' rx='4' fill='#E6EEF2' stroke='#386B8C' stroke-width='2'/><rect x='64' y='42' width='18' height='18' rx='3' fill='#F6E5DE' stroke='#A65233' stroke-width='2'/>"
+        },
+        {
+          "id": "L_obj_m",
+          "kind": "mark",
+          "label": "物块 m=1kg 与初态 v_A=0",
+          "svg": "<text x='86' y='26' font-size='12.5' font-weight='700' fill='#A65233'>物块 m = 1 kg</text><text x='86' y='42' font-size='12' font-weight='700' fill='#A65233' font-family='Georgia,serif' font-style='italic'>v_A = 0（静止释放）</text>"
+        },
+        {
+          "id": "L_obj_M",
+          "kind": "mark",
+          "label": "木板 M=3kg 与动量守恒",
+          "svg": "<text x='257' y='167' text-anchor='middle' font-size='12' font-weight='700' fill='#386B8C'>长木板 M = 3 kg（初速 0）</text><line x1='164' y1='138' x2='214' y2='138' stroke='#A65233' stroke-width='2.2'/><polygon points='221,138 212,134 212,142' fill='#A65233'/><text x='190' y='131' text-anchor='middle' font-size='12' font-weight='700' fill='#A65233' font-family='Georgia,serif' font-style='italic'>v_B</text>"
+        },
+        {
+          "id": "L_geom",
+          "kind": "mark",
+          "label": "半径 R=0.8m 与 B 端等高切线",
+          "svg": "<line x1='162' y1='52' x2='62' y2='52' stroke='#4A7D58' stroke-width='1.4' stroke-dasharray='4 4'/><line x1='162' y1='52' x2='162' y2='152' stroke='#4A7D58' stroke-width='1.4' stroke-dasharray='4 4'/><circle cx='162' cy='52' r='3' fill='#4A7D58'/><text x='169' y='52' font-size='12' fill='#4A7D58' font-family='Georgia,serif' font-style='italic'>O</text><text x='170' y='100' font-size='12' font-weight='700' fill='#4A7D58'>R = 0.8 m</text><line x1='164' y1='190' x2='350' y2='190' stroke='#386B8C' stroke-width='1.4'/><line x1='164' y1='185' x2='164' y2='195' stroke='#386B8C' stroke-width='1.4'/><line x1='350' y1='185' x2='350' y2='195' stroke='#386B8C' stroke-width='1.4'/><text x='257' y='206' text-anchor='middle' font-size='12' font-weight='700' fill='#386B8C'>板长 L（待求）</text>"
+        },
+        {
+          "id": "L_contact",
+          "kind": "mark",
+          "label": "光滑圆弧/地面、粗糙板面 μ=0.3 与右端共速临界",
+          "svg": "<text x='80' y='118' font-size='11.5' font-weight='700' fill='#2B6E5B'>光滑 f=0</text><text x='257' y='145' text-anchor='middle' font-size='11.5' font-weight='700' fill='#C88A2B'>粗糙 μ = 0.3</text><text x='362' y='193' font-size='11.5' font-weight='700' fill='#2B6E5B'>地面光滑</text><rect x='330' y='133' width='18' height='18' rx='3' fill='#FDF8EE' stroke='#C88A2B' stroke-width='1.8' stroke-dasharray='3 2'/><text x='339' y='125' text-anchor='middle' font-size='11.5' font-weight='700' fill='#8C5E17'>右端恰共速 v共</text>"
+        }
+      ]
+    },
+    "audit": [
+      {
+        "step": "sketch",
+        "questions": [
+          {
+            "id": "A0",
+            "kind": "single",
+            "stem": "画简图第 1 步：先把固定轨道画出来，圆弧 $AB$ 的形状和最低端 $B$ 的朝向该怎么画？",
+            "quote": "竖直平面内半径 $R=0.8\\,\\text{m}$ 的光滑四分之一圆弧轨道 $AB$ 固定在水平地面上，$B$ 端切线水平",
+            "answerSentenceIds": ["C1"],
+            "unlockLayers": ["L_arc"],
+            "options": [
+              { "key": "A", "text": "画一段四分之一向下凹圆弧，$A$ 在最左上方（切线竖直），$B$ 在底端切线水平向右。", "correct": true },
+              {
+                "key": "B",
+                "text": "画一段倾斜直线斜面代替圆弧，只要高度差都是 $R$ 就一样。",
+                "correct": false,
+                "errorType": "执行崩溃",
+                "correction": {
+                  "diagnosis": "用斜面代替圆弧会丢失 $B$ 点的圆周向心加速度。",
+                  "principle": "虽然求 $v_B$ 时高度差相同，但第 (1) 问求 $B$ 点对轨道压力必须用到圆弧半径 $R$。",
+                  "action": "在简图上老老实实画出四分之一圆弧轮廓，标出 $A$、$B$ 两端。"
+                }
+              }
+            ],
+            "hint": "四分之一圆弧从顶端切线竖直弯到底端切线水平，圆心在 $B$ 点正上方。",
+            "whiteboardTag": { "column": "geometry", "label": "固定 1/4 圆弧 AB（B 水平）" }
+          },
+          {
+            "id": "A1",
+            "kind": "single",
+            "stem": "画简图第 2 步：长木板 $M$ 和物块 $m$ 在初始时刻应该画在简图的什么位置？",
+            "quote": "紧靠 $B$ 端静止放置一块质量 $M=3\\,\\text{kg}$ 的长木板，木板上表面与 $B$ 点等高……小物块从圆弧顶端 $A$ 点由静止释放",
+            "answerSentenceIds": ["C2", "C3"],
+            "unlockLayers": ["L_board"],
+            "options": [
+              {
+                "key": "A",
+                "text": "木板放在 $B$ 点下方地面，上表面低于 $B$ 点，让物块飞出去落上木板。",
+                "correct": false,
+                "errorType": "审题失误",
+                "correction": {
+                  "diagnosis": "漏看了「紧靠 B 端且上表面与 B 点等高」的无缝衔接描述。",
+                  "principle": "上表面与 B 等高意味着没有竖直落差，不做平抛。",
+                  "action": "把木板上表面与圆弧底端 B 画在同一水平线上，物块画在顶端 A。"
+                }
+              },
+              { "key": "B", "text": "长木板紧贴 $B$ 点右侧画在水平地面上且上表面与 $B$ 齐平，小物块画在圆弧顶端 $A$。", "correct": true }
+            ],
+            "hint": "紧靠 + 等高 = 无缝平滑对接，物块从顶端 $A$ 出发。",
+            "whiteboardTag": { "column": "object", "label": "初态：m 在 A，M 紧靠 B" }
+          }
+        ]
+      },
+      {
+        "step": "object",
+        "questions": [
+          {
+            "id": "A2_m",
+            "kind": "single",
+            "stem": "查物体（物块 $m$）：题目给了物块的质量和 $A$ 点初速度吗？该在简图上怎么标？",
+            "quote": "现将质量 $m=1\\,\\text{kg}$ 的小物块（可视为质点）从圆弧顶端 $A$ 点由静止释放",
+            "answerSentenceIds": ["C3"],
+            "unlockLayers": ["L_obj_m"],
+            "options": [
+              { "key": "A", "text": "给了，在 $A$ 点物块旁标上 $m=1\\,\\text{kg}$ 与初速 $v_A=0$。", "correct": true },
+              {
+                "key": "B",
+                "text": "物块可视为质点，所以质量 $m$ 在后续所有问题中都能消掉，不用标。",
+                "correct": false,
+                "errorType": "执行崩溃",
+                "correction": {
+                  "diagnosis": "只在求 $v_B$ 时 $m$ 约去，求压力 $3mg$ 和板块共速时 $m$ 绝不能省。",
+                  "principle": "质点只忽略体积形状，绝不忽略质量。",
+                  "action": "在简图顶端 $A$ 处明确标出 $m=1\\,\\text{kg}$ 和 $v_A=0$。"
+                }
+              }
+            ],
+            "hint": "「由静止释放」就是把初速度 $v_A=0$ 送到了你手里。",
+            "implicit": { "word": "由静止释放", "physics": "$v_A = 0$，初动能 $E_{kA} = 0$" },
+            "whiteboardTag": { "column": "object", "label": "物块 m=1kg，v_A=0" }
+          },
+          {
+            "id": "A2",
+            "kind": "single",
+            "stem": "查物体（系统动量）：物块滑上木板后，「物块 $m$ + 长木板 $M$」系统水平方向动量是否守恒？",
+            "quote": "紧靠 $B$ 端静止放置一块质量 $M=3\\,\\text{kg}$ 的长木板……木板与水平地面间光滑。",
+            "answerSentenceIds": ["C2"],
+            "unlockLayers": ["L_obj_M"],
+            "options": [
+              {
+                "key": "A",
+                "text": "不守恒，因为物块与木板之间存在滑动摩擦力 $\\mu mg$。",
+                "correct": false,
+                "errorType": "检索失败",
+                "correction": {
+                  "diagnosis": "把系统内力错当成改变系统总动量的外力。",
+                  "principle": "物块与木板间的摩擦力是一对等大反向的内力，冲量之和恒为零。",
+                  "action": "判断系统动量守恒，只盯住「系统外部」水平方向是否受合外力。"
+                }
+              },
+              { "key": "B", "text": "守恒！木板与地面间光滑，水平外力为零；在简图上标出 $M=3\\,\\text{kg}$（初速 $0$）及水平速度 $v_B$。", "correct": true },
+              {
+                "key": "C",
+                "text": "只在物块减速阶段守恒，共速后就不守恒了。",
+                "correct": false,
+                "errorType": "执行崩溃",
+                "correction": {
+                  "diagnosis": "误以为共速会破坏动量守恒。",
+                  "principle": "只要水平合外力始终为零，整个滑动及共速过程水平总动量一直守恒。",
+                  "action": "明确边界：从滑上 B 端起，水平外力恒为 0，全程可用 $mv_B=(m+M)v_{\\text{共}}$。"
+                }
+              }
+            ],
+            "hint": "分清「内力」与「外力」：木板与地面间是什么接触条件？",
+            "implicit": { "word": "木板与地面间光滑", "physics": "$F_{\\text{外},x}=0 \\Rightarrow$ 板块系统水平动量守恒" },
+            "whiteboardTag": { "column": "object", "label": "m+M 系统：水平动量守恒" }
+          }
+        ]
+      },
+      {
+        "step": "geometry",
+        "questions": [
+          {
+            "id": "A3",
+            "kind": "single",
+            "stem": "标几何：在简图上标出半径 $R=0.8\\,\\text{m}$ 和板长 $L$ 时，还要注意「$B$ 端切线水平且等高」带来的什么结论？",
+            "quote": "半径 $R=0.8\\,\\text{m}$ 的光滑四分之一圆弧轨道 $AB$……$B$ 端切线水平，木板上表面与 $B$ 点等高",
+            "answerSentenceIds": ["C1", "C2"],
+            "unlockLayers": ["L_geom"],
+            "options": [
+              { "key": "A", "text": "圆心 $O$ 在 $B$ 正上方、$A$ 正右方（竖直落差 $= R$），且物块无碰撞动能损失地以水平速度 $v_B$ 滑上板面。", "correct": true },
+              {
+                "key": "B",
+                "text": "说明物块到达 $B$ 点时向心加速度为零。",
+                "correct": false,
+                "errorType": "检索失败",
+                "correction": {
+                  "diagnosis": "把速度水平误解为曲率半径无穷大。",
+                  "principle": "在离开圆弧前的瞬间，物块仍在圆弧轨道上，向心加速度 $a_n = v_B^2/R$ 不为零。",
+                  "action": "求 B 点轨道压力时，必须先按圆周运动列 $F_N - mg = mv_B^2/R$。"
+                }
+              }
+            ],
+            "hint": "画出圆心 $O$ 到 $A$ 和 $B$ 的两条垂直虚线，就能一眼看清重力势能下降了多少。",
+            "hintLabel": "看标法",
+            "implicit": { "word": "四分之一圆弧 + 切线水平等高", "physics": "$\\Delta h = R$，且平滑过渡 $v_{\\text{板初}} = v_B$" },
+            "whiteboardTag": { "column": "geometry", "label": "R=0.8m · B 水平无损衔接" }
+          }
+        ]
+      },
+      {
+        "step": "contact",
+        "questions": [
+          {
+            "id": "A4",
+            "kind": "single",
+            "stem": "看接触（圆弧与木板）：哪一句决定 $A\\to B$ 机械能守恒，且「恰好不滑出木板」在简图上该标成什么临界状态？",
+            "quote": "光滑四分之一圆弧轨道 $AB$……物块与木板间的动摩擦因数 $\\mu=0.3$……物块最终恰好不滑出木板。",
+            "answerSentenceIds": ["C1", "C4"],
+            "unlockLayers": ["L_contact"],
+            "options": [
+              {
+                "key": "A",
+                "text": "物块滑到木板右端时速度减为 $0$，且物块对地位移 $x_m = L$。",
+                "correct": false,
+                "errorType": "执行崩溃",
+                "correction": {
+                  "diagnosis": "套用了「固定粗糙面停下」的惯性思维，忘了光滑地面上的木板也在加速。",
+                  "principle": "只要物块速度仍大于木板速度，就会继续向右相对滑动；两者共速时才相对静止。",
+                  "action": "在简图右端画虚线临界框：$v_m = v_M = v_{\\text{共}}$ 且相对位移 $x_m - x_M = L$。"
+                }
+              },
+              { "key": "B", "text": "圆弧光滑（$f=0$）→ 机械能守恒；板面粗糙（$\\mu=0.3$）且右端恰与木板共速（$v_m=v_M=v_{\\text{共}},\\;\\Delta x=L$）。", "correct": true },
+              {
+                "key": "C",
+                "text": "整个过程中圆弧和木板表面都有摩擦 $\\mu=0.3$。",
+                "correct": false,
+                "errorType": "审题失误",
+                "correction": {
+                  "diagnosis": "把 C4 中的木板摩擦因数张冠李戴到了 C1 的光滑圆弧轨道上。",
+                  "principle": "多过程题必须分区标注每个接触面的光滑/粗糙性质。",
+                  "action": "在简图上分别标清：圆弧光滑、地面光滑、仅物块与木板间粗糙 $\\mu=0.3$。"
+                }
+              }
+            ],
+            "hint": "在简图上分清 3 个接触面：圆弧面、木板上表面、水平地面，再标出右端临界虚线框。",
+            "implicit": { "word": "光滑圆弧 + 恰好不滑出", "physics": "A→B 机械能守恒；右端共速临界 $\\Delta x = L$" },
+            "whiteboardTag": { "column": "contact", "label": "光滑圆弧 · μ=0.3 · 右端共速" }
+          }
+        ]
+      }
+    ],
+    "pitfallSummary": [
+      "求 $B$ 点对轨道的「压力」时，先用牛二求轨道对物块的「支持力」$F_N = 3mg$，千万别漏写由牛顿第三定律转化方向（竖直向下）。",
+      "板块「恰好不滑出」不是物块停下来（$v=0$），而是**恰到右端时与木板共速**，此时木板与物块一起以 $v_{\\text{共}}=1\\,\\text{m/s}$ 匀速。",
+      "系统生热 $Q = f\\cdot x_{\\text{相对}} = \\mu mgL$，绝不是摩擦力乘以物块对地位移 $x_m$。"
+    ],
+    "modules": [
+      {
+        "id": "M1",
+        "title": "圆弧下滑",
+        "excerptSentenceIds": ["C1", "C3"],
+        "visual": {
+          "type": "svg",
+          "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 170'><rect width='360' height='170' fill='#FCFBF8'/><path d='M 80 30 A 110 110 0 0 0 190 140' fill='none' stroke='#4A7D58' stroke-width='3'/><line x1='190' y1='30' x2='80' y2='30' stroke='#7A828A' stroke-dasharray='4 4'/><line x1='190' y1='30' x2='190' y2='140' stroke='#7A828A' stroke-dasharray='4 4'/><circle cx='112' cy='108' r='8' fill='#F6E5DE' stroke='#A65233' stroke-width='2'/><line x1='112' y1='108' x2='112' y2='150' stroke='#A65233' stroke-width='2.2'/><polygon points='112,156 108,148 116,148' fill='#A65233'/><text x='92' y='152' font-size='12' font-weight='700' fill='#A65233'>mg</text><line x1='112' y1='108' x2='148' y2='72' stroke='#386B8C' stroke-width='2.2'/><polygon points='153,67 144,70 150,76' fill='#386B8C'/><text x='145' y='64' font-size='12' font-weight='700' fill='#386B8C'>F_N ⊥ v</text><text x='220' y='88' font-size='13' fill='#1E2E26'>支持力始终指向圆心</text><text x='220' y='108' font-size='12.5' fill='#5E6862'>不做功 → 只有重力做功</text></svg>",
+          "caption": "圆弧任意位置支持力都指向圆心、与瞬时速度垂直，故不做功"
+        },
+        "featureCard": [
+          { "k": "研究对象", "v": "小物块 $m$" },
+          { "k": "受力特征", "v": "重力 $mg$（恒力做功）、轨道支持力 $F_N$（变力但始终垂直速度，不做功）" },
+          { "k": "首选规律", "v": "机械能守恒定律（或动能定理），避开变加速动力学" }
+        ],
+        "entryQuestion": {
+          "stem": "为了最快求出物块到达 $B$ 点的速率 $v_B$，应优先选用哪条规律？",
+          "options": [
+            { "key": "A", "text": "机械能守恒定律：$mgR = \\frac{1}{2}mv_B^2$", "correct": true },
+            {
+              "key": "B",
+              "text": "牛顿第二定律 + 匀变速运动学公式 $v^2 = 2aR$",
+              "correct": false,
+              "errorType": "执行崩溃",
+              "correction": {
+                "diagnosis": "圆弧切向加速度 $a_t = g\\cos\\theta$ 随位置变化，不是匀变速运动。",
+                "principle": "涉及曲线轨迹求速度大小，只看初末高度差，能量法一步到位。",
+                "action": "凡遇「光滑曲面/圆弧下滑求末速度」，条件反射写 $mg\\Delta h = \\frac{1}{2}mv^2$。"
+              }
+            }
+          ]
+        },
+        "conclusion": "四分之一光滑圆弧静止释放到底端，必有二级结论 $v_B = \\sqrt{2gR}$，且与物块质量无关。"
+      },
+      {
+        "id": "M2",
+        "title": "B 点圆周压力",
+        "excerptSentenceIds": ["C1", "C3"],
+        "visual": {
+          "type": "svg",
+          "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 170'><rect width='360' height='170' fill='#FCFBF8'/><path d='M 90 130 Q 150 144 210 130' fill='none' stroke='#4A7D58' stroke-width='3'/><rect x='138' y='112' width='24' height='22' rx='4' fill='#F6E5DE' stroke='#A65233' stroke-width='2'/><line x1='150' y1='112' x2='150' y2='42' stroke='#386B8C' stroke-width='2.4'/><polygon points='150,35 145,45 155,45' fill='#386B8C'/><text x='158' y='52' font-size='13' font-weight='700' fill='#386B8C'>F_N = 3mg</text><line x1='150' y1='134' x2='150' y2='160' stroke='#A65233' stroke-width='2.2'/><polygon points='150,166 146,158 154,158' fill='#A65233'/><text x='158' y='161' font-size='13' font-weight='700' fill='#A65233'>mg</text><line x1='164' y1='122' x2='228' y2='122' stroke='#2B6E5B' stroke-width='2.2'/><polygon points='235,122 225,117 225,127' fill='#2B6E5B'/><text x='238' y='126' font-size='13' font-weight='700' fill='#2B6E5B'>v_B = 4 m/s</text></svg>",
+          "caption": "B 点向心加速度竖直向上，故支持力 F_N 必大于重力 mg"
+        },
+        "featureCard": [
+          { "k": "位置与方向", "v": "最低点 $B$，圆心在正上方，取竖直向上为正方向" },
+          { "k": "向心方程", "v": "$F_N - mg = m\\dfrac{v_B^2}{R}$" }
+        ],
+        "entryQuestion": {
+          "stem": "在最低点 $B$ 处，轨道支持力 $F_N$ 与重力 $mg$ 的大小关系是？",
+          "options": [
+            { "key": "A", "text": "$F_N = mg$，因为此时竖直方向速度为零", "correct": false, "errorType": "检索失败", "correction": { "diagnosis": "把竖直速度为零误认为竖直加速度为零。", "principle": "圆周最低点存在向上的向心加速度 $a_n = v_B^2/R$，物体处于超重状态。", "action": "合外力指向圆心：$F_N - mg = mv_B^2/R > 0$，故 $F_N > mg$。" } },
+            { "key": "B", "text": "$F_N = 3mg$，由 $F_N - mg = m\\frac{2gR}{R}$ 直接得出", "correct": true }
+          ]
+        },
+        "conclusion": "从四分之一光滑圆弧顶端静止滑至最低点，轨道支持力恒为 $3mg$（与半径 $R$ 无关，高频二级结论）。"
+      },
+      {
+        "id": "M3",
+        "title": "板块相对滑动（动图）",
+        "excerptSentenceIds": ["C2", "C4"],
+        "visual": {
+          "type": "parametric",
+          "template": "block_board_slide",
+          "params": { "m": 1, "M": 3, "mu1": 0.3, "mu2": 0, "v0": 4, "L": 2, "g": 10 },
+          "slider": { "name": "t", "label": "滑行时间 t", "min": 0, "max": 1.6, "step": 0.02, "initial": 0.4, "unit": " s", "keyframes": [0, 0.5, 1.0, 1.5] },
+          "play": { "autoplay": false, "duration": 5.5, "loop": true },
+          "captions": [
+            { "range": [0, 0.04], "text": "t = 0：物块以 $v_B = 4\\,\\text{m/s}$ 滑上静止木板，相对滑动开始" },
+            { "range": [0.04, 0.96], "text": "相对滑动中：物块受向左摩擦力匀减速（$a_m=-3\\,\\text{m/s}^2$），木板受向右摩擦力匀加速（$a_M=1\\,\\text{m/s}^2$）" },
+            { "range": [0.96, 1.04], "text": "临界共速瞬间 $t = 1.0\\,\\text{s}$：$v_m = v_M = 1\\,\\text{m/s}$，相对位移 $\\Delta x = 2\\,\\text{m} = L$，恰好不滑出！" },
+            { "range": [1.04, 1.6], "text": "共速之后：地面光滑无外力，二者间静摩擦力突变为 0，一起以 $1\\,\\text{m/s}$ 匀速前进" }
+          ],
+          "caption": "拖动滑块定格在 t = 1.0 s 临界共速点，对照右上角 v-t 图中的三角形面积（即相对位移 Δx）"
+        },
+        "featureCard": [
+          { "k": "物块加速度", "v": "$a_m = -\\mu g = -3\\,\\text{m/s}^2$（匀减速）" },
+          { "k": "木板加速度", "v": "$a_M = \\dfrac{\\mu mg}{M} = 1\\,\\text{m/s}^2$（匀加速）" },
+          { "k": "共速条件", "v": "$v_B + a_m t = a_M t \\Rightarrow t = 1\\,\\text{s},\\; v_{\\text{共}} = 1\\,\\text{m/s}$" }
+        ],
+        "entryQuestion": {
+          "stem": "在求木板最小长度 $L$ 时，为什么「系统动量守恒 + 能量守恒」比先求 $a_m, a_M, t$ 更简洁？",
+          "options": [
+            { "key": "A", "text": "因为动量一步定 $v_{\\text{共}}$，能量差直接等于 $\\mu mgL$，无需先算时间 $t$。", "correct": true },
+            { "key": "B", "text": "因为动力学方法不能求相对位移。", "correct": false, "errorType": "检索失败", "correction": { "diagnosis": "动力学完全可以求 $x_m - x_M$，只是代数步骤更多。", "principle": "能量法把相对位移直接打包进 $Q=f\\cdot\\Delta x$，可大幅降低计算失误率。", "action": "优先用「动量定共速 + 能量定相对位移」，再用动力学时间互相验算。" } }
+          ]
+        },
+        "conclusion": "光滑地面板块模型黄金组合：动量求 $v_{\\text{共}}$ → 能量求 $Q=\\mu mg\\Delta x$ → 单物体动量定理一步求时间 $t$。"
+      }
+    ],
+    "derivation": {
+      "steps": [
+        {
+          "id": "D1",
+          "subQuestion": "Q1",
+          "title": "求物块到达 B 点时对轨道的压力",
+          "skeleton": "先对物块在光滑圆弧 $A\\to B$ 段用机械能守恒求出 $v_B$，再在最低点 $B$ 列向心动力学方程求出支持力 $F_N$，最后由牛顿第三定律写出对轨道的压力及方向。",
+          "equations": [
+            {
+              "id": "E1",
+              "kind": "law",
+              "level": "key",
+              "header": { "object": "物块 m", "process": "圆弧 A → B", "reference": "以 B 点所在水平面为零势能面" },
+              "terms": [
+                { "tex": "mgR", "note": "重力势能减少" },
+                { "tex": "=", "op": true },
+                { "tex": "\\frac{1}{2}mv_B^2", "note": "B 点动能增加" }
+              ]
+            },
+            {
+              "id": "E2",
+              "kind": "numeric",
+              "level": "full",
+              "tex": "v_B = \\sqrt{2gR} = \\sqrt{2\\times 10\\times 0.8} = 4\\,\\text{m/s}"
+            },
+            {
+              "id": "E3",
+              "kind": "law",
+              "level": "key",
+              "header": { "object": "物块 m", "process": "最低点 B 瞬时", "reference": "取竖直向上（指向圆心）为正" },
+              "terms": [
+                { "tex": "F_N", "note": "轨道支持力" },
+                { "tex": "-", "op": true },
+                { "tex": "mg", "note": "物块重力" },
+                { "tex": "=", "op": true },
+                { "tex": "m\\frac{v_B^2}{R}", "note": "所需向心力" }
+              ]
+            },
+            {
+              "id": "E4",
+              "kind": "numeric",
+              "level": "full",
+              "tex": "F_N = mg + m\\frac{2gR}{R} = 3mg = 3\\times 1\\times 10 = 30\\,\\text{N}"
+            }
+          ],
+          "probes": [
+            {
+              "q": "如果把圆弧半径 $R$ 增大为原来的 2 倍，到达 $B$ 点时的支持力会变大吗？",
+              "a": "不会！因为 $v_B^2 = 2gR$，代入向心力 $m\\frac{v_B^2}{R} = 2mg$，半径 $R$ 恰好消去，支持力恒为 $3mg$。"
+            }
+          ],
+          "result": "由牛顿第三定律，物块对轨道的压力 $F_N' = 30\\,\\text{N}$，方向竖直向下。"
+        },
+        {
+          "id": "D2",
+          "subQuestion": "Q2",
+          "title": "求长木板的长度 L（共速临界与能量守恒）",
+          "skeleton": "对物块与木板组成的系统列水平动量守恒求出共速 $v_{\\text{共}}$，再由「恰好不滑出即相对位移等于板长 $L$」列功能关系求出 $L$，并检验共速后是否保持相对静止。",
+          "equations": [
+            {
+              "id": "E5",
+              "kind": "law",
+              "level": "key",
+              "header": { "object": "物块 + 木板系统", "process": "滑上 B 端 → 共速", "reference": "水平向右为正方向" },
+              "terms": [
+                { "tex": "mv_B", "note": "系统初动量" },
+                { "tex": "=", "op": true },
+                { "tex": "(m+M)v_{\\text{共}}", "note": "共速总动量" }
+              ]
+            },
+            {
+              "id": "E6",
+              "kind": "numeric",
+              "level": "full",
+              "tex": "v_{\\text{共}} = \\frac{mv_B}{m+M} = \\frac{1\\times 4}{1+3} = 1\\,\\text{m/s}"
+            },
+            {
+              "id": "E7",
+              "kind": "law",
+              "level": "key",
+              "header": { "object": "物块 + 木板系统", "process": "相对滑动全过程", "reference": "地面参考系能量转化" },
+              "terms": [
+                { "tex": "\\mu mgL", "note": "摩擦产生热量" },
+                { "tex": "=", "op": true },
+                { "tex": "\\frac{1}{2}mv_B^2", "note": "系统初动能" },
+                { "tex": "-", "op": true },
+                { "tex": "\\frac{1}{2}(m+M)v_{\\text{共}}^2", "note": "共速系统动能" }
+              ]
+            },
+            {
+              "id": "E8",
+              "kind": "numeric",
+              "level": "full",
+              "tex": "L = \\frac{\\frac{1}{2}\\times 1\\times 4^2 - \\frac{1}{2}\\times 4\\times 1^2}{0.3\\times 1\\times 10} = \\frac{8 - 2}{3} = 2\\,\\text{m}"
+            }
+          ],
+          "criticalChecks": [
+            {
+              "item": "共速后物块与木板是否会再次相对滑动？",
+              "derivation": "木板与地面间光滑（$\\mu_2 = 0$），共速后系统水平合外力为 $0$，整体加速度 $a = 0$，物块所需静摩擦力 $f_{\\text{静}} = ma = 0 \\le \\mu mg$。",
+              "conclusion": "不会再相对滑动，二者一起以 $1\\,\\text{m/s}$ 匀速运动，故共速瞬间到达右端即满足「恰好不滑出」。"
+            }
+          ],
+          "probes": [
+            {
+              "q": "如果地面不光滑（例如 $\\mu_2 = 0.1$），上面这个「水平动量守恒」方程还能用吗？",
+              "a": "不能！一旦地面有摩擦，系统水平合外力不为零，动量不守恒，必须改用隔离法分别求 $a_m$ 与 $a_M$，并检查共速后静摩擦是否够用。"
+            }
+          ],
+          "result": "长木板的长度 $L = 2\\,\\text{m}$。"
+        },
+        {
+          "id": "D3",
+          "subQuestion": "Q3",
+          "title": "求滑行时间 t 与系统产生的热量 Q",
+          "skeleton": "只隔离木板 $M$ 列动量定理，一步解出滑行时间 $t$；系统产生的热量 $Q$ 直接等于滑动摩擦力与相对位移 $L$ 的乘积。",
+          "equations": [
+            {
+              "id": "E9",
+              "kind": "law",
+              "level": "key",
+              "header": { "object": "木板 M", "process": "静止 → 共速", "reference": "水平向右为正方向" },
+              "terms": [
+                { "tex": "\\mu mgt", "note": "摩擦力冲量" },
+                { "tex": "=", "op": true },
+                { "tex": "Mv_{\\text{共}}", "note": "木板末动量" },
+                { "tex": "-", "op": true },
+                { "tex": "0", "note": "木板初动量" }
+              ]
+            },
+            {
+              "id": "E10",
+              "kind": "numeric",
+              "level": "full",
+              "tex": "t = \\frac{Mv_{\\text{共}}}{\\mu mg} = \\frac{3\\times 1}{0.3\\times 1\\times 10} = 1\\,\\text{s}"
+            },
+            {
+              "id": "E11",
+              "kind": "numeric",
+              "level": "full",
+              "tex": "Q = \\mu mgL = 0.3\\times 1\\times 10\\times 2 = 6\\,\\text{J}"
+            }
+          ],
+          "result": "滑行时间 $t = 1\\,\\text{s}$，系统产生的热量 $Q = 6\\,\\text{J}$。"
+        }
+      ],
+      "aiPerspective": {
+        "title": "AI 巧妙视角 · 二级结论与双法秒算",
+        "points": [
+          "**完全非弹性碰撞同构视角**：光滑地面板块模型本质上就是一场「拉长了时间的完全非弹性碰撞」，损失的机械能直接套约化质量公式：$Q = \\dfrac{1}{2}\\dfrac{mM}{m+M}v_B^2 = \\dfrac{1}{2}\\times\\dfrac{3}{4}\\times 16 = 6\\,\\text{J}$，接着 $L = Q/(\\mu mg) = 2\\,\\text{m}$，30 秒心算验核。",
+          "**$v\\text{-}t$ 图像面积法**：因为相对位移 $\\Delta x$ 就是两条直线围出的三角形面积 $\\Delta x = \\frac{1}{2}v_B t$，已知 $L=2\\,\\text{m}, v_B=4\\,\\text{m/s}$ 可瞬间口算 $t = \\dfrac{2L}{v_B} = 1\\,\\text{s}$！"
+        ],
+        "visual": null
+      }
+    }
+  },
+  "reviewCards": [
+    {
+      "id": "R1",
+      "category": "定义与公式",
+      "topic": "圆周运动",
+      "q": "从四分之一光滑圆弧顶端由静止滑至最低点，速度与轨道支持力公式是什么？",
+      "a": "$v_B = \\sqrt{2gR}$，$F_N = 3mg$（与圆弧半径 $R$ 无关，由 $F_N - mg = m\\frac{v_B^2}{R}$ 直接推出）。"
+    },
+    {
+      "id": "R2",
+      "category": "定义与公式",
+      "topic": "板块模型",
+      "q": "板块相对滑动产生的摩擦热量 $Q$ 与共速公式是什么？",
+      "a": "水平动量守恒 $mv_B = (m+M)v_{\\text{共}}$；摩擦生热 $Q = \\mu mg\\Delta x = \\frac{1}{2}\\frac{mM}{m+M}v_B^2$（$\\Delta x$ 为相对位移）。"
+    },
+    {
+      "id": "R3",
+      "category": "方法要点",
+      "topic": "板块模型",
+      "q": "板块模型中「恰好不滑出」应翻译成哪两个联立条件？",
+      "a": "到达木板末端瞬间达到共速（$v_m=v_M=v_{\\text{共}}$）且相对位移等于板长（$x_m-x_M=L$）。"
+    },
+    {
+      "id": "R4",
+      "category": "方法要点",
+      "topic": "动量守恒",
+      "q": "求板块相对滑行时间 $t$ 时，隔离哪一个物体写动量定理最简洁？",
+      "a": "优先隔离初速为 $0$ 的木板 $M$：$\\mu mgt = Mv_{\\text{共}}$，一步解出 $t$ 且不易写错正负号。"
+    },
+    {
+      "id": "R5",
+      "category": "题型结论与思想",
+      "topic": "板块模型",
+      "q": "已知 $v_B$ 和最小板长 $L$，如何用 $v\\text{-}t$ 图像一步口算滑行时间 $t$？",
+      "a": "相对位移等于 $v\\text{-}t$ 图三角形面积 $L = \\frac{1}{2}v_B t$，直接口算 $t = \\frac{2L}{v_B}$。"
+    },
+    {
+      "id": "R6",
+      "category": "题型结论与思想",
+      "topic": "动量守恒",
+      "q": "板块间存在滑动摩擦力，为什么系统水平动量仍然守恒？",
+      "a": "板块间摩擦力属于系统内力（冲量等大反向抵消）；只要地面光滑、水平合外力为零，总动量就守恒。"
+    }
+  ],
+  "knowledgeRefs": []
+}

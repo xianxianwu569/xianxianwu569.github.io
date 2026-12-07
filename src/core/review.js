@@ -1,0 +1,108 @@
+/**
+ * 4 轮过关间隔复习（当天在题末做认知卡检测即算当天回顾）
+ * 正式 4 轮排期：第 1 天（+1天，只复盘思路）、第 3 天（+3天，从头做一遍）、第 7 天（+7天，从头做一遍）、第 15 天（+15天，从头做一遍）
+ */
+import { db } from './db.js';
+
+export const OFFSETS_DAYS = [1, 3, 7, 15];
+export const TOTAL_ROUNDS = 4;
+export const DAY = 86400000;
+
+export function startOfDay(ts) {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+export function scheduleOf(rev) {
+  const start = startOfDay(rev.startAt || rev.nextDue || Date.now());
+  return OFFSETS_DAYS.map((o) => start + o * DAY);
+}
+
+export function getTotalRounds(rev) {
+  return Math.min(TOTAL_ROUNDS, rev?.totalRounds || TOTAL_ROUNDS);
+}
+
+export function isFinished(rev) {
+  return (rev.round || 0) >= getTotalRounds(rev);
+}
+
+export function isDue(rev, now = Date.now()) {
+  if (!rev || isFinished(rev) || !rev.nextDue) return false;
+  return rev.nextDue <= startOfDay(now) + DAY - 1;
+}
+
+export function fmtDate(ts) {
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+/**
+ * 标记「当天认知卡与解题思路回顾」已完成（第 0 天）
+ */
+export async function markTodayChecked(problemId, now = Date.now()) {
+  const rev = await db.get('reviews', problemId);
+  if (!rev || rev.todayChecked) return rev;
+  const next = { ...rev, todayChecked: true, todayCheckedAt: now };
+  await db.put('reviews', next);
+  return next;
+}
+
+/**
+ * 独立做对 / 回顾完成：
+ * - 第 1 轮（第 1 天·思路）过关 → 进入第 2 轮（第 3 天从头做一遍）
+ * - 第 2 轮（第 3 天，且此前未在第 3 天做错）做对 → 直接跳过第 3 轮（第 7 天），直达第 4 轮（第 15 天）
+ * - 若第 3 天做错过（r2Failed=true），则过关后依次走第 3 轮（第 7 天）→ 第 4 轮（第 15 天）
+ */
+export async function passRound(problemId, now = Date.now()) {
+  const rev = await db.get('reviews', problemId);
+  if (!rev) return null;
+  const total = getTotalRounds(rev);
+  const prevRound = rev.round || 0;
+  const jumpedToFinal = prevRound === 1 && !rev.r2Failed && total >= 4;
+  const round = jumpedToFinal ? total - 1 : Math.min(prevRound + 1, total);
+
+  const next = {
+    ...rev,
+    totalRounds: total,
+    round,
+    skippedRounds: jumpedToFinal ? [2] : (rev.skippedRounds || []),
+    history: [
+      ...(rev.history || []),
+      jumpedToFinal
+        ? { round, jumpedFrom: 2, at: now, result: 'pass_jump4' }
+        : { round, at: now, result: 'pass' },
+    ],
+  };
+  if (round >= total) {
+    next.nextDue = null;
+  } else {
+    const sched = scheduleOf(next);
+    next.nextDue = Math.max(sched[round], startOfDay(now) + DAY);
+  }
+  await db.put('reviews', next);
+  return { ...next, jumpedToFinal };
+}
+
+/**
+ * 卡壳 / 做错 · 重置本轮：若在第 2 轮（第 3 天）出错，标记 r2Failed=true，后续将完整走第 7 天和第 15 天
+ */
+export async function resetRound(problemId, now = Date.now()) {
+  const rev = await db.get('reviews', problemId);
+  if (!rev) return null;
+  const prevRound = rev.round || 0;
+  const next = {
+    ...rev,
+    totalRounds: getTotalRounds(rev),
+    r2Failed: prevRound === 1 ? true : Boolean(rev.r2Failed),
+    nextDue: startOfDay(now) + DAY,
+    history: [...(rev.history || []), { round: prevRound, at: now, result: 'reset' }],
+  };
+  await db.put('reviews', next);
+  return next;
+}
+
+export async function countDue() {
+  const list = await db.getAll('reviews').catch(() => []);
+  return list.filter((r) => isDue(r)).length;
+}

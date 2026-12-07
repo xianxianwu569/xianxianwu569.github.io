@@ -1,0 +1,92 @@
+/* ==========================================================
+   首页导航枢纽（APP_SPEC §3）
+   ========================================================== */
+.home { padding-bottom: 80px; }
+
+/* Hero */
+.hero { padding: 72px 0 40px; }
+.hero-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); margin-bottom: 22px; }
+.hero-eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pine); }
+.hero-title {
+  font-family: var(--serif); font-weight: 900; font-size: clamp(42px, 7.2vw, 76px); line-height: 1.16; letter-spacing: .02em; color: var(--ink);
+}
+.hero-title em { font-style: normal; color: var(--pine); }
+.hero-sub { margin-top: 22px; max-width: 620px; font-size: clamp(16px, 1.7vw, 19px); line-height: 1.85; color: var(--ink-2); }
+.hero-anchor {
+  margin-top: 26px; display: inline-flex; align-items: center; gap: 10px; min-height: var(--tap);
+  border: 0; background: none; padding: 0; cursor: pointer; font-family: var(--serif); font-weight: 700; font-size: 17px; color: var(--ink);
+}
+.hero-anchor span { border-bottom: 2px solid var(--ink); padding-bottom: 2px; transition: border-color .2s, color .2s; }
+.hero-anchor:hover span { color: var(--pine); border-color: var(--pine); }
+.hero-anchor svg { width: 18px; height: 18px; transition: transform .2s var(--ease); }
+.hero-anchor:hover svg { transform: translateY(3px); }
+
+/* 三大入口 */
+.entries { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 18px; }
+@media (min-width: 900px) { .entries { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } }
+.entry {
+  position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) 20px; align-items: center; gap: 16px;
+  padding: 22px 20px; min-height: 120px; text-align: left; cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-1);
+  transition: border-color .2s, transform .2s var(--ease), box-shadow .2s; color: var(--ink);
+}
+.entry:hover { border-color: #CFE0D8; transform: translateY(-2px); box-shadow: 0 8px 26px rgba(30, 46, 38, .07); color: var(--ink); }
+.entry-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--pine-soft); color: var(--pine); }
+.entry-icon svg { width: 22px; height: 22px; }
+.entry-icon.is-apricot { background: var(--apricot-soft); color: var(--apricot); }
+.entry-title { font-family: var(--serif); font-weight: 800; font-size: 21px; line-height: 1.3; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.entry-desc { margin-top: 6px; color: var(--ink-2); font-size: 14.5px; line-height: 1.7; }
+.entry-arrow { color: var(--ink-2); width: 20px; height: 20px; transition: transform .2s var(--ease), color .2s; }
+.entry:hover .entry-arrow { transform: translateX(3px); color: var(--pine); }
+@media (min-width: 900px) {
+  .entry { grid-template-columns: 44px minmax(0, 1fr) 20px; align-items: start; min-height: 150px; }
+  .entry-arrow { margin-top: 4px; }
+}
+
+/* 公开案例 */
+.cases { margin-top: 72px; scroll-margin-top: calc(var(--topbar-h) + 16px); }
+.cases-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
+.cases-head h2 { font-size: clamp(28px, 3.6vw, 36px); font-weight: 900; }
+.cases-head p { color: var(--ink-3); font-size: 15px; }
+.case-grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
+@media (min-width: 900px) { .case-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; } }
+.case {
+  display: flex; flex-direction: column; overflow: hidden; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-1);
+  transition: border-color .2s, box-shadow .2s, transform .2s var(--ease);
+}
+.case:hover { border-color: #CFE0D8; box-shadow: 0 10px 30px rgba(30, 46, 38, .07); transform: translateY(-2px); color: var(--ink); }
+.case-figure { background: var(--paper-2); border-bottom: 1px solid var(--line); padding: 16px 18px; display: grid; place-items: center; height: 200px; }
+.case-figure svg { width: 100%; height: 100%; max-height: 168px; }
+.case-body { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; }
+.case-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.case-title { font-family: var(--serif); font-weight: 800; font-size: 20px; line-height: 1.4; }
+.case-excerpt { color: var(--ink-2); font-size: 14px; line-height: 1.75; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.case-features { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--ink-3); }
+.case-features span::before { content: "·"; margin-right: 6px; color: var(--pine); font-weight: 900; }
+.case-foot { margin-top: auto; padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.case-go { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--pine); font-size: 14.5px; min-height: 40px; }
+.case-go svg { width: 18px; height: 18px; transition: transform .2s var(--ease); }
+.case:hover .case-go svg { transform: translateX(3px); }
+
+.home-foot { margin-top: 64px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12.5px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+/* 「模块规划中」提示卡 */
+.plan-card { text-align: center; padding: 8px 4px 4px; }
+.plan-card .entry-icon { margin: 0 auto 14px; width: 56px; height: 56px; border-radius: 16px; }
+.plan-card .entry-icon svg { width: 26px; height: 26px; }
+.plan-card h3 { font-size: 21px; margin-bottom: 8px; }
+.plan-card p { color: var(--ink-2); font-size: 14.5px; }
+.plan-list { text-align: left; margin: 16px auto 0; max-width: 360px; padding: 14px 18px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px; font-size: 13.5px; color: var(--ink-2); }
+.plan-list li + li { margin-top: 4px; }
+
+@media (max-width: 560px) {
+  .hero { padding: 40px 0 26px; }
+  .hero-sub { margin-top: 16px; }
+  .hero-anchor { margin-top: 18px; }
+  .entry { padding: 18px 16px; gap: 14px; min-height: 0; }
+  .entry-title { font-size: 19.5px; }
+  .entry-desc { font-size: 14px; }
+  .cases { margin-top: 52px; }
+  .case-figure { height: 176px; }
+}

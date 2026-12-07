@@ -1,0 +1,280 @@
+/* ==========================================================
+   A4 双版本打印与 PDF 导出样式铁律（APP_SPEC §10.2）
+   - @page { size: A4 portrait; margin: 15mm 14mm; }
+   - 防截断：break-inside: avoid / break-after: avoid
+   - 色彩保真：print-color-adjust: exact
+   - 5mm 浅灰点阵草稿底纹
+   ========================================================== */
+
+/* 屏幕态隐藏打印专用挂载点 */
+#print-root { display: none; }
+
+/* 弹窗内的 A4 全真可视化预览容器 */
+.a4-preview-wrap {
+  background: #E5E2D7;
+  padding: 16px;
+  border-radius: 12px;
+  max-height: 64vh;
+  overflow: auto;
+}
+.a4-sheet {
+  width: 100%;
+  max-width: 794px;
+  margin: 0 auto;
+  background: #FFFFFF;
+  color: #1E2E26;
+  padding: 28px 30px;
+  border-radius: 6px;
+  box-shadow: 0 4px 20px rgba(30, 46, 38, .12);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  line-height: 1.72;
+}
+
+/* 打印内容排版规则（预览与实际 @media print 共用） */
+.pr-doc { color: #1E2E26; }
+.pr-header {
+  border-bottom: 1.8px solid #1E2E26;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.pr-header h1 { font-family: var(--serif); font-size: 19px; font-weight: 900; margin: 0; }
+.pr-header-meta { font-size: 11.5px; color: #5E6862; display: flex; gap: 14px; flex-wrap: wrap; }
+
+.pr-item { margin-bottom: 16px; }
+.pr-item.is-small { break-inside: avoid; page-break-inside: avoid; }
+.pr-qhead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed #DCD8CC;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.pr-qno { font-family: var(--serif); font-weight: 900; font-size: 15px; color: #1E2E26; }
+.pr-qtitle { font-family: var(--serif); font-weight: 700; font-size: 14px; color: #1E2E26; }
+.pr-stem { font-size: 13.5px; line-height: 1.85; margin-bottom: 8px; }
+.pr-figure {
+  margin: 8px 0 10px;
+  text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.pr-figure img, .pr-figure svg {
+  max-height: 75mm;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  display: inline-block;
+  border: 1px solid #E8E5DC;
+  border-radius: 6px;
+  padding: 4px;
+  background: #FCFBF8;
+}
+.pr-subq { margin: 6px 0; display: grid; gap: 3px; }
+.pr-opts { margin: 6px 0; display: grid; gap: 4px; }
+
+/* 空白重做版作答留白区（可选 5mm 点阵底纹） */
+.pr-blank {
+  margin-top: 8px;
+  border: 1px dashed #D8D4C8;
+  border-radius: 6px;
+  background: #FFFFFF;
+  position: relative;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.pr-blank.is-dotted {
+  background-image: radial-gradient(circle, #C8C4B8 0.8px, transparent 0.8px);
+  background-size: 5mm 5mm;
+  background-position: 2.5mm 2.5mm;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.pr-blank-label {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: 10.5px;
+  color: #A4A096;
+}
+
+/* 含解答复盘版专属块 */
+.pr-tags { display: flex; gap: 5px; flex-wrap: wrap; margin: 4px 0 8px; }
+.pr-tag {
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: #F1EFE8;
+  color: #5E6862;
+  border: 1px solid #E2DFD4;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.pr-tag.is-err { background: #FDF2F2; color: #C94A4A; border-color: #F0D0D0; }
+.pr-tag.is-pine { background: #EAF4F0; color: #2B6E5B; border-color: #C7DFD6; }
+
+.pr-sec-title {
+  font-family: var(--serif);
+  font-weight: 800;
+  font-size: 13.5px;
+  color: #2B6E5B;
+  margin: 10px 0 5px;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.pr-eq {
+  margin: 6px 0;
+  padding: 7px 10px;
+  border: 1px solid #E8E5DC;
+  border-radius: 8px;
+  background: #FBFAF6;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.pr-eq-head {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5E6862;
+  background: #EFEDE6;
+  padding: 1px 8px;
+  border-radius: 99px;
+  margin-bottom: 4px;
+}
+.pr-eq-terms {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  grid-auto-columns: max-content;
+  column-gap: 7px;
+  align-items: center;
+  justify-items: center;
+}
+.pr-eq-note {
+  font-size: 10.5px;
+  color: #7D8580;
+  border-top: 1px solid #DCD8CC;
+  padding-top: 2px;
+  margin-top: 2px;
+}
+.pr-eq-note.is-op { border-top-color: transparent; }
+.pr-doc.no-annot .pr-eq-note { display: none; }
+
+.pr-crit {
+  margin: 6px 0;
+  padding: 8px 10px;
+  background: #FDF8EE;
+  border-left: 3px solid #C88A2B;
+  border-radius: 3px 8px 8px 3px;
+  font-size: 12.5px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.pr-ai {
+  margin: 8px 0;
+  padding: 9px 12px;
+  background: #F2F7F4;
+  border: 1px solid #D5E6DE;
+  border-radius: 8px;
+  font-size: 12.5px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.pr-opt-row {
+  margin: 5px 0;
+  padding: 6px 10px;
+  border: 1px solid #E8E5DC;
+  border-radius: 8px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* 认知自测清单版 */
+.pr-cat-head {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 15px;
+  color: #1E2E26;
+  margin: 14px 0 6px;
+  padding-left: 8px;
+  border-left: 3px solid #2B6E5B;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.pr-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 12.5px; }
+.pr-table th, .pr-table td { border: 1px solid #DCD8CC; padding: 7px 9px; vertical-align: top; text-align: left; }
+.pr-table th { background: #F1EFE8; font-weight: 800; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.pr-table tr { break-inside: avoid; page-break-inside: avoid; }
+.pr-table .col-q { width: 46%; font-weight: 600; }
+.pr-table .col-a { width: 54%; }
+.pr-no-badge { display: inline-block; min-width: 18px; text-align: center; padding: 0 4px; margin-right: 6px; border-radius: 4px; background: #F1EFE8; color: #5E6862; font-size: 11px; font-weight: 800; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.pr-topic-line { margin-top: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pr-blank-cell { min-height: 22mm; color: #B8B4A8; font-size: 11px; }
+
+/* 配置窗表单 */
+.pr-cfg-grid { display: grid; gap: 12px; }
+.pr-mode-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 520px) { .pr-mode-cards { grid-template-columns: 1fr; } }
+.pr-mode-btn {
+  text-align: left;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--paper-2);
+  cursor: pointer;
+  min-height: 44px;
+}
+.pr-mode-btn strong { display: block; font-size: 14.5px; color: var(--ink); margin-bottom: 2px; }
+.pr-mode-btn span { font-size: 12.5px; color: var(--ink-2); }
+.pr-mode-btn.is-on { border-color: var(--pine); background: var(--pine-soft); }
+.pr-mode-btn.is-on strong { color: var(--pine); }
+
+/* ==================== @media print ==================== */
+@page {
+  size: A4 portrait;
+  margin: 15mm 14mm;
+}
+
+@media print {
+  html, body {
+    background: #FFFFFF !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+  .no-print, #topbar, #view, #overlay-root { display: none !important; }
+  #print-root { display: block !important; width: 100% !important; }
+  #print-root .a4-sheet {
+    box-shadow: none !important;
+    padding: 0 !important;
+    max-width: none !important;
+    border-radius: 0 !important;
+  }
+  .pr-item.is-small, .pr-figure, .pr-eq, .pr-crit, .pr-ai, .pr-opt-row, .pr-blank, .pr-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .pr-header, .pr-qhead, .pr-sec-title, .pr-cat-head {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+}
