@@ -377,11 +377,17 @@ export function getQuestionNumbersInRange(book, startPage, endPage) {
  * 将从电子书按「页码 + 题号」选出的单题直接录入错题库（problems + 4 轮复习）
  */
 export async function saveQuestionSliceToBank(slice, { subject = 'chinese' } = {}) {
-  const lines = String(slice?.text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const rawStr = String(slice?.text || '');
+  // 分离原书自带的「思路分析 / 满分解答 / 精要点评」与题干
+  const splitMatch = rawStr.match(/(?:^|\n)(思路分析|满分解答|精要点评|【解析】|解析[:：])/);
+  const stemPart = splitMatch ? rawStr.slice(0, splitMatch.index) : rawStr;
+  const analysisPart = splitMatch ? rawStr.slice(splitMatch.index).trim() : '';
+
+  const lines = stemPart.split('\n').map((l) => l.trim()).filter(Boolean);
   const options = [];
   const stemLines = [];
   for (const ln of lines) {
-    if (/^<!--/.test(ln)) continue;
+    if (/^<!--/.test(ln) || /^!\[/.test(ln)) continue;
     const om = ln.match(/^([A-D])[.、．]\s*(.+)$/);
     if (om) {
       options.push({ key: om[1], text: om[2].trim() });
@@ -389,6 +395,20 @@ export async function saveQuestionSliceToBank(slice, { subject = 'chinese' } = {
       stemLines.push(ln);
     }
   }
+  const extractSection = (label) => {
+    const re = new RegExp(`(?:^|\\n)${label}\\s*\\n([\\s\\S]*?)(?=\\n(?:思路分析|满分解答|精要点评|<!--)|$)`);
+    const m = analysisPart.match(re);
+    return m && m[1] ? m[1].replace(/!\[[^\]]*\]\([^)]+\)/g, '').trim() : '';
+  };
+  const ideaSec = extractSection('思路分析');
+  const solSec = extractSection('满分解答');
+  const commentSec = extractSection('精要点评');
+  const parsedSteps = [
+    ideaSec ? { title: '思路分析', skeleton: ideaSec } : null,
+    solSec ? { title: '满分解答', skeleton: solSec } : null,
+    !ideaSec && !solSec && analysisPart ? { title: '原书解析', skeleton: analysisPart.slice(0, 1200) } : null,
+  ].filter(Boolean);
+
   const isChoice = options.length >= 2;
   const pageSpan = (slice.printedPages || []).join('–');
   const cleanTitle = `${String(slice.title || '教辅题目').replace(/节选.*$/, '').trim()} · 第${slice.questionNum || '1'}题`;
@@ -401,25 +421,33 @@ export async function saveQuestionSliceToBank(slice, { subject = 'chinese' } = {
       domain: defaultDomainForSubject(subject),
       title: cleanTitle,
       source: sourceLabel,
-      modules: [subject === 'english' ? '英语阅读' : '语文精读'],
+      modules: [subject === 'english' ? '英语阅读' : subject === 'physics' ? '物理精练' : subject === 'math' ? '数学精练' : '语文精读'],
     },
     problem: {
       sentences: stemLines.map((t, i) => ({ id: `S${i + 1}`, text: t })),
       options,
-      subQuestions: isChoice ? [] : [{ id: 'Q1', text: `请结合上文作答第 ${slice.questionNum || '1'} 题。` }],
+      subQuestions: isChoice ? [] : [{ id: 'Q1', text: `请结合题意完成第 ${slice.questionNum || '1'} 题。` }],
       ocrText: slice.text,
     },
     ...(isChoice
       ? {
           choice: {
             answer: [],
-            options: options.map((o) => ({ key: o.key, verdict: 'pending', brief: '已从电子书直接录入，待对照解析核对' })),
-            methodSummary: { strategy: ['回原文定位对应句段，逐项比对设错点'] },
+            options: options.map((o) => ({ key: o.key, verdict: 'pending', brief: ideaSec ? ideaSec.slice(0, 120) : '已从电子书录入，可点「带入 AI 讲解」生成逐项精析' })),
+            methodSummary: {
+              knowledge: parsedSteps.map((s) => `${s.title}：${s.skeleton}`),
+              strategy: commentSec ? [commentSec] : ['结合题意与原书解析对照核验'],
+            },
           },
         }
       : {
           calculation: {
-            derivation: { steps: [{ title: '原文定位与要点提炼', skeleton: '结合选定页码原文整理作答要点' }] },
+            pitfallSummary: commentSec ? [commentSec] : [],
+            derivation: {
+              steps: parsedSteps.length
+                ? parsedSteps
+                : [{ title: '原文定位与要点提炼', skeleton: '暂无内置解析，建议在设置中填写 API Key 后点「分析并加入」或使用免 API 粘贴生成精析' }],
+            },
           },
         }),
   };
