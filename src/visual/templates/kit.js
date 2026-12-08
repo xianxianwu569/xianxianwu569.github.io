@@ -162,12 +162,20 @@ export function drawArrow(ctx, x1, y1, x2, y2, color = '#1E2E26', lineWidth = 2,
   ctx.restore();
 }
 
-export function drawText(ctx, text, x, y, { color = '#1E2E26', align = 'left', baseline = 'alphabetic', font = '600 12px system-ui, sans-serif' } = {}) {
+export function drawText(ctx, text, x, y, { color = '#1E2E26', align = 'left', baseline = 'alphabetic', font = '600 12px system-ui, sans-serif', halo = '' } = {}) {
   ctx.save();
-  ctx.fillStyle = color;
   ctx.textAlign = align;
   ctx.textBaseline = baseline;
   ctx.font = font;
+  if (halo) {
+    // 白色描边光晕：让文字压在任何底色/面板上都清晰可读
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = halo;
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.strokeText(text, x, y);
+  }
+  ctx.fillStyle = color;
   ctx.fillText(text, x, y);
   ctx.restore();
 }
@@ -226,17 +234,74 @@ export function drawGround(ctx, x1, x2, y, color = '#7A828A') {
   ctx.restore();
 }
 
-export function drawReadoutBox(ctx, x, y, lines, pal) {
-  if (!lines || !lines.length) return;
-  ctx.save();
-  ctx.font = '600 11.5px system-ui, -apple-system, sans-serif';
+/**
+ * 量算读数卡几何（与 drawReadoutBox 共用同一套度量，避免两处算式漂移）
+ * - maxWidth > 0 时：先按 0.5px 步长缩小字号（最多缩到 minFont），
+ *   仍放不下再按字符折行（CJK 友好，逐字符断行）
+ * 返回 { lines, fontSize, width, height, padX, padY, lh }
+ */
+export function measureReadoutBox(ctx, lines, opts = {}) {
+  const { maxWidth = 0, minFont = 8.5, fontSize = 11.5 } = opts;
+  const family = 'system-ui, -apple-system, sans-serif';
+  const setFont = (s) => { ctx.font = `600 ${s}px ${family}`; };
+  setFont(fontSize);
+
+  let out = Array.isArray(lines) ? lines.map((l) => String(l)) : [];
   let maxW = 0;
-  for (const ln of lines) maxW = Math.max(maxW, ctx.measureText(ln).width);
+  for (const ln of out) maxW = Math.max(maxW, ctx.measureText(ln).width);
+
+  let fs = fontSize;
+  if (maxWidth > 0 && maxW > maxWidth) {
+    while (maxW > maxWidth && fs > minFont) {
+      fs = Math.max(minFont, Math.round((fs - 0.5) * 2) / 2);
+      setFont(fs);
+      maxW = 0;
+      for (const ln of out) maxW = Math.max(maxW, ctx.measureText(ln).width);
+    }
+    if (maxW > maxWidth) {
+      const wrapped = [];
+      for (const ln of out) {
+        let cur = '';
+        for (const ch of ln) {
+          const test = cur + ch;
+          if (ctx.measureText(test).width > maxWidth && cur) {
+            wrapped.push(cur);
+            cur = ch;
+          } else {
+            cur = test;
+          }
+        }
+        if (cur) wrapped.push(cur);
+      }
+      if (wrapped.length) {
+        out = wrapped;
+        maxW = 0;
+        for (const ln of out) maxW = Math.max(maxW, ctx.measureText(ln).width);
+      }
+    }
+  }
+
   const padX = 10;
   const padY = 7;
   const lh = 17;
-  const bw = maxW + padX * 2;
-  const bh = lines.length * lh + padY * 2 - 3;
+  return {
+    lines: out,
+    fontSize: fs,
+    width: maxW + padX * 2,
+    height: out.length * lh + padY * 2 - 3,
+    padX,
+    padY,
+    lh,
+  };
+}
+
+export function drawReadoutBox(ctx, x, y, lines, pal, opts = {}) {
+  if (!lines || !lines.length) return;
+  ctx.save();
+  const g = measureReadoutBox(ctx, lines, opts);
+  ctx.font = `600 ${g.fontSize}px system-ui, -apple-system, sans-serif`;
+  const bw = g.width;
+  const bh = g.height;
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
   ctx.strokeStyle = '#E8E5DC';
@@ -249,8 +314,8 @@ export function drawReadoutBox(ctx, x, y, lines, pal) {
   ctx.fillStyle = pal.ink;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  lines.forEach((ln, i) => {
-    ctx.fillText(ln, x + padX, y + padY + i * lh);
+  g.lines.forEach((ln, i) => {
+    ctx.fillText(ln, x + g.padX, y + g.padY + i * g.lh);
   });
   ctx.restore();
 }

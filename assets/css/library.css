@@ -634,14 +634,14 @@
 }
 
 .sim-scrim {
-  z-index: 84;
+  z-index: 1005;
   background: rgba(20, 32, 26, .48);
   backdrop-filter: blur(3px);
 }
 .sim-focus-wrap {
   position: fixed;
   inset: 0;
-  z-index: 85;
+  z-index: 1006;
   display: flex;
   align-items: center;
   justify-content: center;

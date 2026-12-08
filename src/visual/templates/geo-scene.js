@@ -40,17 +40,18 @@ export default {
     const sliderMax = Number(sliderCfg?.max ?? 2);
 
     // 预编译所有表达式，避免每帧重复词法分析
+    // 注意：xExpr/yExpr/uExpr 是参数化表达式，主变量是 u（保留原名，不改绑到 x）
     const compiled = objects.map((obj) => {
       const c = { ...obj };
-      if (obj.x !== undefined) c._x = safeCompile(obj.x, 0);
-      if (obj.y !== undefined) c._y = safeCompile(obj.y, 0);
-      if (obj.slope !== undefined) c._slope = safeCompile(obj.slope, 0);
-      if (obj.angleDeg !== undefined) c._angleDeg = safeCompile(obj.angleDeg, 0);
-      if (obj.angleRad !== undefined) c._angleRad = safeCompile(obj.angleRad, 0);
-      if (obj.expr !== undefined) c._expr = safeCompile(obj.expr, NaN);
-      if (obj.xExpr !== undefined) c._xExpr = safeCompile(obj.xExpr, NaN);
-      if (obj.yExpr !== undefined) c._yExpr = safeCompile(obj.yExpr, NaN);
-      if (obj.uExpr !== undefined) c._uExpr = safeCompile(obj.uExpr, 0);
+      if (obj.x !== undefined) c._x = safeCompile(obj.x, 0, { defaultVar: null });
+      if (obj.y !== undefined) c._y = safeCompile(obj.y, 0, { defaultVar: null });
+      if (obj.slope !== undefined) c._slope = safeCompile(obj.slope, 0, { defaultVar: null });
+      if (obj.angleDeg !== undefined) c._angleDeg = safeCompile(obj.angleDeg, 0, { defaultVar: null });
+      if (obj.angleRad !== undefined) c._angleRad = safeCompile(obj.angleRad, 0, { defaultVar: null });
+      if (obj.expr !== undefined) c._expr = safeCompile(obj.expr, NaN, { defaultVar: null });
+      if (obj.xExpr !== undefined) c._xExpr = safeCompile(obj.xExpr, NaN, { defaultVar: null });
+      if (obj.yExpr !== undefined) c._yExpr = safeCompile(obj.yExpr, NaN, { defaultVar: null });
+      if (obj.uExpr !== undefined) c._uExpr = safeCompile(obj.uExpr, 0, { defaultVar: null });
       return c;
     });
 

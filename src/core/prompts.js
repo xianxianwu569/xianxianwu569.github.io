@@ -3,6 +3,7 @@
  * 支持学科：auto（自动识别）| physics（物理）| math（数学）| english（英语）| chinese（语文）
  */
 import { inferSubject, getSubjectLabel } from './schema.js';
+import { buildSchemaSkeletonText } from './problem-schema.js';
 
 const MATH_VISUAL_GUIDE = `【数学动态图模板库（涉及斜率变化、动点轨迹、几何旋转、导数切线、立体截面、单位圆时优先选用 type:"parametric"）】
 - geo_scene（万能声明式动态几何引擎：可任意组合 conic / func / point / rotate_point / midpoint / foot / reflect / line_point_slope / tangent_line / intersections / polygon / angle_arc，给任意动点加 "trace":true 即可自动留痕画轨迹！）
@@ -71,51 +72,28 @@ export function buildSolvePrompt({ subject = 'auto', kbSnippets = [], kbIndex = 
 3. JSON 字符串内所有 LaTeX 命令必须双反斜杠转义（例如 "\\\\frac{1}{2}"、"\\\\theta"、"\\\\Delta"）；行内公式用 $...$ 包裹。
 4. 解答大题填 "calculation" 分支；选择/填空小题填 "choice" 分支。
 5. 审题训练与选项干扰项必须包含 errorType（四选一："知识盲区" | "审题失误" | "检索失败" | "执行崩溃"：知识盲区=概念/公式本身不会或记错；审题失误=漏看/误读题干条件；检索失败=知识知道但本题想不到/不会调用；执行崩溃=思路对但计算错误/链条太长/草稿乱）与三段式纠偏 correction（diagnosis/principle/action，合计 40–65 字）。
-6. 方程批注铁律：仅对原始规律/核心定理方程（kind:"law"）做 terms 逐项拆分（note ≤ 8 字），纯代数化简（algebra）与数值代入（numeric）严禁批注；每条规律方程必须带 header（object/process/reference）。
-7. 纯概念/简单代数 visual 设为 null；静态草图用 type:"svg"；涉及动态参数/斜率变化/动点轨迹/旋转/截面时优先用 type:"parametric"。
+6. 方程批注铁律：仅对原始规律/核心定理方程（kind:"law"）做 terms 逐项拆分（note ≤ 8 字），纯代数化简（algebra）与数值代入（numeric）严禁批注；每条规律方程必须带 header（object/process/reference）。方程结构规范：law 方程用 "terms":[{"tex":"...","note":"..."}]，algebra/numeric 方程用 "tex":"整式内容"；terms 里的 tex 与 header 的三段文字都不得带 $ 定界符，前端会自动渲染。
+7. 审题白板契约（物理计算大题必填，缺了白板会整栏空白、显示「已点亮 0/0」）：
+   - calculation.audit[].questions[] 中每个问题都必须带 whiteboardTag = {"column":"object|geometry|contact|model 之一","label":"≤10字极简标签"}。
+   - column 必须取自本题领域的白板列（物理：object/geometry/contact/model；数学：object/geometry）。
+   - 物理计算大题必须覆盖三大类白板数据，缺一列白板就会空：
+     ① objectState 对象与状态（研究对象、初始/末态、物理量）
+     ② geometry 几何/场区关系（几何约束、位置关系、场区分布）
+     ③ contactForce 接触与受力/边界回路（接触方式、受力、边界条件、回路）
+   - 若一题可点亮多个要点，可在同一题上追加 "unlockTags":[{"column":"object","label":"…"},{"column":"geometry","label":"…"}]。
+   - 数学题至少覆盖 object（关键条件与变量）与 geometry（单调性/定义域）两类。
+8. 审题问答契约：sentence_pick 类问题用 "answerSentenceIds":["C1","C3"] 指向 problem.sentences 里的真实句子 id；每个选项对象必须带 "errorType" 与 "correction"（diagnosis/principle/action）。
+9. 图形契约：visual 对象**只能**挂在 5 个位置之一 —— problem.visual、calculation.modules[].visual、calculation.derivation.aiPerspective.visual、choice.modeling.visual、choice.optionAnalyses[].visual；**严禁放在 JSON 顶层**（顶层没有 visual 这个位置，前端读不到）。纯概念/简单代数题这 5 处一律置 null；静态草图用 type:"svg"；涉及动态参数/斜率变化/动点轨迹/旋转/截面时优先用 type:"parametric"，并把 template/params/slider 一次写全，否则动图会退化成文字降级。
+10. 推演契约（字段名与前端一一对应，写错键名前端就读不到）：
+   - derivation.steps[].criticalChecks[] 每项必须是 {"item":"检验项","derivation":"判据推导","conclusion":"结论"}（不要写成 condition）。
+   - derivation.steps[].probes[] 每项必须是 {"q":"追问内容","a":"参考答案"}（两个键都要有）。
+   - derivation.steps[].equations[] 里 law 方程用 terms 逐项拆分，algebra/numeric 方程用 tex 整式。
+   - 审题训练与建模切入题的每个选项都必须带 "correct": true/false，前端靠它判对错。
+   - 审题问题若题干藏着物理量，加 "implicit":{"word":"…","physics":"…"}，前端会显示「隐含转译」。
 ${visualRule}
 ${kbBlock}
 【JSON Schema 骨架】
-{
-  "internalVerification": {
-    "knowns": [],
-    "processEquations": [],
-    "criticalChecks": [],
-    "dimensionCheck": "",
-    "referenceConsistency": "未附参考答案",
-    "finalAnswers": []
-  },
-  "schemaVersion": "1.1",
-  "meta": {
-    "id": "prob-unique-id",
-    "subject": "${subject === 'auto' ? 'physics | math | english | chinese' : subject}",
-    "title": "题目标题",
-    "type": "calculation | choice | fill",
-    "domain": "${domainEnum}",
-    "modules": ["专题标签"],
-    "difficulty": 4,
-    "source": "自传题目"
-  },
-  "problem": {
-    "sentences": [{ "id": "C1", "text": "语义切句题干..." }],
-    "subQuestions": [{ "id": "Q1", "text": "小问..." }],
-    "options": [{ "key": "A", "text": "选项内容..." }],
-    "figure": null,
-    "ocrText": "原题完整文字转录（含选项与小问，公式用 $...$）"
-  },
-  "calculation": { "sketch": { "viewBox": "0 0 440 220", "baseSvg": "", "layers": [{ "id": "L1", "kind": "shape | mark", "label": "图层名", "svg": "<g>...</g>" }] }, "audit": [{ "step": "sketch | object | geometry | contact", "questions": [{ "id": "A1", "kind": "single", "stem": "...", "quote": "原文摘录", "unlockLayers": ["L1"], "options": [] }] }], "pitfallSummary": [], "modules": [], "derivation": { "steps": [], "aiPerspective": { "title": "", "points": [] } } },
-  "choice": { "multiple": false, "answer": ["A"], "scene": "", "auditGuide": [], "modeling": { "motherModel": "", "features": [], "laws": [] }, "optionAnalyses": [], "methodSummary": { "knowledge": [], "strategy": [], "aiPerspective": [] } },
-  "mathBook": {
-    "knowledgePoints": ["知识点/核心公式"],
-    "anchors": [{ "cue": "题干/结论中的原词或数字结构", "translation": "数学符号翻译", "why": "出题人给这个条件的意图" }],
-    "toolbox": [{ "name": "方法名", "role": "primary | compare | trap", "trigger": "触发信号", "cost": "极低 | 低 | 中 | 高", "costNote": "计算量简评", "failSignal": "失败特征（止损红线）" }],
-    "pitfalls": ["本题坑点 / 二级结论适用边界（选填秒杀 vs 大题须证）"],
-    "defaultPrescription": "下次看到 xxx 信号，必须先想到 yyy 方法",
-    "anchorCards": [{ "id": "AC1", "signal": "裸题信号（不带章节标题）", "tool": "→ 对应工具 + 核心公式 + 止损提醒", "topic": "专题名" }],
-    "advanced": { "horizontalLink": "它和以前学过的什么其实是同一件事", "variantThink": "变题思考（逆转/一般化/去条件）" }
-  },
-  "reviewCards": [{ "id": "R1", "category": "触发信号表 | 方法要点 | 定义与公式 | 题型结论与思想", "topic": "知识点标签", "q": "精炼自测问题（1句）", "a": "核心公式或判断口诀（含 $...$ 公式）" }]
-}
+${buildSchemaSkeletonText({ subject, domainEnum })}
 
 请根据我下面发给你的题目图片或文字生成上述 JSON：`;
 }

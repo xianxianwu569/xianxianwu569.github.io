@@ -9,6 +9,7 @@
  * 所有请求严格使用用户在设置抽屉中填写的 API Key、自定义模型 ID 与 Base URL。
  */
 import { settings } from './settings.js';
+import { stripLeadingQuestionIndex } from './dom.js';
 import { blobToDataURL } from './image-utils.js';
 import { buildSolvePrompt, buildRevisePrompt, buildRedrawPrompt } from './prompts.js';
 import { safeParsePhysicsJSON } from './safe-json.js';
@@ -256,8 +257,8 @@ export async function redrawVisualViaApi({ problemTitle, contextLabel, currentVi
  * 5. 「卡壳追问」苏格拉底启发式多轮对话（APP_SPEC §8.2）
  */
 export async function askSocraticViaApi({ problemData, stepContext, history = [], question, signal } = {}) {
-  const stem = (problemData?.problem?.sentences || []).map((s) => s.text).join('');
-  const subQ = (problemData?.problem?.subQuestions || []).map((q, i) => `(${i + 1}) ${q.text}`).join('；');
+  const stem = (problemData?.problem?.sentences || []).map((s) => stripLeadingQuestionIndex(s.text)).join('');
+  const subQ = (problemData?.problem?.subQuestions || []).map((q, i) => `(${i + 1}) ${stripLeadingQuestionIndex(q.text)}`).join('；');
   const opts = (problemData?.problem?.options || []).map((o) => `${o.key}. ${o.text}`).join('；');
 
   const subjLabel = getSubjectLabel(inferSubject(problemData));

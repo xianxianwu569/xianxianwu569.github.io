@@ -1,7 +1,7 @@
 /**
  * 单题留档卡片（APP_SPEC §9.1）：返回 / 删除该题 / 知识点胶囊 / 原始文件区块 / 查看上传原件 / 查看提取文字 OCR / 重排题面 / 直达精析
  */
-import { h } from '../../core/dom.js';
+import { h, stripLeadingQuestionIndex } from '../../core/dom.js';
 import { db } from '../../core/db.js';
 import { getDomainConfig, getTypeLabel } from '../../core/schema.js';
 import { renderRichText } from '../../core/tex.js';
@@ -89,8 +89,8 @@ export async function renderProblemDetailView(rootEl, { id }) {
   );
 
   const fallbackOcr = [
-    ...(data?.problem?.sentences || []).map((s) => s.text),
-    ...(data?.problem?.subQuestions || []).map((q, i) => `(${i + 1}) ${q.text}`),
+    ...(data?.problem?.sentences || []).map((s) => stripLeadingQuestionIndex(s.text)),
+    ...(data?.problem?.subQuestions || []).map((q, i) => `(${i + 1}) ${stripLeadingQuestionIndex(q.text)}`),
     ...(data?.problem?.options || []).map((o) => `${o.key}. ${o.text}`),
   ].join('\n');
   const ocrText = (rec.ocrText && rec.ocrText.trim()) || fallbackOcr;
@@ -106,8 +106,8 @@ export async function renderProblemDetailView(rootEl, { id }) {
   const reflow = h(
     'div',
     { className: 'reflow' },
-    h('p', { className: 'reflow-text', html: renderRichText((p.sentences || []).map((s) => s.text).join('')) }),
-    (p.subQuestions || []).length ? h('div', { className: 'pc-subq' }, ...p.subQuestions.map((q, i) => h('div', null, h('b', null, `(${i + 1})`), h('span', { html: renderRichText(q.text) })))) : null,
+    h('p', { className: 'reflow-text', html: renderRichText((p.sentences || []).map((s) => stripLeadingQuestionIndex(s.text)).join('')) }),
+    (p.subQuestions || []).length ? h('div', { className: 'pc-subq' }, ...p.subQuestions.map((q, i) => h('div', null, h('b', null, `(${i + 1})`), h('span', { html: renderRichText(stripLeadingQuestionIndex(q.text)) })))) : null,
     (p.options || []).length ? h('div', { className: 'pc-opts' }, ...p.options.map((o) => h('div', null, h('b', null, `${o.key}.`), h('span', { html: renderRichText(o.text) })))) : null
   );
 

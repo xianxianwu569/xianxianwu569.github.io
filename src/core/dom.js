@@ -92,3 +92,22 @@ export async function copyText(text) {
   ta.remove();
   return ok;
 }
+
+/**
+ * 剥离文本开头的题号前缀。
+ *
+ * 场景：小问列表会自行渲染「(1)(2)」编号，而 AI 输出或电子书录入的
+ * 文本本身常已带题号（如「(1) 求速度」「12. 已知…」），不去重会显示成
+ * 「(1) (1) 求速度」。
+ *
+ * 覆盖：`(1)` `（1）` `( 1 )` `1.` `1、` `1)` `1）`
+ * 注意：`1.5` 这类小数不是题号（小数点后必须还有数字才算编号）。
+ */
+export function stripLeadingQuestionIndex(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/^\s*([(\（]\s*\d+\s*[)\）])\s*/, '')
+    .replace(/^\s*(\d+)\s*([.、)）])(?!\d)\s*/, '')
+    .trim();
+}
+

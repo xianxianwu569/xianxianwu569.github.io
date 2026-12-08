@@ -23,7 +23,17 @@ export function createAuditSection(
   { progress, onSolved, onMistake, onModuleSolved, onResetAll, onPersist, problemCard, cleanups = [] }
 ) {
   const domainCfg = getDomainConfig(problemData.meta.domain);
-  const stepsData = problemData.calculation?.audit || [];
+  // 审题训练步骤数据源：calculation.audit 为主，兼容 readingTraining / audit 别名
+  const stepsData =
+    (Array.isArray(problemData.calculation?.audit) && problemData.calculation.audit.length
+      ? problemData.calculation.audit
+      : Array.isArray(problemData.problem?.readingTraining) && problemData.problem.readingTraining.length
+        ? problemData.problem.readingTraining
+        : Array.isArray(problemData.readingTraining) && problemData.readingTraining.length
+          ? problemData.readingTraining
+          : Array.isArray(problemData.problem?.audit) && problemData.problem.audit.length
+            ? problemData.problem.audit
+            : []);
   const sentences = problemData.problem?.sentences || [];
   const pitfallList = problemData.calculation?.pitfallSummary || [];
 

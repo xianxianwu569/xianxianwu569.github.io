@@ -4,6 +4,57 @@
  */
 import { escapeHTML } from './dom.js';
 
+/**
+ * 剥离一层多余的行内/行间数学定界符。
+ * AI 输出的公式常自带 $...$ / $$...$$ / \(...\) / \[...\]，
+ * 直接喂给 KaTeX 会触发 katex-error，把带 $ 的原始源码印到页面上。
+ */
+export function stripMathDelimiters(raw) {
+  let tex = String(raw ?? '').trim();
+  if (!tex) return '';
+  // 成对定界符：优先长配对（$$ > $），避免先剥掉 $$ 的单侧
+  const pairs = [
+    [/^\$\$([\s\S]*?)\$\$$/, '$1'],
+    [/^\\\(([\s\S]*?)\\\)$/, '$1'],
+    [/^\\\[([\s\S]*?)\\\]$/, '$1'],
+    [/^\$([\s\S]*?)\$$/, '$1'],
+  ];
+  for (const [re, rep] of pairs) {
+    const m = tex.match(re);
+    if (m) {
+      tex = m[1].trim();
+      break;
+    }
+  }
+  return tex;
+}
+
+/**
+ * 安全渲染单条 KaTeX 公式：
+ * - 去掉多余 $ 定界符
+ * - 出错时不吞空，降级为可见的源码文本（而不是渲染成一片空白）
+ */
+export function safeRenderMath(raw, displayMode = false) {
+  if (raw === null || raw === undefined) return '';
+  const tex = stripMathDelimiters(raw);
+  if (!tex) return '';
+  if (typeof window !== 'undefined' && window.katex) {
+    try {
+      return window.katex.renderToString(tex, {
+        displayMode,
+        throwOnError: false,
+        strict: 'ignore',
+        trust: false,
+      });
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn('[KaTeX fallback]', tex, err);
+    }
+  }
+  // 降级：显示原文而不是空白
+  return `<code class="tex-fallback">${escapeHTML(tex)}</code>`;
+}
+
 export function renderTeX(tex, displayMode = false) {
   const clean = String(tex ?? '').trim();
   if (!clean) return '';

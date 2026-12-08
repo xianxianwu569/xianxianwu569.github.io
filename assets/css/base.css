@@ -15,6 +15,13 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
 }
+/* 根容器严防横向溢出。
+   真实根容器是 #view（index.html 的 <main id="view" class="view">），不是 #app。
+   这里刻意不给 html/body 再加 overflow —— body 的 overflow-x:hidden 已经向上传播到视口，
+   再给 html/body 加 overflow 会让 body 变成滚动容器，导致 .learn-left 的 position:sticky 失效。
+   #view 用 overflow-x:clip：clip 不创建滚动容器，只做硬裁剪，安全。 */
+html, body, #view { max-width: 100%; box-sizing: border-box; }
+#view { overflow-x: clip; }
 img, svg, canvas, video { max-width: 100%; }
 img { display: block; }
 button, input, select, textarea { font: inherit; color: inherit; }

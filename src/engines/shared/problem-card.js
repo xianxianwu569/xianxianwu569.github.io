@@ -4,7 +4,7 @@
  * - 语义切句 C1, C2... 支持审题命中高亮与闪烁联动
  * - 手机端可折叠对照条，桌面端默认展开
  */
-import { h } from '../../core/dom.js';
+import { h, stripLeadingQuestionIndex } from '../../core/dom.js';
 import { renderRichText } from '../../core/tex.js';
 import { sanitizeSVG } from '../../visual/svg-sanitize.js';
 import { icon } from '../../components/icons.js';
@@ -49,7 +49,8 @@ export function createProblemCard(problemData, { originalImageUrl = null } = {})
       'span',
       { className: 'sent', dataset: { sid: s.id } },
       h('sup', { className: 'sent-id' }, s.id),
-      h('span', { html: renderRichText(s.text) })
+      // 电子书/真题录入会保留原文题号（如「12. 已知…」），此处去掉避免与 sent-id 重复
+      h('span', { html: renderRichText(stripLeadingQuestionIndex(s.text)) })
     );
     sentenceMap.set(s.id, span);
     return span;
@@ -65,7 +66,8 @@ export function createProblemCard(problemData, { originalImageUrl = null } = {})
             'div',
             null,
             h('b', null, `(${idx + 1})`),
-            h('span', { html: renderRichText(q.text) })
+            // 文本可能自带题号（如「(1) 求速度」），去掉以免与左侧编号重复
+            h('span', { html: renderRichText(stripLeadingQuestionIndex(q.text)) })
           )
         )
       )

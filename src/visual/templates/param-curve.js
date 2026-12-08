@@ -2,7 +2,7 @@
  * 模板 2：动圆 / 椭圆随参数形变（param_curve_morph）
  * 使用安全数学表达式引擎（零 eval），支持 circle / ellipse / function
  */
-import { compileExpr } from '../../core/expr.js';
+import { safeCompile, autoScaleBounds, niceStep } from '../math-kernel.js';
 import { setupCanvas, makeWorld, drawAxes, drawText, drawDot } from './kit.js';
 
 export default {
@@ -12,13 +12,25 @@ export default {
   create(canvas, params = {}, pal) {
     const family = params.family || 'circle';
     const expr = params.expr || { cx: 't', cy: '0', r: 'sqrt(max(0.04, 4 - 0.5*t*t))' };
-    const cxFn = compileExpr(expr.cx ?? 't');
-    const cyFn = compileExpr(expr.cy ?? '0');
-    const rFn = compileExpr(expr.r ?? '1.5');
-    const aFn = compileExpr(expr.a ?? '2.5');
-    const bFn = compileExpr(expr.b ?? '1.5');
-    const yFn = expr.y ? compileExpr(expr.y) : null;
+    // 参数化表达式主变量是 t，不能改绑；safeCompile 兼容 AI 给出的 LaTeX 写法
+    const opt = { defaultVar: null };
+    const cxFn = safeCompile(expr.cx ?? 't', 0, opt);
+    const cyFn = safeCompile(expr.cy ?? '0', 0, opt);
+    const rFn = safeCompile(expr.r ?? '1.5', 0, opt);
+    const aFn = safeCompile(expr.a ?? '2.5', 0, opt);
+    const bFn = safeCompile(expr.b ?? '1.5', 0, opt);
+    const yFn = expr.y ? safeCompile(expr.y, 0, opt) : null;
     const fixedLineX = params.fixed?.lineX ?? 2;
+
+    // 函数族：纵轴按数据自动缩放（先采样过滤无效点），否则小值域函数会缩成一条平线
+    let funcBounds = null;
+    if (family === 'function' && yFn) {
+      const t0 = 0;
+      const scaled = autoScaleBounds((x) => yFn({ x, t: t0 }), -4.5, 4.5);
+      if (scaled) {
+        funcBounds = { xmin: -4.5, xmax: 4.5, ymin: scaled.ymin, ymax: scaled.ymax };
+      }
+    }
 
     return {
       keyframes() {
@@ -27,8 +39,12 @@ export default {
       render(tVal) {
         const t = Number(tVal) || 0;
         const { ctx, w, h } = setupCanvas(canvas, 280);
-        const world = makeWorld(w, h, { xmin: -4.5, xmax: 4.5, ymin: -3, ymax: 3 });
-        drawAxes(ctx, w, h, world, pal, { gridStep: 1 });
+        const world = makeWorld(w, h, funcBounds
+          ? { ...funcBounds, pad: 26, equalAspect: false }
+          : { xmin: -4.5, xmax: 4.5, ymin: -3, ymax: 3 });
+        drawAxes(ctx, w, h, world, pal, {
+          gridStep: funcBounds ? niceStep(funcBounds.ymax - funcBounds.ymin) : 1,
+        });
 
         // 参考定直线 x = fixedLineX
         if (Number.isFinite(fixedLineX)) {

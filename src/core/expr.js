@@ -1,7 +1,14 @@
 /**
  * 安全数学表达式解析器（递归下降，严禁 eval / new Function）
- * 支持：+ - * / ^、括号、数字、常量(pi, e)、变量(任意字母名)、函数(sin, cos, tan, sqrt, abs, min, max, pow, exp, ln, floor, ceil)
+ * 支持：+ - * / ^ **、括号、数字、常量(pi, e)、变量(任意字母名)、函数(sin, cos, tan, sqrt, abs, min, max, pow, exp, ln, floor, ceil)
+ *
+ * 任务 5 增强：
+ * - `**` 与 `^` 等价（AI 常直接写 JS 风格的 **）
+ * - 隐式乘号：2x、x y、2(x+1)、xe^x、2e^x、2sin(x) 一律按乘法解析
+ * - 自由变量静态探测（findFreeVars）：区分「函数名 / 常量 / 真实自变量」，
+ *   供上层自动识别真实自变量（x / u / t …），避免未绑定变量被当成 0 → 恒定假曲线
  */
+
 const FUNCS = {
   sin: Math.sin,
   cos: Math.cos,
@@ -27,6 +34,12 @@ const CONSTS = {
   e: Math.E,
   E: Math.E,
 };
+
+/** 已知函数名（用于自由变量探测与语义判断） */
+export const FUNCTION_NAMES = Object.keys(FUNCS);
+
+/** 已知常量名（pi / e） */
+export const CONSTANT_NAMES = Object.keys(CONSTS);
 
 function tokenize(src) {
   const tokens = [];
@@ -54,6 +67,12 @@ function tokenize(src) {
       i = j;
       continue;
     }
+    if (ch === '*' && src[i + 1] === '*') {
+      // ** 与 ^ 等价（JS 风格幂运算符）
+      tokens.push({ type: 'op', value: '**' });
+      i += 2;
+      continue;
+    }
     if ('+-*/^(),'.includes(ch)) {
       tokens.push({ type: 'op', value: ch });
       i++;
@@ -62,6 +81,37 @@ function tokenize(src) {
     throw new Error(`非法字符: ${ch}`);
   }
   return tokens;
+}
+
+/**
+ * 静态探测表达式引用的自由变量（真实自变量 / 参数）
+ *
+ * 判定规则：
+ * - 已知函数名（FUNCS）→ 不是变量
+ * - 已知常量（pi / e）→ 不是变量
+ * - 后面紧跟 `(` 的标识符 → 视为函数调用，不是变量
+ * - 其余标识符 → 自由变量
+ *
+ * @param {string} src
+ * @returns {string[]}
+ */
+export function findFreeVars(src) {
+  const s = String(src ?? '');
+  if (!s) return [];
+  const called = new Set();
+  const callRe = /([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+  let m;
+  while ((m = callRe.exec(s))) called.add(m[1]);
+  const vars = new Set();
+  const idRe = /[A-Za-z_][A-Za-z0-9_]*/g;
+  while ((m = idRe.exec(s))) {
+    const name = m[0];
+    if (Object.prototype.hasOwnProperty.call(FUNCS, name)) continue;
+    if (Object.prototype.hasOwnProperty.call(CONSTS, name)) continue;
+    if (called.has(name)) continue;
+    vars.add(name);
+  }
+  return Array.from(vars);
 }
 
 export function compileExpr(expr) {
@@ -92,21 +142,41 @@ export function compileExpr(expr) {
     return left;
   }
 
+  /** 一个 token 是否可以作为一个新操作数的开头（用于隐式乘号判定） */
+  function startsOperand(tok) {
+    if (!tok) return false;
+    if (tok.type === 'num' || tok.type === 'id') return true;
+    return tok.type === 'op' && tok.value === '(';
+  }
+
   function parseMul() {
     let left = parsePow();
-    while (peek()?.type === 'op' && (peek().value === '*' || peek().value === '/')) {
-      const op = eat().value;
-      const right = parsePow();
-      const l = left;
-      left = op === '*' ? (env) => l(env) * right(env) : (env) => l(env) / right(env);
+    for (;;) {
+      const tok = peek();
+      if (tok?.type === 'op' && (tok.value === '*' || tok.value === '/')) {
+        const op = eat().value;
+        const right = parsePow();
+        const l = left;
+        left = op === '*' ? (env) => l(env) * right(env) : (env) => l(env) / right(env);
+        continue;
+      }
+      // 隐式乘号：2x / x y / 2(x+1) / xe^x / 2e^x / 2sin(x)
+      if (startsOperand(tok)) {
+        const right = parsePow();
+        const l = left;
+        left = (env) => l(env) * right(env);
+        continue;
+      }
+      break;
     }
     return left;
   }
 
   function parsePow() {
     const base = parseUnary();
-    if (peek()?.type === 'op' && peek().value === '^') {
-      eat('^');
+    const tok = peek();
+    if (tok?.type === 'op' && (tok.value === '^' || tok.value === '**')) {
+      eat();
       const exp = parsePow();
       return (env) => Math.pow(base(env), exp(env));
     }
@@ -171,7 +241,7 @@ export function compileExpr(expr) {
 
   const fn = parseAdd();
   if (pos < tokens.length) throw new Error(`多余符号: ${tokens[pos].value}`);
-  return (env = {}) => {
+  const wrapped = (env = {}) => {
     try {
       const v = fn(env);
       return Number.isFinite(v) ? v : NaN;
@@ -179,4 +249,9 @@ export function compileExpr(expr) {
       return NaN;
     }
   };
+  // 收集表达式引用到的自由变量，便于外部检测「变量未绑定」
+  // 解析器在运行期才求值，这里用静态扫描更可靠；
+  // findFreeVars 会额外排除「带括号的函数调用名」，避免把未知函数误判成变量。
+  wrapped.vars = new Set(findFreeVars(src));
+  return wrapped;
 }

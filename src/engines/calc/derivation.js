@@ -109,7 +109,12 @@ export function createDerivationSection(problemData, { progress, onZoomChange, o
     }
 
     // 淡琥珀左边框「临界检验卡」
+    // 键名以 Prompt 契约为准（item / derivation / conclusion），
+    // 同时兼容历史产物的 condition / judgement（避免老题两栏空白）
     for (const cc of st.criticalChecks || []) {
+      const ccItem = cc.item ?? cc.condition ?? cc.criticalCondition ?? '';
+      const ccDeriv = cc.derivation ?? cc.judgement ?? cc.reason ?? '';
+      const ccConc = cc.conclusion ?? cc.result ?? '';
       detailWrap.appendChild(
         h(
           'div',
@@ -119,24 +124,26 @@ export function createDerivationSection(problemData, { progress, onZoomChange, o
             'dl',
             { className: 'crit-flow' },
             h('dt', null, '检验项'),
-            h('dd', { html: renderRichText(cc.item) }),
+            h('dd', { html: renderRichText(ccItem) }),
             h('dt', null, '判据推导'),
-            h('dd', { html: renderRichText(cc.derivation) }),
+            h('dd', { html: renderRichText(ccDeriv) }),
             h('dt', null, '结论'),
-            h('dd', { className: 'concl', html: renderRichText(cc.conclusion) })
+            h('dd', { className: 'concl', html: renderRichText(ccConc) })
           )
         )
       );
     }
 
-    // 可折叠「思维追问」
+    // 可折叠「思维追问」（q = 问题，a = 答案；兼容历史的 question / answer）
     for (const pr of st.probes || []) {
+      const prQ = pr.q ?? pr.question ?? pr.prompt ?? '';
+      const prA = pr.a ?? pr.answer ?? pr.response ?? '';
       detailWrap.appendChild(
         h(
           'details',
           { className: 'fold probe', dataset: { min: '2' } },
-          h('summary', null, h('span', { html: renderRichText(`思维追问：${pr.q}`) })),
-          h('div', { className: 'fold-body', html: renderRichText(pr.a) })
+          h('summary', null, h('span', { html: renderRichText(`思维追问：${prQ}`) })),
+          h('div', { className: 'fold-body', html: renderRichText(prA) })
         )
       );
     }

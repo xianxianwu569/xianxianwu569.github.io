@@ -7,30 +7,53 @@
 import { h } from '../../core/dom.js';
 import { getDomainConfig } from '../../core/schema.js';
 import { renderRichText } from '../../core/tex.js';
+import { collectWhiteboardTags, collectTrainingNodeCount } from './whiteboard-data.js';
 
 export function createWhiteboard(problemData, { initialSolvedIds = [] } = {}) {
   const domainCfg = getDomainConfig(problemData.meta.domain);
   const cols = domainCfg.whiteboardCols;
+  const colKeys = cols.map((c) => c.key);
+  const fallbackCol = colKeys[0] || 'object';
 
-  // 收集审题中所有挂有 whiteboardTag 的条目（若当前领域为 2 栏白板，未命中的列名自动落入首栏）
-  const colKeys = new Set(cols.map((c) => c.key));
-  const fallbackCol = cols[0]?.key || 'object';
-  const allTags = [];
-  for (const stepObj of problemData.calculation?.audit || []) {
-    for (const q of stepObj.questions || []) {
-      if (q.whiteboardTag && q.whiteboardTag.label) {
-        const rawCol = q.whiteboardTag.column || fallbackCol;
+  // 汇总全部应点亮的标签：
+  // 主白板数组（problem.whiteboard / boardItems / clues）+ 审题训练节点反推
+  // （whiteboardTag / boardTag / unlockTags / highlights），保证总数与训练节点一致
+  const allTags = collectWhiteboardTags(problemData, colKeys).map((t) => ({
+    qid: t.qid,
+    column: t.column || fallbackCol,
+    label: t.label,
+    // 占位标签（缺列兜底）只占位显示，不参与点亮
+    placeholder: Boolean(t.placeholder),
+    // 是否来自审题训练节点：false 表示题目自带，无节点可解锁 → 直接视为已点亮
+    fromAudit: t.fromAudit !== false,
+  }));
+
+  // 兜底：若仍无任何标签（AI 未给白板数据），按训练节点数生成占位，
+  // 避免出现「已点亮 0/0」这种误导性的空状态
+  if (!allTags.length) {
+    const nodeCount = collectTrainingNodeCount(problemData);
+    if (nodeCount > 0) {
+      for (let i = 0; i < nodeCount; i++) {
         allTags.push({
-          qid: q.id,
-          column: colKeys.has(rawCol) ? rawCol : fallbackCol,
-          label: q.whiteboardTag.label,
+          qid: `wb-fallback-${i}`,
+          column: fallbackCol,
+          label: `审题要点 ${i + 1}`,
+          placeholder: true,
         });
       }
     }
   }
 
+  // 可点亮的标签（占位标签排除在计数与点亮之外）
+  const litTags = allTags.filter((t) => !t.placeholder);
+  // 题目自带的白板数据（主白板数组 / readingTraining）没有对应的审题节点可解锁，
+  // 应当直接视为已点亮，否则永远点不亮、进度永远为 0。
+  const preLitQids = new Set(
+    allTags.filter((t) => !t.placeholder && !t.fromAudit).map((t) => t.qid)
+  );
+
   const slotMap = new Map();
-  const litSet = new Set(initialSolvedIds);
+  const litSet = new Set([...initialSolvedIds, ...preLitQids]);
   let hideLit = false;
 
   const progressSpan = h('span', { className: 'wb-progress' });
@@ -57,10 +80,17 @@ export function createWhiteboard(problemData, { initialSolvedIds = [] } = {}) {
         ? items.map((t) => {
             const lit = litSet.has(t.qid);
             const slot = h('div', {
-              className: `wb-slot${lit ? ' is-lit' : ''}`,
+              className: `wb-slot${lit ? ' is-lit' : ''}${t.placeholder ? ' is-placeholder' : ''}`,
               html: lit ? renderRichText(t.label) : '&nbsp;',
+              title: t.placeholder ? '该栏暂无白板数据（待 AI 补全）' : '',
             });
-            slotMap.set(t.qid, { el: slot, label: t.label });
+            // 同一题可能派生多个标签（unlockTags / highlights），槽位要按 qid 聚合成数组
+            // 占位标签不进 slotMap，答题不会点亮它
+            if (!t.placeholder) {
+              const list = slotMap.get(t.qid) || [];
+              list.push({ el: slot, label: t.label });
+              slotMap.set(t.qid, list);
+            }
             return slot;
           })
         : [h('div', { className: 'wb-slot' }, '')])
@@ -74,8 +104,10 @@ export function createWhiteboard(problemData, { initialSolvedIds = [] } = {}) {
   });
 
   function updateProgress() {
-    const litCount = allTags.filter((t) => litSet.has(t.qid)).length;
-    progressSpan.textContent = `已点亮 ${litCount}/${allTags.length}`;
+    // 进度按「已点亮的标签数 / 可点亮标签总数」计，占位标签不计入
+    const total = litTags.length;
+    const litCount = litTags.filter((t) => litSet.has(t.qid)).length;
+    progressSpan.textContent = `已点亮 ${litCount}/${total}`;
   }
 
   const card = h(
@@ -93,23 +125,25 @@ export function createWhiteboard(problemData, { initialSolvedIds = [] } = {}) {
   updateProgress();
 
   function flyAndLight(qid, sourceEl = null) {
-    const entry = slotMap.get(qid);
-    if (!entry || litSet.has(qid)) return;
+    const entries = slotMap.get(qid);
+    if (!entries || !entries.length || litSet.has(qid)) return;
     litSet.add(qid);
     updateProgress();
 
     const applyLit = () => {
-      entry.el.innerHTML = renderRichText(entry.label);
-      entry.el.classList.add('is-lit');
+      for (const entry of entries) {
+        entry.el.innerHTML = renderRichText(entry.label);
+        entry.el.classList.add('is-lit');
+      }
     };
 
     // 若桌面可见起点和终点且未开启减少动画，则执行飞入动效
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (sourceEl && !reduced) {
       const from = sourceEl.getBoundingClientRect();
-      const to = entry.el.getBoundingClientRect();
+      const to = entries[0].el.getBoundingClientRect();
       if (to.width > 0 && to.height > 0 && to.top >= -40 && to.top <= window.innerHeight + 40) {
-        const flyer = h('div', { className: 'wb-flyer', html: renderRichText(entry.label) });
+        const flyer = h('div', { className: 'wb-flyer', html: renderRichText(entries[0].label) });
         flyer.style.left = `${from.left + 12}px`;
         flyer.style.top = `${from.top + 8}px`;
         document.body.appendChild(flyer);
@@ -134,11 +168,11 @@ export function createWhiteboard(problemData, { initialSolvedIds = [] } = {}) {
       flyAndLight(qid, sourceEl);
     },
     lightAll() {
-      for (const t of allTags) {
+      for (const t of litTags) {
         if (!litSet.has(t.qid)) {
           litSet.add(t.qid);
-          const entry = slotMap.get(t.qid);
-          if (entry) {
+          const entries = slotMap.get(t.qid) || [];
+          for (const entry of entries) {
             entry.el.innerHTML = renderRichText(entry.label);
             entry.el.classList.add('is-lit');
           }
@@ -148,9 +182,11 @@ export function createWhiteboard(problemData, { initialSolvedIds = [] } = {}) {
     },
     reset() {
       litSet.clear();
-      for (const [, entry] of slotMap.entries()) {
-        entry.el.classList.remove('is-lit');
-        entry.el.innerHTML = '&nbsp;';
+      for (const [, entries] of slotMap.entries()) {
+        for (const entry of entries) {
+          entry.el.classList.remove('is-lit');
+          entry.el.innerHTML = '&nbsp;';
+        }
       }
       updateProgress();
     },

@@ -60,6 +60,7 @@ function buildOfflineRuntimeScript() {
   };
   var dcfg = DOMAIN_CFG[D.meta.domain] || DOMAIN_CFG.mechanics;
   function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function stripIdx(t){ if(!t) return ''; return String(t).replace(/^\s*([(\uff08\s*\d+\s*[)\uff09])\s*/,'').replace(/^\s*(\d+)\s*([.\u3001)\uff09])(?!\d)\s*/,'').trim(); }
   function tex(s, disp){
     var c = String(s||'').trim(); if(!c) return '';
     if(window.katex){ try{ return window.katex.renderToString(c,{displayMode:!!disp,throwOnError:false,strict:'ignore'}); }catch(e){} }
@@ -209,10 +210,10 @@ function buildOfflineRuntimeScript() {
   var pBody = el('div','pc-body');
   if(IMG){ pBody.appendChild(el('div','pc-figure','<img src="'+IMG+'" alt="原题图"/>')); }
   else if(D.problem.figure && D.problem.figure.svg){ pBody.appendChild(el('div','pc-figure',D.problem.figure.svg)); }
-  var sentHtml = (D.problem.sentences||[]).map(function(s){ return '<span class="sent" data-sid="'+esc(s.id)+'"><sup class="sent-id">'+esc(s.id)+'</sup>'+rich(s.text)+'</span>'; }).join('');
+  var sentHtml = (D.problem.sentences||[]).map(function(s){ return '<span class="sent" data-sid="'+esc(s.id)+'"><sup class="sent-id">'+esc(s.id)+'</sup>'+rich(stripIdx(s.text))+'</span>'; }).join('');
   pBody.appendChild(el('div','pc-text',sentHtml));
   if((D.problem.subQuestions||[]).length){
-    pBody.appendChild(el('div','pc-subq',D.problem.subQuestions.map(function(q,i){return '<div><b>('+(i+1)+')</b><span>'+rich(q.text)+'</span></div>';}).join('')));
+    pBody.appendChild(el('div','pc-subq',D.problem.subQuestions.map(function(q,i){return '<div><b>('+(i+1)+')</b><span>'+rich(stripIdx(q.text))+'</span></div>';}).join('')));
   }
   if((D.problem.options||[]).length){
     pBody.appendChild(el('div','pc-opts',D.problem.options.map(function(o){return '<div><b>'+esc(o.key)+'.</b><span>'+rich(o.text)+'</span></div>';}).join('')));

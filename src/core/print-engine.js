@@ -5,9 +5,20 @@
  * 2. 含解答复盘版（Annotated Review Sheet）：题面 + 错因 + 模型结论 + 解题推演 + AI 视角 + 同步打印逐项中文批注开关
  * 3. 认知自测清单版（Cognitive Self-Test Sheet）：按原理/方法/思想动机分类输出问题列+答案列（可选仅打印问题留白自测）
  */
-import { h, clear, escapeHTML } from './dom.js';
+import { h, clear, escapeHTML, stripLeadingQuestionIndex } from './dom.js';
 import { db } from './db.js';
-import { renderRichText, renderTeX } from './tex.js';
+import { renderRichText, safeRenderMath } from './tex.js';
+import { normalizeAnnotatedTerms, extractDerivationLines } from '../engines/calc/equation.js';
+
+/** 取第一个非空的字符串候选值 */
+function firstPrintText(...vals) {
+  for (const v of vals) {
+    if (v === null || v === undefined) continue;
+    const s = String(v).trim();
+    if (s) return s;
+  }
+  return '';
+}
 import { blobToDataURL } from './image-utils.js';
 import { CARD_GROUPS, normalizeCardCategory } from './knowledge-extract.js';
 import { sanitizeSVG } from '../visual/svg-sanitize.js';
@@ -42,20 +53,33 @@ async function resolveProblemFigureHtml(rec) {
 function renderPrintEquationHtml(eq) {
   const headerHtml =
     eq.header && (eq.header.object || eq.header.process || eq.header.reference)
-      ? `<div class="pr-eq-head">${escapeHTML([eq.header.object, eq.header.process, eq.header.reference].filter(Boolean).join(' · '))}</div>`
+      ? `<div class="pr-eq-head">${renderRichText([eq.header.object, eq.header.process, eq.header.reference].filter(Boolean).join(' · '))}</div>`
       : '';
 
-  if (eq.kind === 'law' && Array.isArray(eq.terms) && eq.terms.length) {
-    const cells = eq.terms
+  const terms = normalizeAnnotatedTerms(eq);
+
+  if (eq.kind === 'law' && terms.length) {
+    const cells = terms
       .map((t) => {
-        const isOp = Boolean(t.op) || !t.note;
-        return `<div>${renderTeX(t.tex, false)}</div><div class="pr-eq-note${isOp ? ' is-op' : ''}">${escapeHTML(isOp ? '\u00A0' : String(t.note).slice(0, 10))}</div>`;
+        const isOp = t.isOp;
+        // 与页面一致：限长后显式加省略号，避免打印稿出现"硬截断"
+        const noteText = isOp ? '' : t.note;
+        const shown = noteText.length > 10 ? `${noteText.slice(0, 10)}…` : noteText;
+        return `<div>${safeRenderMath(t.tex, false)}</div><div class="pr-eq-note${isOp ? ' is-op' : ''}">${escapeHTML(isOp ? '\u00A0' : shown)}</div>`;
       })
       .join('');
     return `<div class="pr-eq">${headerHtml}<div><div class="pr-eq-terms">${cells}</div></div></div>`;
   }
-  const tex = eq.tex || (Array.isArray(eq.terms) ? eq.terms.map((t) => t.tex).join(' ') : '');
-  return `<div class="pr-eq">${headerHtml}<div>${renderTeX(tex, true)}</div></div>`;
+
+  const plain = firstPrintText(eq?.tex, eq?.latex, eq?.expr, eq?.formula, eq?.math, eq?.content, eq?.text);
+  const lines = plain
+    ? [plain]
+    : extractDerivationLines(eq);
+  const body = lines.length
+    ? lines.map((l) => `<div>${safeRenderMath(l, true)}</div>`).join('')
+    : '';
+  if (!body) return '';
+  return `<div class="pr-eq">${headerHtml}${body}</div>`;
 }
 
 /**
@@ -80,9 +104,9 @@ export async function buildProblemsPrintHtml(records, opts = {}) {
     const p = d.problem || {};
     const isCalc = d.meta?.type === 'calculation';
     const figHtml = await resolveProblemFigureHtml(rec);
-    const stemHtml = renderRichText((p.sentences || []).map((s) => s.text).join(''));
+    const stemHtml = renderRichText((p.sentences || []).map((s) => stripLeadingQuestionIndex(s.text)).join(''));
     const subQHtml = (p.subQuestions || []).length
-      ? `<div class="pr-subq">${p.subQuestions.map((q, k) => `<div><b>(${k + 1})</b> ${renderRichText(q.text)}</div>`).join('')}</div>`
+      ? `<div class="pr-subq">${p.subQuestions.map((q, k) => `<div><b>(${k + 1})</b> ${renderRichText(stripLeadingQuestionIndex(q.text))}</div>`).join('')}</div>`
       : '';
     const optsHtml = (p.options || []).length
       ? `<div class="pr-opts">${p.options.map((o) => `<div><b>${escapeHTML(o.key)}.</b> ${renderRichText(o.text)}</div>`).join('')}</div>`

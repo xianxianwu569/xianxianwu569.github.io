@@ -323,6 +323,132 @@ export function normalizeProblem(input) {
       errors.push('解答大题缺少 calculation 字段');
     } else {
       data.calculation.audit = Array.isArray(data.calculation.audit) ? data.calculation.audit : [];
+      // 审题问题字段归一：whiteboardTag / answerSentenceIds / errorType / correction
+      // AI 输出的键名可能漂移，这里统一收敛，缺白板标签时给出占位（避免白板整栏空白）
+      for (const stepObj of data.calculation.audit) {
+        if (!stepObj || typeof stepObj !== 'object') continue;
+        if (!Array.isArray(stepObj.questions)) stepObj.questions = [];
+        for (const q of stepObj.questions) {
+          if (!q || typeof q !== 'object') continue;
+          if (!q.id) q.id = `A${Math.floor(Math.random() * 900 + 100)}`;
+          if (!Array.isArray(q.options)) q.options = [];
+
+          // 白板标签：兼容 column/label 与别名（whiteboardTag / whiteboard / boardTag）
+          // 完整归一（含 unlockTags / highlights 派生）由 whiteboard-data.js 负责，
+          // 这里只做最小收敛，保证落库数据干净。
+          const wb = q.whiteboardTag || q.whiteboard || q.boardTag;
+          if (wb && typeof wb === 'object') {
+            const label = String(wb.label ?? wb.text ?? wb.name ?? '').trim();
+            const column = String(wb.column ?? wb.col ?? wb.key ?? '').trim();
+            q.whiteboardTag = label ? { column, label } : null;
+          } else if (typeof wb === 'string' && wb.trim()) {
+            q.whiteboardTag = { column: '', label: wb.trim() };
+          } else {
+            q.whiteboardTag = null;
+          }
+
+          // 一题多点亮：unlockTags / highlights 也归一成 {column,label} 数组
+          const extra = [];
+          for (const src of [q.unlockTags, q.highlights]) {
+            if (!src) continue;
+            const items = Array.isArray(src) ? src : String(src).split(/[;；,，\n]/);
+            for (const it of items) {
+              if (!it) continue;
+              if (typeof it === 'object') {
+                const label = String(it.label ?? it.text ?? it.name ?? it.content ?? '').trim();
+                if (!label) continue;
+                const column = String(it.column ?? it.col ?? it.key ?? '').trim();
+                extra.push({ column, label });
+              } else {
+                const s = String(it).trim();
+                if (!s) continue;
+                const m = s.match(/^([A-Za-z一-龥]+)\s*[:：]\s*(.+)$/);
+                if (m) extra.push({ column: m[1].trim(), label: m[2].trim() });
+                else extra.push({ column: '', label: s });
+              }
+            }
+          }
+          if (extra.length) q.unlockTags = extra;
+
+          // 句子选择型问题的答案句 id
+          if (!Array.isArray(q.answerSentenceIds)) {
+            q.answerSentenceIds = [];
+          }
+
+          // 选项的错因与三段式纠偏
+          // correct（是否正确）前端靠它判对错：优先用 AI 直接给的；
+          // 没给时按题面给的 answer / answerKey / correctAnswer 反推，
+          // 实在推不出就保持 undefined（前端按「未判定」处理，不瞎猜）
+          const answerKeys = [];
+          for (const src of [q.answer, q.answerKey, q.correctAnswer, q.correctOption]) {
+            if (!src) continue;
+            if (Array.isArray(src)) answerKeys.push(...src.map((k) => String(k).trim()));
+            else if (typeof src === 'string') answerKeys.push(src.trim());
+          }
+          for (const opt of q.options) {
+            if (!opt || typeof opt !== 'object') continue;
+            if (opt.errorType) opt.errorType = normalizeErrorType(opt.errorType);
+            if (opt.correction && typeof opt.correction === 'object') {
+              const c = opt.correction;
+              c.diagnosis = String(c.diagnosis ?? c.why ?? c.issue ?? '').trim();
+              c.principle = String(c.principle ?? c.rule ?? c.theory ?? '').trim();
+              c.action = String(c.action ?? c.next ?? c.todo ?? '').trim();
+            }
+            if (typeof opt.correct !== 'boolean' && answerKeys.length) {
+              opt.correct = answerKeys.includes(String(opt.key ?? '').trim());
+            }
+          }
+        }
+      }
+      // 物理计算大题：白板三列兜底（对象与状态 / 几何·场区 / 接触·受力·边界回路）
+      // 若 AI 只给了部分列，这里补齐缺列占位，避免「我的审题白板」出现整列空白
+      const wbCols = getDomainConfig(data.meta.domain).whiteboardCols.map((c) => c.key);
+      const physicsWbCols = ['object', 'geometry', 'contact'];
+      const needWbCols =
+        data.meta.subject === 'physics' && wbCols.length >= 3
+          ? physicsWbCols.filter((k) => wbCols.includes(k))
+          : [];
+      if (needWbCols.length) {
+        const colHas = new Set();
+        const collectCols = (items) => {
+          for (const it of items || []) {
+            if (!it) continue;
+            const c = String(it.column ?? it.col ?? it.key ?? '').trim();
+            if (c) colHas.add(c);
+          }
+        };
+        for (const stepObj of data.calculation.audit) {
+          for (const q of stepObj?.questions || []) {
+            if (q?.whiteboardTag) collectCols([q.whiteboardTag]);
+            collectCols(q?.unlockTags);
+          }
+        }
+        collectCols(data.problem?.whiteboard);
+        collectCols(data.problem?.boardItems);
+        collectCols(data.problem?.clues);
+
+        const missing = needWbCols.filter((c) => !colHas.has(c));
+        if (missing.length) {
+          const placeholder = {
+            object: '对象与状态',
+            geometry: '几何关系',
+            contact: '接触与受力',
+          };
+          const firstQ = data.calculation.audit.find((s) => (s?.questions || []).length)?.questions?.[0];
+          for (const col of missing) {
+            const tag = { column: col, label: placeholder[col] || '待补充', placeholder: true };
+            if (firstQ) {
+              firstQ.unlockTags = Array.isArray(firstQ.unlockTags) ? firstQ.unlockTags : [];
+              firstQ.unlockTags.push(tag);
+            } else {
+              data.problem = data.problem && typeof data.problem === 'object' ? data.problem : {};
+              data.problem.whiteboard = Array.isArray(data.problem.whiteboard) ? data.problem.whiteboard : [];
+              data.problem.whiteboard.push(tag);
+            }
+          }
+        }
+      }
+
       data.calculation.pitfallSummary = Array.isArray(data.calculation.pitfallSummary)
         ? data.calculation.pitfallSummary
         : [];
@@ -332,6 +458,67 @@ export function normalizeProblem(input) {
         : { steps: [] };
       if (!Array.isArray(data.calculation.derivation.steps)) {
         data.calculation.derivation.steps = [];
+      }
+      // 推演步骤归一：equations 的键名漂移（tex/latex/expr）与 terms 缺失
+      for (const st of data.calculation.derivation.steps) {
+        if (!st || typeof st !== 'object') continue;
+        if (!Array.isArray(st.equations)) st.equations = [];
+
+        // 临界检验卡：Prompt 契约用 item / derivation / conclusion；
+        // 历史 AI 产物写的是 condition，兼容进来，避免「检验项」「判据推导」两栏空白
+        if (!Array.isArray(st.criticalChecks)) st.criticalChecks = [];
+        for (const cc of st.criticalChecks) {
+          if (!cc || typeof cc !== 'object') continue;
+          if (!cc.item) {
+            const alt = cc.condition ?? cc.criticalCondition ?? cc.checkItem ?? cc.item2;
+            if (typeof alt === 'string' && alt.trim()) cc.item = alt.trim();
+          }
+          if (!cc.derivation) {
+            const alt = cc.judgement ?? cc.judge ?? cc.derivationDetail ?? cc.reason;
+            if (typeof alt === 'string' && alt.trim()) cc.derivation = alt.trim();
+          }
+          if (!cc.conclusion) {
+            const alt = cc.conclude ?? cc.result;
+            if (typeof alt === 'string' && alt.trim()) cc.conclusion = alt.trim();
+          }
+        }
+
+        // 思维追问：契约要求 q（问题）+ a（答案）两个键；
+        // 历史 Prompt 的示例把「追问内容」写进了 a（只有 a、没有 q），
+        // 那样前端会渲染成「思维追问：undefined」。这里按旧语义把 a 迁到 q。
+        if (!Array.isArray(st.probes)) st.probes = [];
+        for (const pr of st.probes) {
+          if (!pr || typeof pr !== 'object') continue;
+          const altQ = pr.question ?? pr.prompt ?? pr.stem;
+          if (!pr.q && typeof altQ === 'string' && altQ.trim()) pr.q = altQ.trim();
+          if (!pr.q && typeof pr.a === 'string' && pr.a.trim()) {
+            pr.q = pr.a.trim();
+            pr.a = '';
+          }
+          if (!pr.a) {
+            const altA = pr.answer ?? pr.response ?? pr.answerText;
+            if (typeof altA === 'string' && altA.trim()) pr.a = altA.trim();
+          }
+        }
+
+        for (const eq of st.equations) {
+          if (!eq || typeof eq !== 'object') continue;
+          if (!eq.kind) eq.kind = 'algebra';
+          // 公式内容统一收敛到 tex（前端也做了兜底，这里让落库数据更干净）
+          if (!eq.tex) {
+            const alt = eq.latex ?? eq.expr ?? eq.formula ?? eq.math ?? eq.content;
+            if (typeof alt === 'string' && alt.trim()) eq.tex = alt.trim();
+          }
+          if (Array.isArray(eq.terms)) {
+            for (const t of eq.terms) {
+              if (!t || typeof t !== 'object') continue;
+              if (!t.tex) {
+                const alt = t.latex ?? t.expr ?? t.formula ?? t.math ?? t.symbol ?? t.content;
+                if (typeof alt === 'string' && alt.trim()) t.tex = alt.trim();
+              }
+            }
+          }
+        }
       }
     }
   } else {
@@ -347,6 +534,15 @@ export function normalizeProblem(input) {
         strategy: [],
         aiPerspective: [],
       };
+      // 选项分析：verdict（该选项是否正确）前端靠它上色，
+      // 没给时按 choice.answer 反推；仍推不出就保持 undefined
+      for (const ana of data.choice.optionAnalyses) {
+        if (!ana || typeof ana !== 'object') continue;
+        if (ana.errorType) ana.errorType = normalizeErrorType(ana.errorType);
+        if (typeof ana.verdict !== 'boolean' && data.choice.answer.length) {
+          ana.verdict = data.choice.answer.map((k) => String(k).trim()).includes(String(ana.key ?? '').trim());
+        }
+      }
     }
   }
 
