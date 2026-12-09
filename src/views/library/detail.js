@@ -124,14 +124,15 @@ export async function renderProblemDetailView(rootEl, { id }) {
           onClick: () =>
             openModal({
               title: '删除该题？',
-              body: h('p', { className: 'muted', style: { fontSize: '14px' } }, '将同时删除原图、复习计划、答题进度与认知卡片，不可恢复。'),
+              body: h('p', { className: 'muted', style: { fontSize: '14px' } }, '将同时删除原图、复习计划、答题进度与认知卡片，并写入删除墓碑（另一台设备同步后也会移除）。此操作不可恢复。'),
               actions: [
                 { label: '取消', variant: 'btn-outline' },
                 {
                   label: '确认删除',
                   variant: 'btn-danger',
                   onClick: async () => {
-                    await db.deleteProblem(id);
+                    // 【铁律】仅此二次确认后的显式删除才写墓碑
+                    await db.deleteProblem(id, { confirmed: true });
                     toast('已删除该题', 'ok');
                     location.hash = '#/library/bank';
                   },

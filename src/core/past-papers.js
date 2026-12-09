@@ -466,7 +466,7 @@ export async function importBankBundleToDb(bundle) {
     if (it.vectorSvg && data.problem) {
       data.problem.visual = { type: 'svg', svg: it.vectorSvg };
     }
-    await db.saveProblem(data, { ocrText: it.markdown || '' });
+    await db.saveProblem(data, { ocrText: it.markdown || '', isReserve: true });
     importedCount += 1;
   }
   return importedCount;

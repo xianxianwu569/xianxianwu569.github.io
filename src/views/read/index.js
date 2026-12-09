@@ -920,14 +920,15 @@ export async function renderReadView(rootEl, { tab } = {}) {
                   onClick: () => {
                     openModal({
                       title: '删除这篇文言文记录？',
-                      body: h('p', { className: 'muted', style: { fontSize: '14px' } }, `将同时删除《${p.title}》下的 ${pts.length} 条红灯考点与原图。`),
+                      body: h('p', { className: 'muted', style: { fontSize: '14px' } }, `将同时删除《${p.title}》下的 ${pts.length} 条红灯考点与原图，并写入删除墓碑（另一台设备同步后也会移除）。`),
                       actions: [
                         { label: '取消', variant: 'btn-outline' },
                         {
                           label: '确认删除',
                           variant: 'btn-primary',
                           onClick: async () => {
-                            await deleteClassicalPassage(p.id);
+                            // 【铁律】仅此二次确认后的显式删除才写墓碑
+                            await deleteClassicalPassage(p.id, { confirmed: true });
                             toast('已删除该篇记录', 'info');
                             draw();
                           },

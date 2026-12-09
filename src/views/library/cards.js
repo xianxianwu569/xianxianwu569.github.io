@@ -12,6 +12,7 @@ import { SUBJECTS, inferSubject, getSubjectLabel } from '../../core/schema.js';
 import { CARD_GROUPS, normalizeCardCategory, extractCardsFromProblem } from '../../core/knowledge-extract.js';
 import { RED_CATEGORIES, RED_CAT_MAP } from '../../core/classical.js';
 import { openCardsPrintModal } from '../../core/print-engine.js';
+import { excludeReserveDerived } from '../../core/review-enroll.js';
 import { toast } from '../../components/toast.js';
 
 const CHINESE_SECTIONS = ['文言文', '现代文阅读', '写作', '古诗词'];
@@ -110,6 +111,10 @@ export async function renderCardsTab(rootEl) {
     db.getAll('progress'),
     db.getAll('classicalPoints').catch(() => []),
   ]);
+  // 【铁律】过期卡片不再物理删除，改为打 superseded 标记，这里过滤掉即可
+  cards = cards.filter((c) => !c.superseded);
+  // 后台储备题（isReserve: true）及其衍生卡片不进前台认知自测本
+  cards = excludeReserveDerived(cards, problems);
 
   // 自动把旧结构或缺少 topic 的卡片原地归一化，确保所有已存题目都有完整分类与知识点标签
   const probMap = new Map(problems.map((p) => [p.id, p]));
@@ -128,10 +133,11 @@ export async function renderCardsTab(rootEl) {
       const oldMap = new Map(cards.filter((x) => x.problemId === rec.id).map((x) => [x.id, x]));
       for (const item of extracted) {
         const old = oldMap.get(item.id);
-        await db.put('cards', { ...item, mastered: Boolean(old?.mastered) });
+        await db.put('cards', { ...item, mastered: Boolean(old?.mastered), superseded: false });
       }
     }
-    cards = await db.getAll('cards');
+    cards = (await db.getAll('cards')).filter((c) => !c.superseded);
+    cards = excludeReserveDerived(cards, problems);
   }
 
   // 1. 先按维度分（核心实词 / 词类活用 / 特殊句式 / 语法逻辑）

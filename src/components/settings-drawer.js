@@ -115,7 +115,6 @@ export function openSettingsDrawer() {
         syncStatusEl.textContent = res.message || (res.ok ? '同步完成' : '同步失败');
         syncStatusEl.style.color = res.ok ? 'var(--pine)' : 'var(--err)';
         toast(res.message || (res.ok ? '云同步完成' : '云同步失败'), res.ok ? 'ok' : 'err');
-        if (res.ok && res.action === 'pulled') setTimeout(() => location.reload(), 400);
       },
     },
     '立即同步'
@@ -128,14 +127,15 @@ export function openSettingsDrawer() {
       onClick: async () => {
         setSyncConfig({ syncKey: syncKeyInput.value.trim() || 'siyan-2026' });
         syncPushBtn.disabled = true;
+        // 【铁律】不再有「上传覆盖云端」：强制先拉取合并再上传
         const res = await pushToCloud();
         syncPushBtn.disabled = false;
         syncStatusEl.textContent = res.message || (res.ok ? '已上传' : '上传失败');
         syncStatusEl.style.color = res.ok ? 'var(--pine)' : 'var(--err)';
-        toast(res.message || (res.ok ? '已上传到云端' : '上传失败'), res.ok ? 'ok' : 'err');
+        toast(res.message || (res.ok ? '已先合并再上传到云端' : '上传失败'), res.ok ? 'ok' : 'err');
       },
     },
-    '上传覆盖云端'
+    '安全上传（先合并再推）'
   );
   const syncPullBtn = h(
     'button',
@@ -145,15 +145,15 @@ export function openSettingsDrawer() {
       onClick: async () => {
         setSyncConfig({ syncKey: syncKeyInput.value.trim() || 'siyan-2026' });
         syncPullBtn.disabled = true;
-        const res = await pullFromCloud({ force: true });
+        // 【铁律】不再有「拉取覆盖本机」：云端记录并入本地，不清空本地新题
+        const res = await pullFromCloud({ force: true, silent: false });
         syncPullBtn.disabled = false;
-        syncStatusEl.textContent = res.message || (res.ok ? '已拉取' : '拉取失败');
+        syncStatusEl.textContent = res.message || (res.ok ? '已合并' : '合并失败');
         syncStatusEl.style.color = res.ok ? 'var(--pine)' : 'var(--err)';
-        toast(res.message || (res.ok ? '已从云端拉取' : '拉取失败'), res.ok ? 'ok' : 'err');
-        if (res.ok && res.action === 'pulled') setTimeout(() => location.reload(), 400);
+        toast(res.message || (res.ok ? '已从云端合并（不覆盖）' : '合并失败'), res.ok ? 'ok' : 'err');
       },
     },
-    '拉取覆盖本机'
+    '从云端合并（不覆盖）'
   );
 
   const backupImportInput = h('input', {
@@ -166,8 +166,10 @@ export function openSettingsDrawer() {
       if (!f) return;
       try {
         const dump = JSON.parse(await f.text());
-        const n = await db.importAll(dump);
-        toast(`已导入备份（${n} 条记录）`, 'ok', 3500);
+        // 【铁律】导入 = 只并集、不覆盖、不清空
+        const stats = await db.importAll(dump);
+        const n = Object.values(stats).reduce((a, s) => a + (s?.total || 0), 0);
+        toast(`已合并导入备份（当前共 ${n} 条记录，未删除任何本地数据）`, 'ok', 3500);
       } catch (err) {
         toast(`导入失败：${err?.message || err}`, 'err');
       }
@@ -194,7 +196,7 @@ export function openSettingsDrawer() {
         }
       },
     },
-    '导出全站备份 (.json)'
+    '一键导出全站数据 JSON 备份'
   );
   const backupImportBtn = h(
     'button',
@@ -203,7 +205,41 @@ export function openSettingsDrawer() {
       className: 'btn btn-outline btn-sm',
       onClick: () => backupImportInput.click(),
     },
-    '导入恢复备份 (.json)'
+    '导入合并备份（只并集、不覆盖）'
+  );
+  const restoreBackupBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-outline btn-sm',
+      onClick: async () => {
+        const rec = await db.getPreSyncBackup();
+        if (!rec?.dump) {
+          toast('暂无同步前备份（首次云同步后自动生成）', 'info');
+          return;
+        }
+        openModal({
+          title: '从同步前备份合并恢复？',
+          body: h(
+            'p',
+            { className: 'muted', style: { fontSize: '14px' } },
+            `备份时间：${new Date(rec.createdAt).toLocaleString()}。恢复采用「只并集、不覆盖」策略，不会删除备份之后新增的任何数据。`
+          ),
+          actions: [
+            { label: '取消', variant: 'btn-outline' },
+            {
+              label: '确认合并恢复',
+              variant: 'btn-primary',
+              onClick: async () => {
+                const res = await db.restoreFromPreSyncBackup();
+                toast(res.message, res.ok ? 'ok' : 'err');
+              },
+            },
+          ],
+        });
+      },
+    },
+    '恢复同步前备份'
   );
 
   const getSelectedModel = () =>
@@ -265,7 +301,7 @@ export function openSettingsDrawer() {
           body: h(
             'p',
             { className: 'muted', style: { fontSize: '14px' } },
-            '将清空已保存的 API Key、模型配置以及本地答题进度缓存（公开示范题将在刷新后自动保留）。此操作不可恢复。'
+            '将清空已保存的 API Key 与模型配置。答题进度缓存将逐条写入删除墓碑后移除（同步时不会从云端重新合并回来）。此操作不可恢复。'
           ),
           actions: [
             { label: '取消', variant: 'btn-outline' },
@@ -274,7 +310,8 @@ export function openSettingsDrawer() {
               variant: 'btn-danger',
               onClick: async () => {
                 settings.clearSecretsAndCache();
-                await db.clear('progress');
+                // 【铁律】不再使用整表 clear()：改为逐条写墓碑后移除
+                await db.clearStoreWithTombstones('progress', { confirmed: true });
                 keyInput.value = '';
                 baseUrlInput.value = DEFAULT_BASE_URL;
                 modelSelect.value = 'gemini-4-neon';
@@ -345,16 +382,26 @@ export function openSettingsDrawer() {
       h(
         'div',
         { style: { marginTop: '20px', paddingTop: '16px', borderTop: '1px dashed var(--line-2)' } },
-        h('div', { className: 'field-label', style: { marginBottom: '6px' } }, '多端云同步（Supabase）'),
+        h('div', { className: 'field-label', style: { marginBottom: '6px' } }, '多端云同步（Supabase · 双向并集合并）'),
         syncKeyInput,
         h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' } }, syncNowBtn, syncPushBtn, syncPullBtn),
-        syncStatusEl
+        syncStatusEl,
+        h(
+          'div',
+          { className: 'field-help', style: { marginTop: '6px' } },
+          '同步为双向按 ID 并集合并：只增不减，不会因另一端缺少某条记录而删除它。只有你手动删除的题目才会被同步移除。'
+        )
       ),
       h(
         'div',
         { style: { marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed var(--line-2)' } },
         h('div', { className: 'field-label', style: { marginBottom: '8px' } }, '本地备份（双保险）'),
-        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px' } }, backupExportBtn, backupImportBtn),
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px' } }, backupExportBtn, backupImportBtn, restoreBackupBtn),
+        h(
+          'div',
+          { className: 'field-help', style: { marginTop: '6px' } },
+          '导入与恢复均采用「只并集、不覆盖」策略，绝不会删除本机已有数据。'
+        ),
         backupImportInput
       ),
       h(

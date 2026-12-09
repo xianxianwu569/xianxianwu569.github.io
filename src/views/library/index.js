@@ -7,6 +7,7 @@ import { h, clear } from '../../core/dom.js';
 import { db } from '../../core/db.js';
 import { countDue } from '../../core/review.js';
 import { countClassicalDue } from '../../core/classical.js';
+import { excludeReserveDerived, foregroundOnly } from '../../core/review-enroll.js';
 import { downloadJSON, dateStamp } from '../../core/download.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
@@ -30,13 +31,16 @@ export async function renderLibraryView(rootEl, { tab } = {}) {
 
   async function refreshCounts() {
     if (disposed) return;
-    const [probDue, clStats, cardsN, clN, bankN] = await Promise.all([
+    const [probDue, clStats, cards, problems, clN] = await Promise.all([
       countDue(),
       countClassicalDue().catch(() => ({ spacedDue: 0 })),
-      db.count('cards').catch(() => 0),
+      db.getAll('cards').catch(() => []),
+      db.getAll('problems').catch(() => []),
       db.count('classicalPoints').catch(() => 0),
-      db.count('problems').catch(() => 0),
     ]);
+    // 后台储备题（isReserve: true）及其衍生卡片不计入前台统计
+    const cardsN = excludeReserveDerived(cards, problems).length;
+    const bankN = foregroundOnly(problems).length;
     const counts = {
       bank: bankN,
       review: probDue + clStats.spacedDue,
@@ -100,17 +104,19 @@ export async function renderLibraryView(rootEl, { tab } = {}) {
     }
     const total = Object.values(dump.stores).reduce((a, l) => a + (Array.isArray(l) ? l.length : 0), 0);
     openModal({
-      title: '导入全站备份？',
-      body: h('p', { className: 'muted', style: { fontSize: '14px' } }, `备份「${file.name}」包含 ${total} 条记录。将与本机现有数据合并，ID 相同的记录会被备份内容覆盖。`),
+      title: '导入全站备份？（只并集、不覆盖）',
+      body: h('p', { className: 'muted', style: { fontSize: '14px' } }, `备份「${file.name}」包含 ${total} 条记录。将与本机现有数据按 ID 逐条并集合并：只增不减，不会删除本机任何已有记录；同 ID 冲突时保留较新版本并尽量保留非空字段。`),
       actions: [
         { label: '取消', variant: 'btn-outline' },
         {
-          label: '确认导入',
+          label: '确认合并导入',
           variant: 'btn-primary',
           onClick: async () => {
             try {
-              const n = await db.importAll(dump);
-              toast(`导入完成，共恢复 ${n} 条记录`, 'ok');
+              // 【铁律】导入 = 并集合并，永不覆盖、永不清空
+              const stats = await db.importAll(dump);
+              const n = Object.values(stats).reduce((a, s) => a + (s?.total || 0), 0);
+              toast(`合并导入完成，当前共 ${n} 条记录（未删除任何本地数据）`, 'ok');
               location.reload();
             } catch (err) {
               console.error('[import]', err);

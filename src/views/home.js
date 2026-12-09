@@ -8,13 +8,16 @@ import { db } from '../core/db.js';
 import { icon } from '../components/icons.js';
 import { isDue } from '../core/review.js';
 import { countClassicalDue } from '../core/classical.js';
+import { excludeReserveDerived } from '../core/review-enroll.js';
 
 export async function renderHomeView(rootEl) {
-  const [reviews, classicalStats] = await Promise.all([
+  const [reviews, problems, classicalStats] = await Promise.all([
     db.getAll('reviews').catch(() => []),
+    db.getAll('problems').catch(() => []),
     countClassicalDue().catch(() => ({ day0Due: 0, spacedDue: 0 })),
   ]);
-  const dueCount = reviews.filter((r) => isDue(r)).length + classicalStats.spacedDue;
+  // 后台储备题的复习计划不计入「今日待复习」角标
+  const dueCount = excludeReserveDerived(reviews, problems).filter((r) => isDue(r)).length + classicalStats.spacedDue;
 
   // 1. Hero 首屏宣言区
   const hero = h(

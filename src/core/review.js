@@ -3,6 +3,7 @@
  * 正式 4 轮排期：第 1 天（+1天，只复盘思路）、第 3 天（+3天，从头做一遍）、第 7 天（+7天，从头做一遍）、第 15 天（+15天，从头做一遍）
  */
 import { db } from './db.js';
+import { applyReviewStatus, excludeReserveDerived } from './review-enroll.js';
 
 export const OFFSETS_DAYS = [1, 3, 7, 15];
 export const TOTAL_ROUNDS = 4;
@@ -43,7 +44,7 @@ export function fmtDate(ts) {
 export async function markTodayChecked(problemId, now = Date.now()) {
   const rev = await db.get('reviews', problemId);
   if (!rev || rev.todayChecked) return rev;
-  const next = { ...rev, todayChecked: true, todayCheckedAt: now };
+  const next = applyReviewStatus({ ...rev, todayChecked: true, todayCheckedAt: now }, now);
   await db.put('reviews', next);
   return next;
 }
@@ -80,8 +81,10 @@ export async function passRound(problemId, now = Date.now()) {
     const sched = scheduleOf(next);
     next.nextDue = Math.max(sched[round], startOfDay(now) + DAY);
   }
-  await db.put('reviews', next);
-  return { ...next, jumpedToFinal };
+  // nextDue 定稿后刷新复习状态（inReview / reviewStatus）
+  const finalRec = applyReviewStatus(next, now);
+  await db.put('reviews', finalRec);
+  return { ...finalRec, jumpedToFinal };
 }
 
 /**
@@ -91,18 +94,25 @@ export async function resetRound(problemId, now = Date.now()) {
   const rev = await db.get('reviews', problemId);
   if (!rev) return null;
   const prevRound = rev.round || 0;
-  const next = {
-    ...rev,
-    totalRounds: getTotalRounds(rev),
-    r2Failed: prevRound === 1 ? true : Boolean(rev.r2Failed),
-    nextDue: startOfDay(now) + DAY,
-    history: [...(rev.history || []), { round: prevRound, at: now, result: 'reset' }],
-  };
+  const next = applyReviewStatus(
+    {
+      ...rev,
+      totalRounds: getTotalRounds(rev),
+      r2Failed: prevRound === 1 ? true : Boolean(rev.r2Failed),
+      nextDue: startOfDay(now) + DAY,
+      history: [...(rev.history || []), { round: prevRound, at: now, result: 'reset' }],
+    },
+    now
+  );
   await db.put('reviews', next);
   return next;
 }
 
 export async function countDue() {
-  const list = await db.getAll('reviews').catch(() => []);
-  return list.filter((r) => isDue(r)).length;
+  const [list, problems] = await Promise.all([
+    db.getAll('reviews').catch(() => []),
+    db.getAll('problems').catch(() => []),
+  ]);
+  // 后台储备题（isReserve: true）及其衍生复习计划不计入前台「今日待复习」
+  return excludeReserveDerived(list, problems).filter((r) => isDue(r)).length;
 }

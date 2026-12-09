@@ -145,25 +145,48 @@ export function saveEbook({
   return rec;
 }
 
-export function deleteEbook(id) {
-  const list = getEbooks().filter((b) => b.id !== id);
-  writeRaw(list);
-}
-
 export function exportEbooksSnapshot() {
   return getEbooks();
 }
 
-export function importEbooksSnapshot(arr) {
+/**
+ * 导入电子书快照。
+ * 【铁律】默认走并集合并（只并集、不覆盖较新的本地条目）；
+ * 仅当调用方**已完成并集合并**、传入的是「本地 ∪ 云端」的完整结果时，
+ * 才用 writeMerged: true 整表写回。严禁把未经合并的原始云端数组传进来。
+ */
+export function importEbooksSnapshot(arr, { writeMerged = false } = {}) {
   if (!Array.isArray(arr)) return 0;
+  if (writeMerged) {
+    const clean = arr.filter((item) => item && item.id && item.title);
+    writeRaw(clean);
+    return clean.length;
+  }
   const cur = getEbooks();
   const map = new Map(cur.map((b) => [b.id, b]));
   let n = 0;
   for (const item of arr) {
     if (!item || !item.id || !item.title) continue;
-    map.set(item.id, item);
+    const local = map.get(item.id);
+    if (!local) {
+      map.set(item.id, item);
+    } else {
+      const lt = local.updatedAt || local.createdAt || 0;
+      const rt = item.updatedAt || item.createdAt || 0;
+      map.set(item.id, rt > lt ? { ...local, ...item } : { ...item, ...local });
+    }
     n++;
   }
   writeRaw([...map.values()]);
   return n;
+}
+
+/**
+ * 【显式删除】写墓碑 + 移除；墓碑由 db 层统一管理，随同步上传
+ */
+export async function deleteEbook(id) {
+  const { db } = await import('./db.js');
+  await db.addTombstone('ebooks', id);
+  const list = getEbooks().filter((b) => b.id !== id);
+  writeRaw(list);
 }

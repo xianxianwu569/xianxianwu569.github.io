@@ -630,10 +630,20 @@ export async function getQuestionsByBook(bookId) {
     .sort((a, b) => (a.location?.printedPage || 0) - (b.location?.printedPage || 0) || String(a.location?.questionNum || '').localeCompare(String(b.location?.questionNum || ''), 'zh-Hans-CN', { numeric: true }));
 }
 
-export async function deleteBookPackage(bookId) {
+/**
+ * 【显式删除】仅在用户点击删除并通过二次确认后调用：写墓碑 + 本地移除
+ */
+export async function deleteBookPackage(bookId, { confirmed = false } = {}) {
+  if (!confirmed) {
+    throw new Error('删除题库包必须经过用户二次确认（confirmed: true）');
+  }
   const qs = await getQuestionsByBook(bookId);
-  for (const q of qs) await db.delete('bookQuestions', q.id);
-  await db.delete('bookPackages', bookId);
+  await db.addTombstone('bookPackages', bookId);
+  for (const q of qs) {
+    await db.addTombstone('bookQuestions', q.id);
+    await db.hardDelete('bookQuestions', q.id);
+  }
+  await db.hardDelete('bookPackages', bookId);
 }
 
 /* ==================== 内置零配置验收 Mock（语文跨页阅读 2 页试跑） ==================== */

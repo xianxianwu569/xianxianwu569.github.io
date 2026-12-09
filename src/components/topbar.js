@@ -8,6 +8,7 @@ import { bus } from '../core/bus.js';
 import { settings } from '../core/settings.js';
 import { db } from '../core/db.js';
 import { countClassicalDue } from '../core/classical.js';
+import { foregroundOnly } from '../core/review-enroll.js';
 import { icon } from './icons.js';
 import { openSettingsDrawer } from './settings-drawer.js?v=2';
 
@@ -17,8 +18,9 @@ export function mountTopbar(rootEl) {
 
   async function refreshCount() {
     try {
-      const [pc, cs] = await Promise.all([db.count('problems'), countClassicalDue()]);
-      problemCount = pc;
+      const [problems, cs] = await Promise.all([db.getAll('problems'), countClassicalDue()]);
+      // 顶栏「我的题库」角标只计前台题，后台储备题不计入
+      problemCount = foregroundOnly(problems).length;
       classicalDue = cs.day0Due;
     } catch {
       problemCount = 0;

@@ -414,6 +414,7 @@ export async function renderWorkbench(rootEl, { onBankChanged } = {}) {
                                 label: '确认删除',
                                 variant: 'btn-primary',
                                 onClick: async () => {
+                                  // 【铁律】仅此二次确认后的显式删除才写墓碑
                                   await deleteMdBook(curBook.id);
                                   books = await getAllMdBooks();
                                   state.selectedBookId = books[0]?.id || '';

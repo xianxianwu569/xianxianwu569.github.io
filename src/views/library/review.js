@@ -15,6 +15,7 @@ import {
   pointScheduleOf,
 } from '../../core/classical.js';
 import { createFlashcardStage } from '../read/shared.js';
+import { foregroundOnly } from '../../core/review-enroll.js';
 
 export async function renderReviewTab(rootEl) {
   const host = h('div');
@@ -32,7 +33,7 @@ export async function renderReviewTab(rootEl) {
       db.getAll('reviews').catch(() => []),
       db.getAll('classicalPoints').catch(() => []),
     ]);
-    const probMap = new Map(problems.map((p) => [p.id, p]));
+    const probMap = new Map(foregroundOnly(problems).map((p) => [p.id, p]));
     const probItems = reviews
       .filter((r) => probMap.has(r.problemId))
       .map((r) => {

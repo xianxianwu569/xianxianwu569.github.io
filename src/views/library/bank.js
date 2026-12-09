@@ -19,12 +19,15 @@ import { renderKbTab } from './kb.js?v=20';
 const ERR_TYPES = ERROR_TYPES;
 
 export async function renderBankTab(rootEl, { rerender, refreshCounts } = {}) {
-  const [problems, progresses, reviews, allImages] = await Promise.all([
+  const [allProblems, progresses, reviews, allImages] = await Promise.all([
     db.getAll('problems'),
     db.getAll('progress'),
     db.getAll('reviews'),
     db.getAll('images').catch(() => []),
   ]);
+  // 后台储备题（isReserve: true）不进前台错题列表；
+  // 未标记的历史数据一律视为前台题，绝不被误伤
+  const problems = allProblems.filter((p) => p?.isReserve !== true);
   problems.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const progMap = new Map(progresses.map((p) => [p.problemId, p]));
   const revMap = new Map(reviews.map((r) => [r.problemId, r]));
@@ -204,14 +207,17 @@ export async function renderBankTab(rootEl, { rerender, refreshCounts } = {}) {
     }
     openModal({
       title: `删除 ${deletable.length} 道题？`,
-      body: h('p', { className: 'muted', style: { fontSize: '14px' } }, `将同时删除题目的原图、复习计划、答题进度与认知卡片，不可恢复。${skipped ? `（已自动跳过 ${skipped} 道内置示范题）` : ''}`),
+      body: h('p', { className: 'muted', style: { fontSize: '14px' } }, `将同时删除题目的原图、复习计划、答题进度与认知卡片，并写入删除墓碑（另一台设备同步后也会移除）。此操作不可恢复。${skipped ? `（已自动跳过 ${skipped} 道内置示范题）` : ''}`),
       actions: [
         { label: '取消', variant: 'btn-outline' },
         {
           label: '确认删除',
           variant: 'btn-danger',
           onClick: async () => {
-            for (const r of deletable) await db.deleteProblem(r.rec.id);
+            // 【铁律】仅此二次确认后的显式删除才写墓碑
+            for (const r of deletable) {
+              await db.deleteProblem(r.rec.id, { confirmed: true });
+            }
             toast(`已删除 ${deletable.length} 道题`, 'ok');
             rerender();
           },

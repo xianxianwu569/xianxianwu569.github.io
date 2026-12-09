@@ -20,12 +20,16 @@ import {
   openSimilarPracticeModal,
 } from './similar-card.js?v=5';
 import { toast } from '../../components/toast.js';
+import { foregroundOnly } from '../../core/review-enroll.js';
+import { openModal } from '../../components/modal.js';
 
 export async function renderKbTab(rootEl, { rerender, refreshCounts } = {}) {
-  const [papers, problems] = await Promise.all([
+  const [papers, allProblems] = await Promise.all([
     db.getAll('pastPapers').catch(() => []),
     db.getAll('problems').catch(() => []),
   ]);
+  // 后台储备题不出现在「按错题选同类练」下拉里
+  const problems = foregroundOnly(allProblems);
   problems.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
   const filter = { subject: 'all', tier: 1, topic: '全部' }; // 一次一个级别，默认一阶母题
@@ -321,9 +325,27 @@ export async function renderKbTab(rootEl, { rerender, refreshCounts } = {}) {
               await refreshCounts?.();
             },
             onDelete: async (item) => {
-              await db.delete('pastPapers', item.id);
-              toast('已删除该训练题', 'info');
-              rerender?.();
+              // 【铁律】必须经过二次确认弹窗，且只有确认后才写墓碑
+              openModal({
+                title: '删除该训练题？',
+                body: h(
+                  'p',
+                  { className: 'muted', style: { fontSize: '14px' } },
+                  `确定删除「${item.title || '该训练题'}」？将写入删除墓碑，另一台设备同步后也会移除。此操作不可恢复。`
+                ),
+                actions: [
+                  { label: '取消', variant: 'btn-outline' },
+                  {
+                    label: '确认删除',
+                    variant: 'btn-danger',
+                    onClick: async () => {
+                      await db.delete('pastPapers', item.id);
+                      toast('已删除该训练题', 'info');
+                      rerender?.();
+                    },
+                  },
+                ],
+              });
             },
           })
         ),

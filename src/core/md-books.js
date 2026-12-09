@@ -479,35 +479,16 @@ export async function getAllMdBooks() {
 }
 
 export async function deleteMdBook(bookId) {
+  // 【铁律】仅用户显式删除（调用方已做二次确认）才写墓碑 + 移除
   await db.delete('bookPackages', bookId);
 }
 
-async function cleanupLegacyPilotData() {
-  for (const oldBookId of [
-    'mdbook-demo-classical-3',
-    'mdbook-pilot-phy-1-10',
-    'mdbook-pilot-math-1-10',
-    'mdbook-pilot-cn-190-200',
-  ]) {
-    await db.delete('bookPackages', oldBookId).catch(() => {});
-  }
-  try {
-    if (!localStorage.getItem('siyan_pilot_cleaned_v1')) {
-      const allProbs = await db.getAll('problems').catch(() => []);
-      for (const p of allProbs) {
-        if (
-          p?.id &&
-          (/^PHY-phy_jingdian_mingti-Q00[1-9]$/.test(p.id) || /^MATH-math_sxyl_daoshu-P0(?:04|05|07|08|10)-/.test(p.id))
-        ) {
-          await db.deleteProblem(p.id).catch(() => {});
-        }
-      }
-      localStorage.setItem('siyan_pilot_cleaned_v1', '1');
-    }
-  } catch { /* ignore */ }
-}
-
-async function seedPilotMdBooks() {
+/**
+ * 【铁律】原「自动清理旧试跑数据」已彻底移除：
+ * 它会在启动时自动物理删除题库包与题目，属于被禁止的自动删除逻辑。
+ * 现在只做「确保预置电子书就绪」，不做任何删除。
+ */
+async function ensurePilotMdBooks() {
   try {
     const resp = await fetch('./assets/bank/full_md_books.json', { cache: 'no-store' });
     if (!resp.ok) return;
@@ -520,10 +501,9 @@ async function seedPilotMdBooks() {
 }
 
 /**
- * 清理旧试跑/示范书目，并确保 3 本 MinerU 全书电子书架就绪
+ * 确保 MinerU 全书电子书架就绪（不删除任何数据）
  */
 export async function seedDemoClassicalBook() {
-  await cleanupLegacyPilotData();
-  await seedPilotMdBooks();
+  await ensurePilotMdBooks();
   return null;
 }

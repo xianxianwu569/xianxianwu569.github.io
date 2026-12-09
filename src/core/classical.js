@@ -5,6 +5,8 @@
  * - 复习节奏：当天快刷（Day 0）→ 第 1 天 → 第 3 天（秒懂直跳第 15 天；卡壳则走第 7 天和第 15 天）
  */
 import { db } from './db.js';
+import { bus } from './bus.js';
+import { enrollToFourRoundReview, applyReviewStatus } from './review-enroll.js';
 import { DAY, startOfDay, fmtDate } from './review.js';
 import { compressImage } from './image-utils.js';
 
@@ -216,14 +218,17 @@ export async function passPoint(pointId, now = Date.now()) {
 
   if (!pt.day0Done) {
     const sched = pointScheduleOf(pt);
-    const next = {
-      ...pt,
-      day0Done: true,
-      round: 0,
-      totalRounds: total,
-      nextDue: Math.max(sched[0], startOfDay(now) + DAY),
-      history: [...(pt.history || []), { stage: 'day0', at: now, result: 'pass' }],
-    };
+    const next = applyReviewStatus(
+      {
+        ...pt,
+        day0Done: true,
+        round: 0,
+        totalRounds: total,
+        nextDue: Math.max(sched[0], startOfDay(now) + DAY),
+        history: [...(pt.history || []), { stage: 'day0', at: now, result: 'pass' }],
+      },
+      now
+    );
     await db.put('classicalPoints', next);
     await syncPassageDay0Flag(pt.passageId, now);
     return { ...next, completedDay0: true, jumpedToFinal: false };
@@ -232,18 +237,21 @@ export async function passPoint(pointId, now = Date.now()) {
   const prevRound = pt.round || 0;
   const jumpedToFinal = prevRound === 1 && !pt.r2Failed && total >= 4;
   const round = jumpedToFinal ? total - 1 : Math.min(prevRound + 1, total);
-  const next = {
-    ...pt,
-    totalRounds: total,
-    round,
-    skippedRounds: jumpedToFinal ? [2] : (pt.skippedRounds || []),
-    history: [
-      ...(pt.history || []),
-      jumpedToFinal
-        ? { round, jumpedFrom: 2, at: now, result: 'pass_jump15' }
-        : { round, at: now, result: 'pass' },
-    ],
-  };
+  const next = applyReviewStatus(
+    {
+      ...pt,
+      totalRounds: total,
+      round,
+      skippedRounds: jumpedToFinal ? [2] : (pt.skippedRounds || []),
+      history: [
+        ...(pt.history || []),
+        jumpedToFinal
+          ? { round, jumpedFrom: 2, at: now, result: 'pass_jump15' }
+          : { round, at: now, result: 'pass' },
+      ],
+    },
+    now
+  );
 
   if (round >= total) {
     next.nextDue = null;
@@ -251,8 +259,10 @@ export async function passPoint(pointId, now = Date.now()) {
     const sched = pointScheduleOf(next);
     next.nextDue = Math.max(sched[round], startOfDay(now) + DAY);
   }
-  await db.put('classicalPoints', next);
-  return { ...next, completedDay0: false, jumpedToFinal };
+  // nextDue 定稿后再刷新一次复习状态
+  const finalRec = applyReviewStatus(next, now);
+  await db.put('classicalPoints', finalRec);
+  return { ...finalRec, completedDay0: false, jumpedToFinal };
 }
 
 /**
@@ -265,11 +275,14 @@ export async function failPoint(pointId, now = Date.now()) {
   if (!pt) return null;
   const prevRound = pt.round || 0;
   const isDay3 = Boolean(pt.day0Done) && prevRound === 1;
-  const next = {
-    ...pt,
-    r2Failed: isDay3 ? true : Boolean(pt.r2Failed),
-    history: [...(pt.history || []), { stage: pt.day0Done ? `r${prevRound + 1}` : 'day0', at: now, result: 'fail' }],
-  };
+  const next = applyReviewStatus(
+    {
+      ...pt,
+      r2Failed: isDay3 ? true : Boolean(pt.r2Failed),
+      history: [...(pt.history || []), { stage: pt.day0Done ? `r${prevRound + 1}` : 'day0', at: now, result: 'fail' }],
+    },
+    now
+  );
   await db.put('classicalPoints', next);
   return { ...next, markedDay3Fail: isDay3 };
 }
@@ -298,27 +311,30 @@ export async function saveClassicalPassage(parsed, { imageBlobs = [], rawText = 
     const p = parsed.points[i];
     const ptId = `${id}-pt-${i + 1}`;
     const ov = typeof pointOverrides === 'function' ? pointOverrides(i, now) : {};
-    const record = {
-      id: ptId,
-      passageId: id,
-      passageTitle: parsed.title,
-      category: normalizeCategory(p.category),
-      term: p.term,
-      sentence: p.sentence,
-      prompt: makeDefaultPrompt(p),
-      misconception: p.misconception,
-      meaning: p.meaning,
-      hook: p.hook,
-      day0Done: false,
-      round: 0,
-      totalRounds: CLASSICAL_TOTAL_ROUNDS,
-      startAt: now,
-      nextDue: startOfDay(now),
-      r2Failed: false,
-      skippedRounds: [],
-      history: [],
-      ...ov,
-    };
+    const record = enrollToFourRoundReview(
+      {
+        id: ptId,
+        passageId: id,
+        passageTitle: parsed.title,
+        category: normalizeCategory(p.category),
+        term: p.term,
+        sentence: p.sentence,
+        prompt: makeDefaultPrompt(p),
+        misconception: p.misconception,
+        meaning: p.meaning,
+        hook: p.hook,
+        day0Done: false,
+        round: 0,
+        totalRounds: CLASSICAL_TOTAL_ROUNDS,
+        startAt: now,
+        nextDue: startOfDay(now),
+        r2Failed: false,
+        skippedRounds: [],
+        history: [],
+        ...ov,
+      },
+      now
+    );
     await db.put('classicalPoints', record);
     pointIds.push(ptId);
   }
@@ -357,26 +373,29 @@ export async function addPointToPassage(passageId, pointInput) {
   const meaning = String(pointInput.meaning || '').trim();
   if (!term || !meaning) return null;
 
-  const record = {
-    id: ptId,
-    passageId,
-    passageTitle: passage.title,
-    category: cat,
-    term,
-    sentence,
-    prompt: makeDefaultPrompt({ category: cat, term }),
-    misconception: String(pointInput.misconception || '').trim(),
-    meaning,
-    hook: String(pointInput.hook || '').trim(),
-    day0Done: false,
-    round: 0,
-    totalRounds: CLASSICAL_TOTAL_ROUNDS,
-    startAt: now,
-    nextDue: startOfDay(now),
-    r2Failed: false,
-    skippedRounds: [],
-    history: [],
-  };
+  const record = enrollToFourRoundReview(
+    {
+      id: ptId,
+      passageId,
+      passageTitle: passage.title,
+      category: cat,
+      term,
+      sentence,
+      prompt: makeDefaultPrompt({ category: cat, term }),
+      misconception: String(pointInput.misconception || '').trim(),
+      meaning,
+      hook: String(pointInput.hook || '').trim(),
+      day0Done: false,
+      round: 0,
+      totalRounds: CLASSICAL_TOTAL_ROUNDS,
+      startAt: now,
+      nextDue: startOfDay(now),
+      r2Failed: false,
+      skippedRounds: [],
+      history: [],
+    },
+    now
+  );
   await db.put('classicalPoints', record);
   await db.put('passages', {
     ...passage,
@@ -386,13 +405,25 @@ export async function addPointToPassage(passageId, pointInput) {
   return record;
 }
 
-export async function deleteClassicalPassage(passageId) {
+/**
+ * 【显式删除】仅在用户点击删除并通过二次确认后调用。
+ * 写入墓碑（篇目 + 考点）后再本地移除，保证另一端同步时不会把它们合并回来。
+ */
+export async function deleteClassicalPassage(passageId, { confirmed = false } = {}) {
+  if (!confirmed) {
+    throw new Error('删除文言文篇目必须经过用户二次确认（confirmed: true）');
+  }
   const passage = await db.get('passages', passageId);
   const pts = (await db.getAll('classicalPoints')).filter((p) => p.passageId === passageId);
-  for (const pt of pts) await db.delete('classicalPoints', pt.id);
+  await db.addTombstone('passages', passageId);
+  for (const pt of pts) {
+    await db.addTombstone('classicalPoints', pt.id);
+    await db.hardDelete('classicalPoints', pt.id);
+  }
   const imgs = (await db.getAll('images')).filter((im) => im.problemId === passageId);
-  for (const im of imgs) await db.delete('images', im.id);
-  if (passage) await db.delete('passages', passageId);
+  for (const im of imgs) await db.hardDelete('images', im.id);
+  if (passage) await db.hardDelete('passages', passageId);
+  bus.emit('db:classical-changed');
 }
 
 export async function countClassicalDue(now = Date.now()) {
