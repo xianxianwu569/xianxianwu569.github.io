@@ -511,8 +511,12 @@
 .audit-redo-btn { white-space: nowrap; border: 1px solid var(--line); padding: 0 9px; }
 .audit-redo-btn:hover { border-color: var(--pine); }
 
+/* 分模型末尾「进入解题演推 →」与「下一个子模型 →」等宽，窄屏不换行 */
+.audit-next-btn { white-space: nowrap; }
+
 @media (max-width: 390px) {
   .learn-head-tools { gap: 6px; }
   .learn-reset-btn { flex: 1 1 100%; justify-content: center; }
   .audit-redo-btn { padding: 0 7px; font-size: 12.5px; }
+  .audit-nav .audit-next-btn { flex: none; font-size: 13px; padding: 0 10px; white-space: nowrap; }
 }

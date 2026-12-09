@@ -9,10 +9,12 @@ import { normalizeErrorType, inferSubject } from '../../core/schema.js';
 import { inferPhysicsModelKey } from '../../core/past-papers.js';
 import { renderVisual } from '../../visual/visual-router.js';
 
-export function createModelingPanel(problemData, { progress, onModuleSolved, onPersist = null, cleanups = [] }) {
+export function createModelingPanel(problemData, { progress, onModuleSolved, onPersist = null, cleanups = [], onSubStateChange = null }) {
   const modules = problemData.calculation?.modules || [];
   const sentences = problemData.problem?.sentences || [];
   const solvedMod = new Set(progress.solvedModules || []);
+  // 「直接展开过程结论」也视为该子模型已看完，与答对建模切入题等价地打 ✓
+  const revealedConclusions = new Set();
   let activeIdx = 0;
   let localCleanups = [];
 
@@ -39,6 +41,7 @@ export function createModelingPanel(problemData, { progress, onModuleSolved, onP
             activeIdx = idx;
             renderTabs();
             renderBody();
+            onSubStateChange?.();
           },
         },
         h('small', null, `0${idx + 1}`),
@@ -124,6 +127,7 @@ export function createModelingPanel(problemData, { progress, onModuleSolved, onP
               if (opt.correct) {
                 btn.classList.add('is-right');
                 solvedMod.add(mod.id);
+                revealedConclusions.add(mod.id);
                 optsWrap.querySelectorAll('button').forEach((b) => { b.disabled = true; });
                 clear(fbSlot);
                 fbSlot.appendChild(
@@ -174,18 +178,28 @@ export function createModelingPanel(problemData, { progress, onModuleSolved, onP
     }
 
     // 4. 二级结论小结
+    // 无建模切入题的结论默认展开，并计入完成态；否则答对切入题或主动展开结论均计入完成态。
+    const conclusionSeen = solved || !eq || revealedConclusions.has(mod.id);
+    if (!eq) revealedConclusions.add(mod.id);
     const conclText = h('span', {
-      html: solved || !eq ? renderRichText(mod.conclusion || '') : '完成上方建模切入题，或点击此处直接展开过程结论',
+      html: conclusionSeen ? renderRichText(mod.conclusion || '') : '完成上方建模切入题，或点击此处直接展开过程结论',
     });
     const conclEl = h(
       'div',
       {
-        className: `mod-conclusion${solved || !eq ? '' : ' is-locked'}`,
-        style: { cursor: solved || !eq ? 'default' : 'pointer' },
+        className: `mod-conclusion${conclusionSeen ? '' : ' is-locked'}`,
+        style: { cursor: conclusionSeen ? 'default' : 'pointer' },
         onClick: () => {
           if (conclEl.classList.contains('is-locked')) {
             conclEl.classList.remove('is-locked');
             conclText.innerHTML = renderRichText(mod.conclusion || '');
+            revealedConclusions.add(mod.id);
+            // 看完结论即视为完成：子模型标签与「分模型」页签同步打 ✓，并落盘防丢
+            if (!solvedMod.has(mod.id)) {
+              solvedMod.add(mod.id);
+              onModuleSolved?.(mod.id);
+            }
+            renderTabs();
           }
         },
       },
@@ -250,18 +264,30 @@ export function createModelingPanel(problemData, { progress, onModuleSolved, onP
     el: panel,
     reset() {
       solvedMod.clear();
+      revealedConclusions.clear();
       activeIdx = 0;
       renderTabs();
       renderBody();
+      onSubStateChange?.();
     },
     isDone() {
       return modules.length > 0 && modules.every((m) => solvedMod.has(m.id));
+    },
+    /** 当前是否为最后一个子模型（末尾判断由面板自身持有，外部无需重复索引运算） */
+    isLastSub() {
+      return modules.length > 0 && activeIdx === modules.length - 1;
+    },
+    /** 当前子模型是否已答对切入题或已展示结论 */
+    isCurrentSubDone() {
+      const mod = modules[activeIdx];
+      return Boolean(mod && (solvedMod.has(mod.id) || revealedConclusions.has(mod.id)));
     },
     nextSub() {
       if (activeIdx < modules.length - 1) {
         activeIdx++;
         renderTabs();
         renderBody();
+        onSubStateChange?.();
         return true;
       }
       return false;
@@ -271,6 +297,7 @@ export function createModelingPanel(problemData, { progress, onModuleSolved, onP
         activeIdx--;
         renderTabs();
         renderBody();
+        onSubStateChange?.();
         return true;
       }
       return false;

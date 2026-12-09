@@ -20,7 +20,7 @@ const ERR_TYPE_CLS = {
 
 export function createAuditSection(
   problemData,
-  { progress, onSolved, onMistake, onModuleSolved, onResetAll, onRequestReset = null, onPersist, problemCard, cleanups = [] }
+  { progress, onSolved, onMistake, onModuleSolved, onResetAll, onRequestReset = null, onJumpToDerivation = null, onPersist, problemCard, cleanups = [] }
 ) {
   const domainCfg = getDomainConfig(problemData.meta.domain);
   // 审题训练步骤数据源：calculation.audit 为主，兼容 readingTraining / audit 别名
@@ -59,6 +59,12 @@ export function createAuditSection(
     onModuleSolved: (mid) => {
       onModuleSolved?.(mid);
       renderTabs();
+      renderNav();
+    },
+    // 子模型切换 / 结论展开会改变「下一个子模型 →」的语义，需即时刷新导航按钮
+    onSubStateChange: () => {
+      renderTabs();
+      renderNav();
     },
   });
 
@@ -398,6 +404,44 @@ export function createAuditSection(
     else resetAllLocal();
   }
 
+  /**
+   * 末尾「进入解题演推 →」：把视线直接送到下方解题区块。
+   * 引擎可注入回调精确跳转；无回调时按 DOM 结构查找，兼容无该标题的题型兜底。
+   */
+  function jumpToDerivation() {
+    if (typeof onJumpToDerivation === 'function') {
+      onJumpToDerivation();
+      return;
+    }
+    const parent = section.parentElement;
+    if (!parent || typeof parent.querySelectorAll !== 'function') return;
+    const blocks = Array.from(parent.querySelectorAll('section.block-card'));
+    const selfIdx = blocks.indexOf(section);
+    if (selfIdx < 0) return;
+    const titled = blocks.find((el, i) => {
+      if (i <= selfIdx) return false;
+      const title = el.querySelector('.block-title')?.textContent || '';
+      return /解题\s*(演推|推演)|推导/.test(title);
+    });
+    const target = titled || blocks[selfIdx + 1];
+    if (!target) return;
+
+    // 折叠态自动展开；若目标区块带折叠按钮，同步按钮文案
+    if (target.classList.contains('is-collapsed')) {
+      target.classList.remove('is-collapsed');
+      const toggle = target.querySelector('.collapse-btn span');
+      if (toggle) toggle.textContent = String(toggle.textContent).replace('展开', '收起');
+    }
+    // 顺手收起已完成的审题训练面板，让视线直接落到解题演推
+    if (!collapsed) {
+      collapsed = true;
+      section.classList.add('is-collapsed');
+      const ownToggle = collapseBtn.querySelector('span');
+      if (ownToggle) ownToggle.textContent = '展开训练';
+    }
+    target.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }
+
   function renderNav() {
     clear(navWrap);
     const tab = domainCfg.auditTabs[activeTabIdx];
@@ -426,20 +470,30 @@ export function createAuditSection(
       '上一问'
     );
 
-    const nextLabel = isModel
-      ? '下一个子模型 →'
-      : activeTabIdx === domainCfg.auditTabs.length - 2 &&
-          (qCursorByStep.get(tab.key) ?? 0) >= Math.max(0, (getStepByKey(tab.key, activeTabIdx).questions || []).length - 1)
-        ? '进入分模型 →'
-        : '下一问 →';
+    // 最后一个子模型答完 / 展示完结论后，按钮从「下一个子模型 →」切换为直达解题演推
+    const atModelEnd = isModel && modelingPanel.isLastSub() && modelingPanel.isCurrentSubDone();
+    const atQuestionEnd =
+      activeTabIdx === domainCfg.auditTabs.length - 2 &&
+      (qCursorByStep.get(tab.key) ?? 0) >= Math.max(0, (getStepByKey(tab.key, activeTabIdx).questions || []).length - 1);
+    const nextLabel = atModelEnd
+      ? '进入解题演推 →'
+      : isModel
+        ? '下一个子模型 →'
+        : atQuestionEnd
+          ? '进入分模型 →'
+          : '下一问 →';
 
     const nextBtn = h(
       'button',
       {
         type: 'button',
-        className: 'btn btn-primary btn-sm',
+        className: 'btn btn-primary btn-sm audit-next-btn',
         'data-testid': 'audit-next',
-        onClick: stepNext,
+        'data-next-action': atModelEnd ? 'jump-derivation' : isModel ? 'next-sub' : atQuestionEnd ? 'enter-model' : 'next-question',
+        onClick: () => {
+          if (atModelEnd) jumpToDerivation();
+          else stepNext();
+        },
       },
       nextLabel
     );
