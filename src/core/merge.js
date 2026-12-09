@@ -37,7 +37,7 @@ export const CASCADE_PARENT = {
 };
 
 /** 判断字段值是否「空」——空值才允许被另一端补齐 */
-function isEmptyValue(v) {
+export function isEmptyValue(v) {
   if (v === null || v === undefined) return true;
   if (typeof v === 'string') return v.length === 0;
   if (Array.isArray(v)) return v.length === 0;
@@ -142,21 +142,97 @@ export function isTombstoned(store, rec, tombs) {
   return false;
 }
 
+/* ==================== 清空意图标记（防回弹） ==================== */
+
+/**
+ * 「用户显式清空」意图标记的字段名。
+ *
+ * 【为什么需要】mergeOneRecord 的铁律是「较新者做基底 + 较旧者的非空字段补齐」。
+ * 这条规则对「用户只是没填」是安全的，但对「用户主动清空」（重置作答与错因、
+ * 撤销打卡把 history / nextDue 清空）是致命的：清空后的 [] / '' / null 会被判为「空」，
+ * 下一次与云端合并时旧值会原样复活。
+ *
+ * 【做法】记录上带一份 `clearedFields: { 字段名: 清空时间戳 }`（只增不减，
+ * 合并时取两端较大时间戳）。补齐前先看：若基底（较新）记录上该字段的清空时间
+ * 不早于较旧记录的时间戳，说明「这次变空是用户主动干的」，跳过补齐。
+ *
+ * 【红线】本机制只阻止「旧值回填」，不删除任何记录、不改变按 ID 并集语义、
+ * 也不触碰墓碑（墓碑仍是唯一删除源）。
+ */
+export const CLEARED_FIELDS_KEY = 'clearedFields';
+
+/** 归一化 clearedFields → { 字段名: 时间戳 } */
+export function normalizeClearedFields(input) {
+  const out = {};
+  if (!input || typeof input !== 'object') return out;
+  for (const [k, v] of Object.entries(input)) {
+    if (!k) continue;
+    const ts = typeof v === 'number' ? v : Date.parse(v || '');
+    if (Number.isFinite(ts)) out[k] = ts;
+  }
+  return out;
+}
+
+/** 合并双方清空意图（并集，同字段保留较晚的清空时间） */
+export function mergeClearedFields(a, b) {
+  const out = normalizeClearedFields(a);
+  for (const [k, ts] of Object.entries(normalizeClearedFields(b))) {
+    if (!Number.isFinite(out[k]) || ts > out[k]) out[k] = ts;
+  }
+  return out;
+}
+
+/**
+ * 给记录打上「这些字段已被用户显式清空」的标记（纯函数，不改入参）
+ * @param {object} rec     记录
+ * @param {string[]|string} fields 被清空的字段名
+ * @param {number} now     清空时间戳
+ */
+export function withClearedFields(rec, fields, now = Date.now()) {
+  const base = rec && typeof rec === 'object' ? { ...rec } : {};
+  const list = (Array.isArray(fields) ? fields : [fields]).filter(Boolean);
+  if (!list.length) return base;
+  const patch = {};
+  for (const f of list) patch[f] = now;
+  const merged = mergeClearedFields(base[CLEARED_FIELDS_KEY], patch);
+  if (Object.keys(merged).length) base[CLEARED_FIELDS_KEY] = merged;
+  return base;
+}
+
+/**
+ * 判断某字段是否「被用户显式清空，且对方记录比这次清空更旧」
+ * @param {object} rec       基底（较新）记录
+ * @param {string} field     字段名
+ * @param {number} otherTime 对方（较旧）记录的时间戳
+ */
+export function isFieldCleared(rec, field, otherTime = 0) {
+  const ts = normalizeClearedFields(rec?.[CLEARED_FIELDS_KEY])[field];
+  if (!Number.isFinite(ts)) return false;
+  return ts >= (Number.isFinite(otherTime) ? otherTime : 0);
+}
+
 /**
  * 合并单条冲突记录：以较新者为基底，把较旧者的非空字段补齐进来
+ * （被 clearedFields 标记为「用户显式清空」的字段不补齐，避免旧值回弹）
  */
 export function mergeOneRecord(localRec, remoteRec, keyField = 'id') {
   const lt = recTime(localRec);
   const rt = recTime(remoteRec);
   const newer = rt > lt ? remoteRec : localRec;
   const older = rt > lt ? localRec : remoteRec;
+  const olderTime = Math.min(lt, rt);
   const merged = { ...newer };
   for (const k of Object.keys(older)) {
     if (k === keyField) continue;
-    if (isEmptyValue(merged[k]) && !isEmptyValue(older[k])) {
+    if (k === CLEARED_FIELDS_KEY) continue;
+    if (isEmptyValue(merged[k]) && !isEmptyValue(older[k]) && !isFieldCleared(newer, k, olderTime)) {
       merged[k] = older[k];
     }
   }
+  // 清空意图标记本身按并集保留，保证意图能随同步传播到另一台设备
+  const cleared = mergeClearedFields(newer[CLEARED_FIELDS_KEY], older[CLEARED_FIELDS_KEY]);
+  if (Object.keys(cleared).length) merged[CLEARED_FIELDS_KEY] = cleared;
+  else delete merged[CLEARED_FIELDS_KEY];
   merged[keyField] = newer[keyField] ?? older[keyField];
   // 合并后时间戳取两端较大值，保证后续同步仍能正确判定新旧
   const maxT = Math.max(lt, rt);

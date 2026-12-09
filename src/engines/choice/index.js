@@ -5,6 +5,7 @@
  */
 import { h, clear } from '../../core/dom.js';
 import { db } from '../../core/db.js';
+import { withClearedFields } from '../../core/merge.js';
 import { renderRichText } from '../../core/tex.js';
 import { inferSubject, normalizeErrorType } from '../../core/schema.js';
 import { inferPhysicsModelKey } from '../../core/past-papers.js';
@@ -40,7 +41,11 @@ export async function renderChoiceEngine({
     mistakes: [],
   };
   if (!Array.isArray(saved.mistakes)) saved.mistakes = [];
-  const persist = () => db.put('progress', saved).catch(() => {});
+  // 每次落盘都盖时间戳：progress 记录靠 updatedAt 判新旧，缺失会被合并引擎当成最旧记录
+  const persist = () => {
+    saved.updatedAt = Date.now();
+    return db.put('progress', saved).catch(() => {});
+  };
 
   const problemCard = createProblemCard(problemData, { originalImageUrl });
 
@@ -163,6 +168,8 @@ export async function renderChoiceEngine({
       selected.clear();
       saved.selected = [];
       saved.revealed = false;
+      // 显式清空必须打清空意图标记，否则云端旧值会在下次合并时补齐回来
+      saved.clearedFields = withClearedFields(saved, ['selected', 'revealed']).clearedFields;
       persist();
       updateAnswerUI();
     });

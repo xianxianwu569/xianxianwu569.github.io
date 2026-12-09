@@ -13,6 +13,9 @@ import { createReviewCardsSection } from '../../engines/shared/verify-sheet.js';
 import { renderRichText } from '../../core/tex.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
+import { snackbar } from '../../components/snackbar.js';
+import { undoLastCheckin } from '../../core/review-undo.js';
+import { refreshCurrentView } from '../../core/view-refresh.js';
 
 function extractIdeaBullets(problemData, progress) {
   const out = [];
@@ -90,6 +93,18 @@ export async function renderRetestView(rootEl, { id }) {
         : '卡壳 / 做错 · 重置本轮'
   );
 
+  // 打卡后 5 秒内可撤销；错过也没关系，错题详情页与复习列表都有「撤销上次打卡」
+  const offerUndo = () => {
+    snackbar('已完成本次打卡', {
+      actionLabel: '撤销',
+      onAction: async () => {
+        const res = await undoLastCheckin('problem', id);
+        toast(res.ok ? '已撤销上次打卡，复习轮次与排期已恢复' : '没有可撤销的打卡记录', res.ok ? 'ok' : 'info');
+        if (res.ok) refreshCurrentView();
+      },
+    });
+  };
+
   passBtn.addEventListener('click', async () => {
     passBtn.disabled = true;
     stuckBtn.disabled = true;
@@ -101,6 +116,7 @@ export async function renderRetestView(rootEl, { id }) {
     } else if (next) {
       toast(`过关 +1（${next.round}/${total} 轮），下次复习 ${fmtDate(next.nextDue)}`, 'ok', 3600);
     }
+    offerUndo();
     location.hash = '#/library/review';
   });
 
@@ -115,6 +131,7 @@ export async function renderRetestView(rootEl, { id }) {
       'info',
       3800
     );
+    offerUndo();
     location.hash = `#/learn/${encodeURIComponent(id)}`;
   });
 

@@ -5,6 +5,7 @@
  * 记 · 本题认知自测卡
  */
 import { db } from '../../core/db.js';
+import { withClearedFields } from '../../core/merge.js';
 import { inferSubject } from '../../core/schema.js';
 import { createProblemCard } from '../shared/problem-card.js';
 import { createSplitLayout } from '../shared/split-layout.js';
@@ -34,7 +35,11 @@ export async function renderCalcEngine({
     zoomLevel: isMath ? 3 : 2,
   };
 
-  const persist = () => db.put('progress', saved).catch(() => {});
+  // 每次落盘都盖时间戳：progress 记录靠 updatedAt 判新旧，缺失会被合并引擎当成最旧记录
+  const persist = () => {
+    saved.updatedAt = Date.now();
+    return db.put('progress', saved).catch(() => {});
+  };
 
   // 1. 原题卡
   const problemCard = createProblemCard(problemData, { originalImageUrl });
@@ -77,6 +82,8 @@ export async function renderCalcEngine({
       saved.solvedAudit = [];
       saved.mistakes = [];
       saved.solvedModules = [];
+      // 显式清空必须打清空意图标记，否则云端旧值会在下次合并时补齐回来
+      saved.clearedFields = withClearedFields(saved, ['solvedAudit', 'mistakes', 'solvedModules']).clearedFields;
       whiteboard.reset();
       remedySection?.sync([]);
       persist();

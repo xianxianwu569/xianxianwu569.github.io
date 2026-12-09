@@ -7,7 +7,7 @@
  */
 import { db } from './db.js';
 import { uid } from './dom.js';
-import { inferSubject, normalizeProblem, defaultDomainForSubject } from './schema.js';
+import { inferSubject, normalizeProblem, defaultDomainForSubject, normalizeSubjectKey } from './schema.js';
 import { inferSubjectFromText, inferTagsFromText } from './boards.js';
 import { getReservePool, RESERVE_SOURCE_TYPE } from './reserve-bank.js';
 import { scoreCandidate } from './similarity.js';
@@ -366,9 +366,15 @@ export async function findSimilarPastPapers({
   // buildQueryFromProblem() 会带 selfId，检索时必须排除原题本身
   if (selfId) excluded.add(selfId);
 
+  // 学科标识归一化：前台可能是中文「数学」，后台是 `math` / `math_daoshu`
+  const subjKey = normalizeSubjectKey(subject);
+  const filterBySubject = subjKey
+    ? (p) => normalizeSubjectKey(p?.subject) === subjKey
+    : () => true;
+
   // ---------- 池 ①：pastPapers ----------
   const all = await db.getAll('pastPapers').catch(() => []);
-  let pool = subject && subject !== 'all' ? all.filter((p) => p.subject === subject) : all;
+  let pool = subjKey ? all.filter(filterBySubject) : all;
   if (tier !== 'all' && tier !== null && tier !== undefined) {
     const tNum = normalizeTier(tier);
     pool = pool.filter((p) => normalizeTier(p.tier) === tNum);
@@ -381,6 +387,8 @@ export async function findSimilarPastPapers({
     if (s.matchPct < minPct) continue;
     scored.push({
       paper: pp,
+      // 【兼容】ladder.js 的 bucketByLadder() 需要 entry.item；两个形状都提供
+      item: pp,
       // 兼容既有「分数越高越优先」的排序口径（0–10），真实相似度看 matchPct
       score: s.matchPct / 10,
       matchPct: s.matchPct,
@@ -406,6 +414,7 @@ export async function findSimilarPastPapers({
         if (s.matchPct < minPct) continue;
         scored.push({
           paper: reserveItemToPaperView(it),
+          item: it,
           score: s.matchPct / 10,
           matchPct: s.matchPct,
           dims: s.dims,

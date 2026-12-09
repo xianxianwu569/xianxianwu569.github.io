@@ -121,6 +121,31 @@
 .toast.is-err { background: var(--err); }
 .toast.is-leaving { opacity: 0; transform: translateY(-6px); transition: opacity .2s, transform .2s; }
 
+/* ---------- 底部撤销提示条（5 秒，带动作按钮） ---------- */
+.snackbar {
+  position: fixed; z-index: 1005; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%); width: min(92vw, 460px);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 11px 12px 11px 16px; border-radius: 14px;
+  background: var(--ink); color: #F4F2EA; font-size: 13.5px; line-height: 1.55;
+  box-shadow: var(--shadow-2); pointer-events: auto;
+  animation: bj-fade-up .25s var(--ease) both;
+}
+.snackbar.is-err { background: var(--err); }
+.snackbar-text { flex: 1 1 auto; min-width: 0; }
+.snackbar-action {
+  flex: 0 0 auto; border: 1px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .1);
+  color: #FFF7E0; font-size: 13px; font-weight: 700; padding: 6px 14px; border-radius: 999px;
+  cursor: pointer; white-space: nowrap;
+}
+.snackbar-action:hover { background: rgba(255, 255, 255, .2); }
+.snackbar-action:active { transform: scale(.97); }
+.snackbar.is-leaving { opacity: 0; transform: translate(-50%, 8px); transition: opacity .2s, transform .2s; }
+@media (max-width: 420px) {
+  .snackbar { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); padding: 10px 10px 10px 14px; font-size: 13px; gap: 10px; }
+  .snackbar-action { padding: 6px 12px; }
+}
+
 /* ---------- 灯箱 ---------- */
 .lightbox { position: fixed; inset: 0; z-index: 1003; background: rgba(20, 28, 24, .86); display: flex; flex-direction: column; opacity: 0; transition: opacity .2s; }
 .lightbox.is-open { opacity: 1; }

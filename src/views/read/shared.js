@@ -17,6 +17,8 @@ import {
 } from '../../core/classical.js';
 import { fmtDate } from '../../core/review.js';
 import { toast } from '../../components/toast.js';
+import { snackbar } from '../../components/snackbar.js';
+import { undoLastCheckin } from '../../core/review-undo.js';
 
 /**
  * 在文言原句中安全高亮红灯字词
@@ -124,6 +126,33 @@ export function createFlashcardStage({ items, modeLabel = '红灯区速刷', pra
   const requeuedSet = new Set();
   let passedCount = 0;
   let revealed = false;
+
+  /**
+   * 打卡后给出 5 秒撤销窗口；撤销成功就把这条考点放回队首，恢复到打卡前的状态。
+   * @param {'pass'|'fail'} mode 本次打卡类型
+   * @param {object} pt 打卡的那条考点
+   */
+  function offerUndo(mode, pt) {
+    snackbar('已完成本次打卡', {
+      actionLabel: '撤销',
+      onAction: async () => {
+        const res = await undoLastCheckin('classical', pt.id);
+        if (!res.ok) {
+          toast('没有可撤销的打卡记录', 'info');
+          return;
+        }
+        const idx = queue.findIndex((x) => x.id === pt.id);
+        if (idx >= 0) queue.splice(idx, 1);
+        queue.unshift(res.record);
+        if (mode === 'pass') passedCount = Math.max(0, passedCount - 1);
+        requeuedSet.delete(pt.id);
+        revealed = false;
+        render();
+        toast('已撤销上次打卡，该考点已退回待刷', 'ok');
+        if (onUpdated) await onUpdated();
+      },
+    });
+  }
 
   function render() {
     clear(host);
@@ -283,6 +312,7 @@ export function createFlashcardStage({ items, modeLabel = '红灯区速刷', pra
                     toast(`✓ 「${pt.term}」过关 +1，下次复刷 ${fmtDate(res.nextDue)}`, 'ok', 2800);
                   }
                   if (onUpdated) await onUpdated();
+                  offerUndo('pass', pt);
                 }
                 queue.shift();
                 passedCount++;
@@ -312,6 +342,7 @@ export function createFlashcardStage({ items, modeLabel = '红灯区速刷', pra
                     3200
                   );
                   if (onUpdated) await onUpdated();
+                  offerUndo('fail', pt);
                 } else {
                   toast(`「${pt.term}」已加入本轮二刷队列`, 'info', 2200);
                 }

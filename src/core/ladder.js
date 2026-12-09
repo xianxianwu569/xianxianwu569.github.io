@@ -46,6 +46,28 @@ export const CLEARED_STORAGE_KEY = 'siyan_ladder_cleared_v1';
 export const DEFAULT_DIFFICULTY = 3;
 
 /**
+ * 取候选条目的题目本体。
+ *
+ * 【兼容两种入参形状（本次修复）】
+ * - `scoreAndRank()` 产出 `{ item, matchPct, ... }`；
+ * - `findSimilarPastPapers()` 产出 `{ paper, matchPct, ... }`（**没有 item 字段**）。
+ * 过去分桶只认 `entry.item`，导致双池检索明明命中 202 道数学题，
+ * `bucketByLadder()` 却把它们全部丢弃 → 五阶全「暂缺」。
+ *
+ * @param {object} entry
+ * @returns {object|null}
+ */
+export function entryItem(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  return entry.item || entry.paper || null;
+}
+
+/** 取候选条目的题目 id */
+export function entryId(entry) {
+  return entryItem(entry)?.id || '';
+}
+
+/**
  * 取题目的难度等级（1–5 整数），缺失或越界时兜底为 3。
  * @param {object} item
  * @returns {number}
@@ -63,19 +85,19 @@ export function normalizeDifficulty(item) {
  * 全局按「难度升序 → 同难度内 matchPct 降序」排序后按分位切成 5 段，
  * 保证跨阶难度单调不降、五阶题量均衡；每阶内部最终按 matchPct 降序锁定。
  *
- * @param {Array<{item: object, matchPct: number}>} ranked scoreAndRank() 的输出
+ * @param {Array<{item?: object, paper?: object, matchPct: number}>} ranked scoreAndRank() / findSimilarPastPapers() 的输出
  * @returns {{1: Array, 2: Array, 3: Array, 4: Array, 5: Array}} 每阶内部按 matchPct 降序
  */
 export function bucketByLadder(ranked) {
   const buckets = { 1: [], 2: [], 3: [], 4: [], 5: [] };
-  const list = (Array.isArray(ranked) ? ranked : []).filter((e) => e && e.item);
+  const list = (Array.isArray(ranked) ? ranked : []).filter((e) => entryItem(e));
   const n = list.length;
   if (!n) return buckets;
 
   // 1) 难度升序为主轴，同难度内 matchPct 降序
   const sorted = [...list].sort((a, b) => {
-    const da = normalizeDifficulty(a.item);
-    const db = normalizeDifficulty(b.item);
+    const da = normalizeDifficulty(entryItem(a));
+    const db = normalizeDifficulty(entryItem(b));
     if (da !== db) return da - db;
     return (b.matchPct || 0) - (a.matchPct || 0);
   });
@@ -120,7 +142,7 @@ export function createLadderState({ buckets, clearedIds = [], startLevel = 1 } =
  */
 export function remainingCount(state, level) {
   const arr = state?.buckets?.[level] || [];
-  return arr.filter((e) => !state.cleared.has(e.item?.id) && !state.served.has(e.item?.id)).length;
+  return arr.filter((e) => !state.cleared.has(entryId(e)) && !state.served.has(entryId(e))).length;
 }
 
 /**
@@ -131,7 +153,7 @@ export function remainingCount(state, level) {
  */
 export function totalCount(state, level) {
   const arr = state?.buckets?.[level] || [];
-  return arr.filter((e) => !state.cleared.has(e.item?.id)).length;
+  return arr.filter((e) => !state.cleared.has(entryId(e))).length;
 }
 
 /**
@@ -142,7 +164,7 @@ export function totalCount(state, level) {
  */
 export function pickNext(state, level = state?.level) {
   const arr = state?.buckets?.[level] || [];
-  const hit = arr.find((e) => !state.cleared.has(e.item?.id) && !state.served.has(e.item?.id));
+  const hit = arr.find((e) => !state.cleared.has(entryId(e)) && !state.served.has(entryId(e)));
   return hit || null;
 }
 

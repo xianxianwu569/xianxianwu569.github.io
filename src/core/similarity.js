@@ -43,6 +43,148 @@ export const KNOWLEDGE_BOOST_BONUS = 0.3;
 /** 低于该长度的词元只做全等匹配，避免「力」「场」这类单字造成泛匹配 */
 const MIN_SUBSTRING_LEN = 3;
 
+/**
+ * 降级召回维度的权重（**不计入 DIM_WEIGHTS**，四维口径与既有断言保持不变）。
+ * 仅在查询侧缺指纹（或指纹为空壳）时额外叠加，封顶 100。
+ */
+export const FALLBACK_WEIGHT = 60;
+
+/** 关键词命中达到该条数即视为满分，避免长题干稀释命中率 */
+const FALLBACK_KW_CAP = 8;
+/** 专题命中达到该条数即视为满分 */
+const FALLBACK_TOPIC_CAP = 4;
+/** 专题完全对不上时的衰减系数 —— 坚持「同科同专题」，绝不跨专题硬凑 */
+const TOPIC_MISMATCH_DECAY = 0.15;
+
+/** CJK 连续片段 */
+const CJK_RUN_RE = /[\u4e00-\u9fff]+/g;
+/** ASCII 词（sin / cos / f / x 之类） */
+const ASCII_WORD_RE = /[a-z][a-z0-9_]{1,}/g;
+
+/**
+ * 从自由文本抽取「关键词集合」：中文取二元字组，英文/公式取单词。
+ *
+ * 【为什么不用 extractTerms】中文题干往往整句无空格（"含指数与三角函数的切线方程…"），
+ * `extractTerms` 会把它当成 1 个超长词元，与候选题的章节名（"导数-切线与公切线"）
+ * 永远匹配不上 —— 这正是存量无指纹错题被打成 0 分的原因。
+ *
+ * @param {string} text
+ * @returns {Set<string>}
+ */
+export function extractKeywords(text) {
+  const s = String(text || '').toLowerCase();
+  const out = new Set();
+  for (const w of s.match(ASCII_WORD_RE) || []) out.add(w);
+  for (const run of s.match(CJK_RUN_RE) || []) {
+    if (run.length === 1) {
+      out.add(run);
+      continue;
+    }
+    for (let i = 0; i + 1 < run.length; i++) out.add(run.slice(i, i + 2));
+  }
+  return out;
+}
+
+/**
+ * 集合覆盖率（带上限）：命中 cap 条即满分，避免长文本稀释。
+ * @param {Set<string>} query
+ * @param {Set<string>} cand
+ * @param {number} cap
+ * @returns {{ratio: number, hits: string[]}}
+ */
+function coverage(query, cand, cap) {
+  if (!query.size || !cand.size) return { ratio: 0, hits: [] };
+  const hits = [];
+  for (const k of query) if (cand.has(k)) hits.push(k);
+  const need = Math.max(1, Math.min(query.size, cap));
+  return { ratio: Math.min(1, hits.length / need), hits };
+}
+
+/** 查询侧是否属于「无指纹 / 空壳指纹」需要降级召回 */
+export function isDegradedQuery(query = {}) {
+  const fp = query?.fingerprint;
+  if (!fp || typeof fp !== 'object') return true;
+  const hasAny =
+    String(fp.leadModel || '').trim() ||
+    (Array.isArray(fp.pitfalls) && fp.pitfalls.length) ||
+    (Array.isArray(fp.triggerSignals) && fp.triggerSignals.length) ||
+    (Array.isArray(fp.tools) && fp.tools.length) ||
+    (Array.isArray(fp.supportModels) && fp.supportModels.length);
+  return !hasAny;
+}
+
+/** 候选题的「专题文本」：章节名 / 主角模型 / 标题 / 主题 */
+function candTopicText(candidate, candFp) {
+  const fp = candidate?.fingerprint || {};
+  return [
+    fp.subPattern,
+    candFp.leadModel,
+    candidate?.title,
+    candidate?.topic,
+    ...(candFp.supportModels || []),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** 候选题的「全文检索文本」 */
+function candFullText(candidate, candFp) {
+  const fp = candidate?.fingerprint || {};
+  return [
+    fp.subPattern,
+    candFp.leadModel,
+    candidate?.title,
+    candidate?.topic,
+    candidate?.bookName,
+    candidate?.source,
+    candidate?.stem,
+    candidate?.idea,
+    ...(candFp.tools || []),
+    ...(candFp.pitfalls || []),
+    ...(candFp.triggerSignals || []),
+    ...(candFp.knowledgePoints || []),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * 降级召回维度：学科 + 专题标签 + 题干/标题关键词。
+ *
+ * 【红线】学科过滤由调用方（getReservePool / findSimilarPastPapers）保证；
+ * 这里再守一道「专题必须对得上」——专题完全无交集时大幅衰减，绝不跨专题硬凑。
+ *
+ * @param {object} query
+ * @param {object} candidate
+ * @param {object} candFp scoreCandidate() 已规范化的候选指纹
+ * @returns {{score: number, hits: string[], topicHit: number, kwHit: number}}
+ */
+export function scoreFallbackDim(query, candidate, candFp) {
+  const qTopic = extractKeywords(`${query?.topic || ''}`);
+  const qFull = extractKeywords(`${query?.topic || ''} ${query?.queryText || ''} ${query?.title || ''}`);
+  const cTopic = extractKeywords(candTopicText(candidate, candFp));
+  const cFull = extractKeywords(candFullText(candidate, candFp));
+
+  const topic = coverage(qTopic, cTopic, FALLBACK_TOPIC_CAP);
+  const kw = coverage(qFull, cFull, FALLBACK_KW_CAP);
+
+  let score = topic.ratio * 0.6 + kw.ratio * 0.4;
+  const hits = [];
+  if (topic.ratio > 0) {
+    const name = String(candidate?.fingerprint?.subPattern || candFp.leadModel || candidate?.title || '').trim();
+    hits.push(`同专题：${name || '命中'}`);
+  }
+  if (kw.hits.length) hits.push(`题干关键词命中 ${kw.hits.length} 处（${kw.hits.slice(0, 3).join(' / ')}）`);
+
+  // 专题对不上 → 衰减，不硬凑
+  if (qTopic.size && topic.ratio === 0) {
+    score *= TOPIC_MISMATCH_DECAY;
+    hits.push('专题未见交集，已降权');
+  }
+
+  return { score: Math.max(0, Math.min(1, score)), hits, topicHit: topic.ratio, kwHit: kw.ratio };
+}
+
 function norm(s) {
   return String(s || '')
     .replace(/\s+/g, '')
@@ -302,8 +444,31 @@ export function scoreCandidate(query, candidate, opts = {}) {
     };
   }
 
+  // ---- 降级召回：查询侧无指纹 / 空壳指纹时，额外叠加「专题 + 关键词」维度 ----
+  const degraded = isDegradedQuery(query);
+  let fallback = null;
+  if (degraded) {
+    fallback = scoreFallbackDim(query, candidate, candFp);
+    const contrib = fallback.score * FALLBACK_WEIGHT;
+    total += contrib;
+    dims.fallback = {
+      label: '专题/关键词降级',
+      weight: FALLBACK_WEIGHT,
+      score: Number(fallback.score.toFixed(4)),
+      pct: Math.round(contrib),
+      hits: fallback.hits,
+      boosted: false,
+    };
+  }
+
   const matchPct = Math.max(0, Math.min(100, Math.round(total)));
-  const hits = [...model.hits, ...pitfall.hits, ...method.hits, ...difficulty.hits];
+  const hits = [
+    ...model.hits,
+    ...pitfall.hits,
+    ...method.hits,
+    ...difficulty.hits,
+    ...(fallback ? fallback.hits : []),
+  ];
   const boosted = model.boosted || pitfall.boosted || method.boosted;
 
   return {
@@ -311,6 +476,8 @@ export function scoreCandidate(query, candidate, opts = {}) {
     dims,
     hits,
     boosted,
+    /** 本次打分是否走了降级召回路径（供界面与测试判断） */
+    degraded,
     /** 供界面展示的精简命中理由（最多 3 条，顽固点优先） */
     reasons: hits.filter((h) => h.startsWith('🔥')).concat(hits.filter((h) => !h.startsWith('🔥'))).slice(0, 3),
   };

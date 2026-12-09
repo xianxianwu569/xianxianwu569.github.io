@@ -181,6 +181,44 @@
 - 支持拖拽或批量导入本地 **`.md` / `.txt` / `.pdf`** 个人笔记，或直接新建文本粘贴常用二级结论与方法口诀；每篇笔记可打上物理板块标签（如 `板块模型`、`磁场动态圆`、`弹性碰撞`）并按段落切分存入 `IndexedDB`。
 - **拆题自动对接机制**：当知识库为空时静默跳过不影响使用；当知识库有内容时，拆题先判定题目所属模块，自动召回匹配的 2–4 条个人笔记注入后台 Prompt，指示模型优先采用用户熟悉的方法与口诀讲解，并在对应解题步骤旁挂出轻量化**「引用笔记」胶囊**，点击原地弹窗查看原笔记片段。
 
+### 9.5 「重置与撤销」（作答错因重置 + 打卡撤销，覆盖全学科）
+误操作零成本：作答与错因可整题重置，误刷的「当天快刷 / 4 轮复习 / 当天认知卡」可撤销。
+
+1. **重置作答与错因**（`src/core/answer-reset.js` → `resetAnswerAndMistakes(problemId)`）
+   - 入口：错题详情页「重置作答与错因」按钮（`data-testid="reset-answer-mistakes"`），**必须经过 `openModal` 二次确认**；无内容可清时按钮禁用。
+   - **只写 `progress` 一张表**，字段白名单（实测字段名，勿臆造）：
+     | 引擎 | 清空字段 |
+     |---|---|
+     | 通用 | `mistakes[]`（错因归类，元素 `{qid, errorType, subFault?, label, manual?}`） |
+     | 计算大题 `engines/calc` | `solvedAudit[]`、`solvedModules[]`、`decision{mine,prescription}` |
+     | 选择 / 填空 `engines/choice` | `selected[]`、`revealed`、`decision{mine,prescription}` |
+     | 数学 `engines/math` | `decisionLog{mine,prescription}` |
+   - **严格保留**（结构性保证，非运行时判断）：题干 / 解析 / 结构指纹 / 书目出处在 `problems.data`，配图在 `images`，复习队列在 `reviews`，认知卡在 `cards` —— 本模块一律不碰；`zoomLevel` 等视图偏好与未知字段也原样保留。
+   - 重置后详情页立即重渲染（路由器级 `refreshCurrentView()`），**屡错雷达同步更新**（`weakness-stats.js` 每次现读库，无缓存）。
+   - 引擎内既有的「重置审题」（calc `onResetAll`）与「重新自测」（choice `resetBtn`）同步补上清空意图标记，避免清空后被云端旧值补回。
+
+2. **打卡前单步快照**（`src/core/review-snapshot.js`，纯函数、零依赖）
+   - 每次打卡**前**在记录自身写一份 `lastReviewSnapshot`，**只保留最近 1 次**：`round` / `nextDue` / `totalRounds` / `r2Failed` / `skippedRounds` / 当天快刷状态（题目 `todayChecked`+`todayCheckedAt`、语文考点 `day0Done`）+ `historyLen` 与最后一条 `lastHistory`；**不复制整条 `history`，避免 JSON 膨胀**；另记 `absent[]`（打卡前不存在的字段），撤销时移除而非写成 `null`。
+   - 写入点（4 个打卡函数，全部学科）：`review.js` 的 `markTodayChecked` / `passRound` / `resetRound`；`classical.js` 的 `passPoint` / `failPoint`。
+
+3. **即时撤销（5 秒 Toast）**（`src/components/snackbar.js`）
+   - 每次打卡后页面底部弹出 5 秒悬浮条「已完成本次打卡 · [撤销]」（`data-testid="snackbar"` / `snackbar-action`），390px 窄屏适配；与顶部 `toast` 分工：snackbar 必带可执行动作，且不会被误触点掉。
+   - 覆盖：4 轮复习页（过关 / 卡壳重置）、文言文闪卡（答对 / 答错）、认知自测卡与数学锚点卡的「完成当天回顾打卡」。
+   - 撤销当天快刷 → 条目立即退回「当天待快刷」，并回滚因此触发的 4 轮入队（`day0Done=false`、`round=0`、`nextDue` 还原），同时重算篇目 `passages.todayDrilled`。
+   - 撤销 4 轮复习 → `round` 与 `nextDue` **精准恢复**（含「毕业 `nextDue=null`」回退到未毕业）。
+
+4. **事后撤销入口**（`src/core/review-undo.js` → `undoLastCheckin('problem'|'classical', id)`）
+   - 错题详情页复习状态区、复习列表卡片（题目与文言文考点）均提供「撤销上次打卡」，**仅当存在 `lastReviewSnapshot` 时显示**；撤销成功后立即清空快照，**同一份快照只能撤销一次**，杜绝无限回滚。
+
+5. **双端同步防回弹（红线）**
+   - 问题根源：`mergeOneRecord` 的铁律是「较新者做基底 + 较旧者的**非空字段补齐**」，因此 `[]` / `''` / `null` 会被判为「空」而回弹；且 `progress` 历史记录**完全没有 `updatedAt`**，`recTime` 两端恒为 0 → 永远本地做基底 + 云端补齐 → 回弹必然发生；`cloud-sync.js` 的 push 是「先 pull-merge 再 push」，自动同步防抖仅 1.5s，**回弹在几秒内就会发生**。
+   - 方案：记录新增 `clearedFields: { 字段名: 清空时间戳 }`（只增不减，合并时取两端较大值并随同步传播）。补齐前判断：若基底（较新）记录上该字段的清空时间 **不早于** 较旧记录时间戳，则跳过补齐。
+   - 同时：重置 / 撤销一律显式写 `updatedAt = now`；三个引擎的 `persist()` 也补盖 `updatedAt`（顺带修掉「两台设备同时作答无法判新旧」的老问题）。
+   - **未触碰的铁律**：按 ID 并集、只增不减、墓碑是唯一删除源、`bookPackages` 储备题库与已入库图片路径一律不变。
+   - 已知边界：若另一台设备在本地撤销**之后**又产生了更新的记录，仍以更新者为准（不吞用户新内容）。
+
+6. **测试**：`tests/answer-reset.test.mjs`（9）、`tests/review-undo.test.mjs`（16）、`tests/merge-antirebound.test.mjs`（18），全仓库 19 套测试共 **432 项断言全绿**。
+
 ---
 
 ## 10. 稳定性防错、A4 双版本打印与离线 HTML 导出
@@ -230,3 +268,35 @@
 3. **Supabase `siyan_push` 未做条件写入**：并发保护仅靠「提交前复查版本号」，存在极小时间窗；彻底解决需服务端加 `WHERE sync_version = expected` 乐观锁。
 4. **`inferPhysicsModelKey()` 误判未修**（见上第 1 条）：本次未纳入范围。
 5. **语文书无 `questionMeta`，图片只能按页挂**：9 张图已压缩入库且 `bodyText` 引用已改写，但储备题检索链路（`reserve-bank.js`）不读语文书，故这些图**当前无前台消费方**。若后续要做语文同类题检索，需先给语文书补 `questionMeta`（含指纹），再重跑脚本即可自动挂到题号。
+
+### 11.3 五阶闯关「全阶暂缺」事故与修复（2026-12-09）
+线上现象：数学导数错题《含指数与三角函数的切线方程及切线放缩不等式证明》进入五阶动态闯关，
+一阶～五阶**全部显示「暂缺」**，而 `full_md_books.json` 里明明有 485 道物理 + 202 道数学储备题。
+排查出**三个独立缺陷**（物理同样受影响，非数学独有）：
+
+1. **自动载入缺失（主因之一）**——`reserve-bank.js: loadReservePool()` 只读 IndexedDB 的 `bookPackages`，
+   没有任何静态兜底；而 `md-books.js: ensurePilotMdBooks()`（唯一会灌书的函数）**只在用户打开
+   「精读 → 拍照排雷」页时**才被 `seedDemoClassicalBook()` 触发。全新设备 / 清过库 / 只用错题本的
+   用户永远读不到 687 道储备题。
+   - 修复：新增 `fetchStaticBookPackages()` + `RESERVE_STATIC_URLS`，库内无带指纹的书（或只覆盖到
+     单一书目）时**只读**拉取 `assets/bank/full_md_books.json` 补齐。**绝不回写 `bookPackages`**，
+     用户未导入就是未导入；`fetchStatic: false` 可显式关闭（测试用）。
+2. **五阶分桶形状不匹配（直接原因）**——`findSimilarPastPapers()` 返回 `{ paper, matchPct, … }`，
+   而 `ladder.js: bucketByLadder()` 过去写死 `list.filter(e => e && e.item)`，把 202 条命中**全部丢弃**，
+   于是五阶恒为空。修复：新增 `entryItem()` / `entryId()` 兼容 `{item}` 与 `{paper}` 两种形状，
+   `bucketByLadder` / `remainingCount` / `totalCount` / `pickNext` 全部改用它们；
+   `findSimilarPastPapers()` 的返回值同时补上 `item` 别名。
+3. **无指纹错题被打成低分**——`extractTerms()` 按空格/标点切词，中文题干整句无空格时会退化成
+   1 个超长词元，与候选章节名（`导数-切线与公切线`）永远匹配不上，只剩难度维 5 分。
+   - 修复：新增**降级召回维度**（`FALLBACK_WEIGHT = 60`，**不计入 `DIM_WEIGHTS`**，四维口径与既有断言不变）：
+     `extractKeywords()` 取中文二元字组 + ASCII 词，`scoreFallbackDim()` 按「专题 60% + 题干关键词 40%」计分；
+     查询侧**无指纹或空壳指纹**（`isDegradedQuery()`）时才叠加，`dims.fallback` 随之出现。
+     **专题完全无交集时乘 `TOPIC_MISMATCH_DECAY = 0.15` 显式降权**，坚持同科同专题、绝不跨科硬凑。
+
+学科映射：经核对 `full_md_books.json` 的 `book.subject` 与 `fingerprint.subject` 本来就是
+`physics` / `math` / `chinese`，与前台一致，**不是本次事故原因**；但为防中英文写法再次错配，
+`schema.js` 新增 `normalizeSubjectKey()` 别名表（`数学` / `math_daoshu` / `cn_part1` … → 标准键），
+`inferSubject()`、`reserve-bank.getReservePool()`、`findSimilarPastPapers()` 全部接入。
+
+实测：数学导数错题召回 **202** 条、五阶题量 **41 / 41 / 41 / 41 / 38**；物理错题五阶同样全非空；
+检索耗时约 32 ms。新增 `tests/reserve-recall.test.mjs`（19 项断言），全仓库 **20 套 / 451 项断言全绿**。

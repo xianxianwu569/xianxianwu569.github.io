@@ -17,6 +17,10 @@ import { exportOfflineHtml } from '../../core/offline-export.js';
 import { loadWeaknessStats, getWarningsForProblem } from '../../core/weakness-stats.js';
 import { buildQueryFromProblem } from '../../core/past-papers.js';
 import { openLadderPracticeModal } from './similar-card.js?v=7';
+import { resetAnswerAndMistakes, hasResettableContent } from '../../core/answer-reset.js';
+import { undoLastCheckin } from '../../core/review-undo.js';
+import { hasSnapshot } from '../../core/review-snapshot.js';
+import { refreshCurrentView } from '../../core/view-refresh.js';
 
 export async function renderProblemDetailView(rootEl, { id }) {
   const rec = await db.get('problems', id);
@@ -116,6 +120,68 @@ export async function renderProblemDetailView(rootEl, { id }) {
 
   const mistakes = progress?.mistakes || [];
 
+  // 「重置作答与错因」：只清 progress，题干 / 配图 / 解析 / 指纹 / 出处 / 复习队列一律保留
+  const canResetAnswer = hasResettableContent(progress);
+  const resetAnswerBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-outline btn-sm',
+      'data-testid': 'reset-answer-mistakes',
+      disabled: !canResetAnswer,
+      title: canResetAnswer ? '清空这道题的作答记录与错因归类，可重新作答' : '这道题目前没有作答或错因记录',
+      onClick: () =>
+        openModal({
+          title: '重置作答与错因？',
+          body: h(
+            'p',
+            { className: 'muted', style: { fontSize: '14px' } },
+            '将清空这道题的作答记录（已选选项 / 审题作答）与错因归类、错因笔记。题干、配图、解析、结构指纹、书目出处与复习队列保持不变，重置后可重新作答、重新勾选错因。'
+          ),
+          actions: [
+            { label: '取消', variant: 'btn-outline' },
+            {
+              label: '确认重置',
+              variant: 'btn-danger',
+              onClick: async () => {
+                const res = await resetAnswerAndMistakes(id);
+                if (res.ok) {
+                  toast('已重置作答与错因，可重新作答', 'ok');
+                  refreshCurrentView();
+                } else {
+                  toast('这道题目前没有可重置的作答或错因', 'info');
+                }
+              },
+            },
+          ],
+        }),
+    },
+    '重置作答与错因'
+  );
+
+  // 「撤销上次打卡」：仅当存在单步快照时显示；撤销成功后快照即被清空
+  const canUndoCheckin = hasSnapshot(rev);
+  const undoCheckinBtn = canUndoCheckin
+    ? h(
+        'button',
+        {
+          type: 'button',
+          className: 'btn btn-ghost btn-sm',
+          'data-testid': 'undo-last-checkin',
+          onClick: async () => {
+            const res = await undoLastCheckin('problem', id);
+            if (res.ok) {
+              toast('已撤销上次打卡，复习轮次与排期已恢复', 'ok');
+              refreshCurrentView();
+            } else {
+              toast('没有可撤销的打卡记录', 'info');
+            }
+          },
+        },
+        '撤销上次打卡'
+      )
+    : null;
+
   // 屡错雷达预警横幅（任务 3.2）：本题命中的高频顽固点
   const weaknessStats = await loadWeaknessStats();
   const myWarnings = getWarningsForProblem(rec, weaknessStats);
@@ -207,7 +273,8 @@ export async function renderProblemDetailView(rootEl, { id }) {
         { className: 'detail-stats' },
         rev ? h('span', { className: 'pill pill-pine' }, `复习进度 ${rev.round || 0}/${rev.totalRounds || 5} 轮${isDue(rev) ? ' · 今日待复习' : rev.nextDue ? ` · 下次 ${fmtDate(rev.nextDue)}` : ' · 已过关'}`) : null,
         rev ? h('span', { className: 'pill' }, `排期 ${scheduleOf(rev).map(fmtDate).join(' → ')}`) : null,
-        mistakes.length ? h('span', { className: 'pill pill-err' }, `审题踩坑 ${mistakes.length} 处`) : h('span', { className: 'pill' }, '暂无错因记录')
+        mistakes.length ? h('span', { className: 'pill pill-err' }, `审题踩坑 ${mistakes.length} 处`) : h('span', { className: 'pill' }, '暂无错因记录'),
+        undoCheckinBtn
       ),
       h(
         'div',
@@ -215,7 +282,8 @@ export async function renderProblemDetailView(rootEl, { id }) {
         h('a', { href: `#/learn/${encodeURIComponent(id)}`, className: 'btn btn-primary', 'data-testid': 'open-learn' }, '打开互动精析页 →'),
         rev && isDue(rev) ? h('a', { href: `#/library/retest/${encodeURIComponent(id)}`, className: 'btn btn-soft' }, '立即复习') : null,
         h('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: () => openProblemsPrintModal([rec]) }, 'A4 打印 / 存 PDF'),
-        h('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: async () => { const r = await exportOfflineHtml(data); toast(`已导出离线单文件：${r.filename}`, 'ok'); } }, '导出离线 HTML')
+        h('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: async () => { const r = await exportOfflineHtml(data); toast(`已导出离线单文件：${r.filename}`, 'ok'); } }, '导出离线 HTML'),
+        resetAnswerBtn
       )
     )
   );

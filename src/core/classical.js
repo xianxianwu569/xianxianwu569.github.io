@@ -8,6 +8,7 @@ import { db } from './db.js';
 import { bus } from './bus.js';
 import { enrollToFourRoundReview, applyReviewStatus } from './review-enroll.js';
 import { DAY, startOfDay, fmtDate } from './review.js';
+import { buildSnapshot, SNAPSHOT_KEY } from './review-snapshot.js';
 import { compressImage } from './image-utils.js';
 
 export const CLASSICAL_OFFSETS = [1, 3, 7, 15];
@@ -189,7 +190,7 @@ export function makeDefaultPrompt(pt) {
   return `请说出「${term}」在此句中的意思（或翻译）`;
 }
 
-async function syncPassageDay0Flag(passageId, now = Date.now()) {
+export async function syncPassageDay0Flag(passageId, now = Date.now()) {
   const passage = await db.get('passages', passageId);
   if (!passage) return;
   const pts = (await db.getAll('classicalPoints')).filter((p) => p.passageId === passageId);
@@ -225,6 +226,7 @@ export async function passPoint(pointId, now = Date.now()) {
         round: 0,
         totalRounds: total,
         nextDue: Math.max(sched[0], startOfDay(now) + DAY),
+        [SNAPSHOT_KEY]: buildSnapshot(pt, 'day0-pass', now),
         history: [...(pt.history || []), { stage: 'day0', at: now, result: 'pass' }],
       },
       now
@@ -243,6 +245,7 @@ export async function passPoint(pointId, now = Date.now()) {
       totalRounds: total,
       round,
       skippedRounds: jumpedToFinal ? [2] : (pt.skippedRounds || []),
+      [SNAPSHOT_KEY]: buildSnapshot(pt, 'round-pass', now),
       history: [
         ...(pt.history || []),
         jumpedToFinal
@@ -279,6 +282,7 @@ export async function failPoint(pointId, now = Date.now()) {
     {
       ...pt,
       r2Failed: isDay3 ? true : Boolean(pt.r2Failed),
+      [SNAPSHOT_KEY]: buildSnapshot(pt, 'point-fail', now),
       history: [...(pt.history || []), { stage: pt.day0Done ? `r${prevRound + 1}` : 'day0', at: now, result: 'fail' }],
     },
     now

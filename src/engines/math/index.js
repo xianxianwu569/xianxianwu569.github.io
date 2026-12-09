@@ -11,6 +11,8 @@ import { h, clear } from '../../core/dom.js';
 import { db } from '../../core/db.js';
 import { renderRichText } from '../../core/tex.js';
 import { markTodayChecked } from '../../core/review.js';
+import { snackbar } from '../../components/snackbar.js';
+import { undoLastCheckin } from '../../core/review-undo.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
 import { renderVisual } from '../../visual/visual-router.js';
@@ -130,7 +132,11 @@ export async function renderMathEngine({
   };
   if (!Array.isArray(saved.mistakes)) saved.mistakes = [];
   if (!saved.decisionLog) saved.decisionLog = { mine: '', prescription: '' };
-  const persist = () => db.put('progress', saved).catch(() => {});
+  // 每次落盘都盖时间戳：progress 记录靠 updatedAt 判新旧，缺失会被合并引擎当成最旧记录
+  const persist = () => {
+    saved.updatedAt = Date.now();
+    return db.put('progress', saved).catch(() => {});
+  };
 
   const problemCard = createProblemCard(problemData, { originalImageUrl });
   const info = resolveMathBook(problemData);
@@ -473,6 +479,21 @@ export async function renderMathEngine({
         doneTodayBtn.textContent = '✓ 当天锚点回顾已完成';
         doneTodayBtn.disabled = true;
         toast('已完成当天锚点卡回顾！后续按第 2 天（60 秒检索）· 第 3 / 7 / 15 天推进 4 轮复习', 'ok', 3800);
+        // 5 秒内可撤销；错过也可在错题详情页 / 复习列表点「撤销上次打卡」
+        snackbar('已完成本次打卡', {
+          actionLabel: '撤销',
+          onAction: async () => {
+            const res = await undoLastCheckin('problem', pid);
+            if (res.ok) {
+              todayDone = false;
+              doneTodayBtn.textContent = '完成当天回顾打卡';
+              doneTodayBtn.disabled = false;
+              toast('已撤销上次打卡', 'ok');
+            } else {
+              toast('没有可撤销的打卡记录', 'info');
+            }
+          },
+        });
       },
     },
     '完成当天回顾打卡'

@@ -16,6 +16,9 @@ import {
 } from '../../core/classical.js';
 import { createFlashcardStage } from '../read/shared.js';
 import { foregroundOnly } from '../../core/review-enroll.js';
+import { toast } from '../../components/toast.js';
+import { undoLastCheckin } from '../../core/review-undo.js';
+import { hasSnapshot } from '../../core/review-snapshot.js';
 
 export async function renderReviewTab(rootEl) {
   const host = h('div');
@@ -54,6 +57,29 @@ export async function renderReviewTab(rootEl) {
   }
 
   let allItems = await loadAll();
+
+  /**
+   * 事后撤销入口：仅当该条存在单步快照时显示（撤销成功后快照即被清空，不会重复回滚）
+   */
+  function undoCheckinBtn(kind, id) {
+    return h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-ghost btn-sm',
+        'data-testid': 'undo-last-checkin',
+        onClick: async () => {
+          const res = await undoLastCheckin(kind, id);
+          toast(res.ok ? '已撤销上次打卡，复习轮次与排期已恢复' : '没有可撤销的打卡记录', res.ok ? 'ok' : 'info');
+          if (res.ok) {
+            allItems = await loadAll();
+            render();
+          }
+        },
+      },
+      '撤销上次打卡'
+    );
+  }
   const subjBar = h('div', { className: 'chip-bar', style: { marginBottom: '16px' }, 'data-testid': 'review-subject-chips' });
   const bodyHost = h('div');
 
@@ -129,7 +155,8 @@ export async function renderReviewTab(rootEl) {
                 },
               },
               dueNow ? '立即盲考复习' : '提前盲考复习'
-            )
+            ),
+        hasSnapshot(pt) ? undoCheckinBtn('classical', pt.id) : null
       )
     );
   }
@@ -199,7 +226,8 @@ export async function renderReviewTab(rootEl) {
               'a',
               { href: `#/library/retest/${encodeURIComponent(rec.id)}`, className: `btn btn-sm ${dueNow ? 'btn-primary' : 'btn-outline'}`, 'data-testid': 'start-review' },
               round === 0 ? (dueNow ? '回顾思路与知识点' : '提前回顾思路') : (dueNow ? '立即复习' : '提前复习')
-            )
+            ),
+        hasSnapshot(rev) ? undoCheckinBtn('problem', rec.id) : null
       )
     );
   }

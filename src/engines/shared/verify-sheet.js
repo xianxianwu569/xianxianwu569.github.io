@@ -6,6 +6,8 @@ import { renderRichText } from '../../core/tex.js';
 import { markTodayChecked } from '../../core/review.js';
 import { openModal } from '../../components/modal.js';
 import { toast } from '../../components/toast.js';
+import { snackbar } from '../../components/snackbar.js';
+import { undoLastCheckin } from '../../core/review-undo.js';
 
 export function openVerifyModal(problemData) {
   const v = problemData.internalVerification || {};
@@ -75,6 +77,21 @@ export function createReviewCardsSection(cards = [], { problemId = null } = {}) 
             doneBtn.textContent = '✓ 当天认知卡已回顾';
             doneBtn.disabled = true;
             toast('已完成当天思路与知识点回顾！后续将在第 2 / 3 / 7 / 15 天提醒 4 轮复习', 'ok', 3600);
+            // 5 秒内可撤销；错过也可在错题详情页 / 复习列表点「撤销上次打卡」
+            snackbar('已完成本次打卡', {
+              actionLabel: '撤销',
+              onAction: async () => {
+                const res = await undoLastCheckin('problem', problemId);
+                if (res.ok) {
+                  todayDone = false;
+                  doneBtn.textContent = '完成当天回顾打卡';
+                  doneBtn.disabled = false;
+                  toast('已撤销上次打卡', 'ok');
+                } else {
+                  toast('没有可撤销的打卡记录', 'info');
+                }
+              },
+            });
           },
         },
         '完成当天回顾打卡'

@@ -14,6 +14,47 @@ export const SUBJECTS = [
 
 export const SUBJECT_MAP = new Map(SUBJECTS.map((s) => [s.key, s]));
 
+/**
+ * 学科标识归一化别名表。
+ *
+ * 【为什么需要】前台错题的 `meta.subject` 可能是中文（「数学」），而后台题库包
+ * `full_md_books.json` 用的是英文键（`math` / `physics` / `chinese`），书名目录还可能
+ * 带后缀（`math_daoshu`）。若检索时直接 `===` 比较，同科题会被整科过滤掉。
+ * 这里统一把各种写法收敛到 SUBJECTS 的 4 个标准键。
+ */
+const SUBJECT_ALIASES = new Map([
+  // 物理
+  ['物理', 'physics'], ['physics', 'physics'], ['phy', 'physics'], ['physic', 'physics'],
+  ['wl', 'physics'], ['物理经典名题', 'physics'],
+  // 数学
+  ['数学', 'math'], ['math', 'math'], ['maths', 'math'], ['math_daoshu', 'math'],
+  ['daoshu', 'math'], ['数学导数', 'math'], ['shuxue', 'math'],
+  // 语文
+  ['语文', 'chinese'], ['chinese', 'chinese'], ['cn', 'chinese'], ['yuwen', 'chinese'],
+  ['cn_part1', 'chinese'], ['cn_part2', 'chinese'], ['chinese_part1', 'chinese'],
+  // 英语
+  ['英语', 'english'], ['english', 'english'], ['en', 'english'], ['yingyu', 'english'],
+]);
+
+/**
+ * 把任意学科写法归一化为标准键；无法识别时返回 null（调用方自行兜底）。
+ * @param {unknown} raw
+ * @returns {string|null}
+ */
+export function normalizeSubjectKey(raw) {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (SUBJECT_MAP.has(s)) return s;
+  const lower = s.toLowerCase();
+  if (SUBJECT_ALIASES.has(lower)) return SUBJECT_ALIASES.get(lower);
+  // 「数学导数」「物理·电磁」这类带后缀的写法：取前缀标准键
+  for (const { key, label } of SUBJECTS) {
+    if (lower.startsWith(key) || s.startsWith(label)) return key;
+  }
+  return null;
+}
+
 export const ERROR_TYPES = ['知识盲区', '审题失误', '检索失败', '执行崩溃'];
 
 export const CALC_FAULT_TYPES = ['符号错误', '通分约分', '分类讨论漏情况', '代入抄错'];
@@ -226,12 +267,14 @@ export function getSubjectLabel(subject) {
 export function inferSubject(input) {
   if (!input) return 'physics';
   if (typeof input === 'string') {
-    if (SUBJECT_MAP.has(input)) return input;
+    const normStr = normalizeSubjectKey(input);
+    if (normStr) return normStr;
     if (DOMAIN_CONFIG[input]) return DOMAIN_CONFIG[input].subject;
     return 'physics';
   }
   const explicit = input.subject || input.meta?.subject || input.data?.meta?.subject;
-  if (explicit && SUBJECT_MAP.has(explicit)) return explicit;
+  const normExplicit = normalizeSubjectKey(explicit);
+  if (normExplicit) return normExplicit;
 
   const domain = input.domain || input.meta?.domain || input.data?.meta?.domain;
   if (domain && DOMAIN_CONFIG[domain]) return DOMAIN_CONFIG[domain].subject;

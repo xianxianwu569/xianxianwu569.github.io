@@ -4,6 +4,7 @@
  */
 import { db } from './db.js';
 import { applyReviewStatus, excludeReserveDerived } from './review-enroll.js';
+import { buildSnapshot, SNAPSHOT_KEY } from './review-snapshot.js';
 
 export const OFFSETS_DAYS = [1, 3, 7, 15];
 export const TOTAL_ROUNDS = 4;
@@ -44,7 +45,16 @@ export function fmtDate(ts) {
 export async function markTodayChecked(problemId, now = Date.now()) {
   const rev = await db.get('reviews', problemId);
   if (!rev || rev.todayChecked) return rev;
-  const next = applyReviewStatus({ ...rev, todayChecked: true, todayCheckedAt: now }, now);
+  // 打卡前留存单步快照（仅最近 1 次），供「撤销上次打卡」使用
+  const next = applyReviewStatus(
+    {
+      ...rev,
+      todayChecked: true,
+      todayCheckedAt: now,
+      [SNAPSHOT_KEY]: buildSnapshot(rev, 'today-check', now),
+    },
+    now
+  );
   await db.put('reviews', next);
   return next;
 }
@@ -68,6 +78,7 @@ export async function passRound(problemId, now = Date.now()) {
     totalRounds: total,
     round,
     skippedRounds: jumpedToFinal ? [2] : (rev.skippedRounds || []),
+    [SNAPSHOT_KEY]: buildSnapshot(rev, 'round-pass', now),
     history: [
       ...(rev.history || []),
       jumpedToFinal
@@ -100,6 +111,7 @@ export async function resetRound(problemId, now = Date.now()) {
       totalRounds: getTotalRounds(rev),
       r2Failed: prevRound === 1 ? true : Boolean(rev.r2Failed),
       nextDue: startOfDay(now) + DAY,
+      [SNAPSHOT_KEY]: buildSnapshot(rev, 'round-reset', now),
       history: [...(rev.history || []), { round: prevRound, at: now, result: 'reset' }],
     },
     now

@@ -29,6 +29,37 @@
 /** 后台储备题统一来源类型（与 past-papers.js 的 SOURCE_TYPES 并列） */
 export const RESERVE_SOURCE_TYPE = '曾经做过的练习题';
 
+/** 学科归一化（中文「数学」/ 书名后缀 `math_daoshu` → 标准键 `math`） */
+import { normalizeSubjectKey } from './schema.js';
+
+/**
+ * 静态题库包兜底地址（相对站点根）。
+ * 【红线】仅内存只读解析，**绝不**回写 `bookPackages` —— 用户未导入就是未导入，
+ * 这里只是保证「任何设备打开就能直接读到 687 道储备题」。
+ */
+export const RESERVE_STATIC_URLS = Object.freeze([
+  './assets/bank/full_md_books.json',
+  'assets/bank/full_md_books.json',
+]);
+
+/**
+ * 拉取静态题库包（只读，不写库）。
+ * Node / 测试环境下 fetch 相对路径会抛错，这里一律吞掉并返回空数组。
+ * @returns {Promise<Array<object>>}
+ */
+export async function fetchStaticBookPackages() {
+  if (typeof fetch !== 'function') return [];
+  for (const url of RESERVE_STATIC_URLS) {
+    try {
+      const resp = await fetch(url, { cache: 'no-store' });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      if (Array.isArray(data)) return data.filter((b) => b && typeof b === 'object');
+    } catch { /* 换下一个地址 */ }
+  }
+  return [];
+}
+
 /** 题干中「原书解析」分节标题（其后的内容归入 analysis，不进题面，避免剧透） */
 const ANALYSIS_HEAD_RE = /(?:^|\n)\s*#{0,6}\s*(思路分析|满分解答|精要点评|【解析】|解析[:：])/;
 
@@ -247,7 +278,7 @@ export function normalizeReserveItem(qKey, qMeta, book, stemIndex) {
 
   const rawSkeleton = String(fp.skeleton || '').trim();
   const difficulty = Number(fp.difficulty);
-  const subject = fp.subject || book?.subject || 'physics';
+  const subject = normalizeSubjectKey(fp.subject || book?.subject) || 'physics';
 
   // ---- 原图：优先用 scripts/bind_mineru_images.py 回写的 qMeta.images ----
   const images = normalizeReserveImages(qMeta.images);
@@ -338,8 +369,36 @@ export function clearReserveCache() {
 }
 
 /**
+ * 把若干本书的 questionMeta 展开为规范化条目。
+ * @param {Array<object>} books
+ * @returns {Array<object>}
+ */
+function expandBooks(books) {
+  const items = [];
+  for (const book of Array.isArray(books) ? books : []) {
+    const qMeta = book?.questionMeta;
+    if (!qMeta || typeof qMeta !== 'object') continue;
+    const keys = Object.keys(qMeta);
+    if (!keys.length) continue;
+    const stemIndex = buildStemIndex(book);
+    for (const qKey of keys) {
+      const item = normalizeReserveItem(qKey, qMeta[qKey], book, stemIndex);
+      if (item) items.push(item);
+    }
+  }
+  return items;
+}
+
+/**
  * 读取全部储备题（懒加载 + 内存缓存）。
- * @param {{db?: object}} [deps] 依赖注入，便于单测
+ *
+ * 【自动载入兜底（本次修复）】
+ * 全新设备 / 清过 IndexedDB 的设备上 `bookPackages` 是空的——过去 `ensurePilotMdBooks()`
+ * 只在用户打开「精读 → 拍照排雷」页时才会触发，没走过那一页就永远读不到 687 道储备题，
+ * 五阶闯关于是全阶「暂缺」。现在：库里没有带指纹的书时（或缺某一科时），
+ * **只读**拉取 `assets/bank/full_md_books.json` 补齐，绝不写库。
+ *
+ * @param {{db?: object, fetchStatic?: boolean}} [deps] 依赖注入，便于单测
  * @returns {Promise<Array<object>>}
  */
 export async function loadReservePool(deps = {}) {
@@ -348,19 +407,24 @@ export async function loadReservePool(deps = {}) {
 
   poolPromise = (async () => {
     const dbRef = deps.db || (await import('./db.js')).db;
-    const books = await dbRef.getAll('bookPackages').catch(() => []);
-    const items = [];
-    for (const book of Array.isArray(books) ? books : []) {
-      const qMeta = book?.questionMeta;
-      if (!qMeta || typeof qMeta !== 'object') continue;
-      const keys = Object.keys(qMeta);
-      if (!keys.length) continue;
-      const stemIndex = buildStemIndex(book);
-      for (const qKey of keys) {
-        const item = normalizeReserveItem(qKey, qMeta[qKey], book, stemIndex);
-        if (item) items.push(item);
+    const dbBooks = await dbRef.getAll('bookPackages').catch(() => []);
+    const usable = (Array.isArray(dbBooks) ? dbBooks : []).filter(
+      (b) => b?.questionMeta && Object.keys(b.questionMeta).length
+    );
+
+    let items = expandBooks(usable);
+
+    // 静态兜底：库里没有、或库里缺科（只导了语文书之类）时补齐
+    if (deps.fetchStatic !== false && typeof fetch === 'function') {
+      const covered = new Set(items.map((it) => it.bookId));
+      const needStatic = !items.length || covered.size < 2;
+      if (needStatic) {
+        const staticBooks = await fetchStaticBookPackages();
+        const extra = staticBooks.filter((b) => b?.id && !covered.has(b.id));
+        if (extra.length) items = items.concat(expandBooks(extra));
       }
     }
+
     poolCache = items;
     return items;
   })();
@@ -375,14 +439,15 @@ export async function loadReservePool(deps = {}) {
 }
 
 /**
- * 按学科取储备题池。
- * @param {{subject?: string|null, db?: object}} [opts] db 可注入，便于单测
+ * 按学科取储备题池（学科标识先归一化，中英文写法都能命中）。
+ * @param {{subject?: string|null, db?: object, fetchStatic?: boolean}} [opts] db 可注入，便于单测
  * @returns {Promise<Array<object>>}
  */
-export async function getReservePool({ subject = null, db = null } = {}) {
-  const all = await loadReservePool(db ? { db } : {});
-  if (!subject || subject === 'all') return all;
-  return all.filter((it) => it.subject === subject);
+export async function getReservePool({ subject = null, db = null, fetchStatic = undefined } = {}) {
+  const all = await loadReservePool(db ? { db, fetchStatic } : { fetchStatic });
+  const key = normalizeSubjectKey(subject);
+  if (!key) return all;
+  return all.filter((it) => it.subject === key);
 }
 
 /**
