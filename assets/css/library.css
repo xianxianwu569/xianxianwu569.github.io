@@ -120,6 +120,11 @@
 .rv-title { font-family: var(--serif); font-size: 17px; font-weight: 800; margin-top: 6px; word-break: break-word; }
 .rv-progress { flex: none; padding: 3px 12px; border-radius: 99px; background: var(--chip); font-weight: 800; font-size: 13px; color: var(--ink-2); }
 .rv-progress.is-done { background: var(--pine); color: #fff; }
+/* 卡片右下角「撤销 + 主操作」紧凑并排；390px 下也不换行 */
+.rv-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.rv-actions .btn { white-space: nowrap; }
+.rv-undo-btn { padding: 0 10px; font-size: 12.5px; color: var(--ink-2); }
+.rv-undo-btn:hover { color: var(--pine); border-color: var(--pine); }
 .rv-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .rv-step { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 10px; font-size: 11.5px; color: var(--ink-3); background: var(--paper-2); border: 1px solid var(--line); }
 .rv-dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 12px; background: var(--chip); color: var(--ink-2); }
@@ -146,6 +151,11 @@
   .rv-dot { width: 20px; height: 20px; font-size: 11px; }
   .rv-day, .rv-date { font-size: 10.5px; text-align: center; word-break: break-all; }
   .rv-card .pill { max-width: 100%; white-space: normal; height: auto; min-height: 24px; padding: 2px 8px; }
+}
+@media (max-width: 390px) {
+  .rv-actions { gap: 4px; }
+  .rv-actions .btn { padding: 0 7px; font-size: 12px; }
+  .rv-undo-btn { padding: 0 7px; font-size: 12px; }
 }
 
 /* ---------- 认知自测本 / 我该记的点（分组清单表样式 · 暖纸质深松绿） ---------- */

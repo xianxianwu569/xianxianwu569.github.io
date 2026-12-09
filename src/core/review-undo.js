@@ -14,7 +14,8 @@
 import { db } from './db.js';
 import { bus } from './bus.js';
 import { applyReviewStatus } from './review-enroll.js';
-import { isEmptyValue, withClearedFields, REVIEW_TS_KEY } from './merge.js';
+import { startOfDay } from './review.js';
+import { isEmptyValue, withClearedFields, stampReviewState, REVIEW_TS_KEY } from './merge.js';
 import { SNAPSHOT_KEY, applySnapshot, hasSnapshot, snapshotFields } from './review-snapshot.js';
 
 /** 撤销时需要重新计算的状态字段（由 applyReviewStatus 统一维护） */
@@ -65,6 +66,97 @@ export function buildUndoRecord(rec, now = Date.now()) {
   return next;
 }
 
+/** 语文考点回退后必须重算所属篇目的「当天已刷」标记，否则仍留在 4 轮计划里 */
+async function resyncClassicalPassage(rec, now) {
+  if (!rec || !rec.passageId) return;
+  try {
+    const { syncPassageDay0Flag } = await import('./classical.js');
+    await syncPassageDay0Flag(rec.passageId, now);
+  } catch (err) {
+    console.warn('[review-undo] 重算篇目当天快刷标记失败', err);
+  }
+}
+
+/**
+ * 无快照兜底：刚入队（round === 0）→ 撤回当天刷。
+ * 把记录从 4 轮队列整组撤出，退回「当天快刷 / 当天认知卡」待办。
+ * 纯函数，不修改入参。
+ */
+export function buildEnrollmentRollbackRecord(rec, now = Date.now()) {
+  if (!rec || typeof rec !== 'object') return null;
+  const next = { ...rec };
+  for (const f of [SNAPSHOT_KEY, 'startAt', 'nextDue', 'r2Failed', 'skippedRounds']) delete next[f];
+  // 只有文言文考点才有 day0Done 字段；不要给题目记录凭空加这个字段，
+  // 否则会被 review-snapshot 误判为文言文记录。
+  if (Object.prototype.hasOwnProperty.call(rec, 'day0Done')) next.day0Done = false;
+  next.round = 0;
+  next.inReview = false;
+  next.reviewStatus = 'not_enrolled';
+  next.history = Array.isArray(rec.history) ? rec.history : [];
+  next.updatedAt = now;
+  return withClearedFields(
+    stampReviewState(next, now),
+    [SNAPSHOT_KEY, 'startAt', 'nextDue', 'r2Failed', 'skippedRounds'],
+    now
+  );
+}
+
+/**
+ * 无快照兜底：已打卡至少 1 轮 → 步退 1 轮。
+ * 移除该轮最后一条 history，清理由这一轮产生的排期分流标记，
+ * nextDue 设为今天，使条目立即回到「今日待复习」。
+ * 纯函数，不修改入参。
+ */
+export function buildStepBackRecord(rec, now = Date.now()) {
+  if (!rec || typeof rec !== 'object') return null;
+  const prevRound = Number.isFinite(rec.round) ? rec.round : 0;
+  if (prevRound < 1) return null;
+  const next = { ...rec };
+  for (const f of [SNAPSHOT_KEY, 'r2Failed', 'skippedRounds']) delete next[f];
+  next.round = prevRound - 1;
+  next.history = (Array.isArray(rec.history) ? rec.history : []).slice(0, -1);
+  next.nextDue = startOfDay(now);
+  next.reviewStatus = 'active';
+  next.updatedAt = now;
+  return stampReviewState(
+    applyReviewStatus(withClearedFields(next, [SNAPSHOT_KEY, 'r2Failed', 'skippedRounds'], now), now),
+    now
+  );
+}
+
+/**
+ * 直接从「全部复习计划」卡片撤销：优先快照，无快照走兜底回退。
+ *
+ * @param {'problem'|'classical'} target 记录类型
+ * @param {string} id                    problemId 或 classicalPoints.id
+ * @param {number} [now]
+ * @returns {Promise<{ok: boolean, reason?: string, record?: object, mode?: 'snapshot'|'fallback'}>}
+ */
+export async function rollbackReviewCard(target, id, now = Date.now()) {
+  const store = target === 'classical' ? 'classicalPoints' : 'reviews';
+  const rec = await db.get(store, id);
+  if (!rec) return { ok: false, reason: 'not-found', store };
+
+  // 有快照一律沿用既有单步回滚，保证历史行为完全不变
+  if (hasSnapshot(rec)) {
+    const res = await undoLastCheckin(target, id, now);
+    return { ...res, mode: 'snapshot' };
+  }
+
+  const round = Number.isFinite(rec.round) ? rec.round : 0;
+  const next = round === 0
+    ? buildEnrollmentRollbackRecord(rec, now)
+    : buildStepBackRecord(rec, now);
+  if (!next) return { ok: false, reason: 'nothing-to-rollback', store };
+
+  await db.put(store, next);
+  if (store === 'classicalPoints') await resyncClassicalPassage(next, now);
+
+  const kind = round === 0 ? 'enrollment-rollback' : 'step-back';
+  bus.emit('review:changed', { store, id, kind, at: now });
+  return { ok: true, store, record: next, kind, mode: 'fallback' };
+}
+
 /**
  * 撤销最近一次打卡
  *
@@ -86,17 +178,10 @@ export async function undoLastCheckin(target, id, now = Date.now()) {
   await db.put(store, next);
 
   // 语文考点：撤销「当天快刷」后必须重算篇目的 todayDrilled 标记
-  if (store === 'classicalPoints' && next.passageId) {
-    try {
-      const { syncPassageDay0Flag } = await import('./classical.js');
-      await syncPassageDay0Flag(next.passageId, now);
-    } catch (err) {
-      console.warn('[review-undo] 重算篇目当天快刷标记失败', err);
-    }
-  }
+  if (store === 'classicalPoints') await resyncClassicalPassage(next, now);
 
   // 广播「复习状态已回滚」：4 轮复习列表 / 详情页 / 精读页快刷列表据此立即重绘
   bus.emit('review:changed', { store, id, kind, at: now });
 
-  return { ok: true, store, record: next, kind };
+  return { ok: true, store, record: next, kind, mode: 'snapshot' };
 }

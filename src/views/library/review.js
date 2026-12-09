@@ -18,8 +18,8 @@ import {
 import { createFlashcardStage } from '../read/shared.js';
 import { foregroundOnly } from '../../core/review-enroll.js';
 import { toast } from '../../components/toast.js';
-import { undoLastCheckin } from '../../core/review-undo.js';
-import { hasSnapshot } from '../../core/review-snapshot.js';
+import { openModal } from '../../components/modal.js';
+import { rollbackReviewCard } from '../../core/review-undo.js';
 
 export async function renderReviewTab(rootEl) {
   const host = h('div');
@@ -40,12 +40,16 @@ export async function renderReviewTab(rootEl) {
     const probMap = new Map(foregroundOnly(problems).map((p) => [p.id, p]));
     const probItems = reviews
       .filter((r) => probMap.has(r.problemId))
+      // 已通过卡片「撤回当天刷」退出 4 轮计划的历史记录不再显示
+      .filter((r) => r.inReview !== false && r.reviewStatus !== 'not_enrolled')
       .map((r) => {
         const rec = probMap.get(r.problemId);
         return { kind: 'problem', rev: r, rec, subject: inferSubject(rec), due: isDue(r), finished: isFinished(r) };
       });
     const clItems = classicalPts
       .filter((pt) => pt.day0Done)
+      // 已通过卡片「撤回当天刷」退出 4 轮计划的考点不再显示
+      .filter((pt) => pt.inReview !== false && pt.reviewStatus !== 'not_enrolled')
       .map((pt) => ({
         kind: 'classical',
         pt,
@@ -60,25 +64,53 @@ export async function renderReviewTab(rootEl) {
   let allItems = await loadAll();
 
   /**
-   * 事后撤销入口：仅当该条存在单步快照时显示（撤销成功后快照即被清空，不会重复回滚）
+   * 卡片右下角撤销入口：每张卡片常驻，按轮次切换文案。
+   * round === 0 → 「撤回当天刷」（含历史已入队、无快照的条目）；
+   * round >= 1 → 「撤销打卡」（步退 1 轮）。有快照优先走既有快照回滚。
    */
-  function undoCheckinBtn(kind, id) {
+  function rollbackBtn(kind, id, round) {
+    const isEnrollment = (round || 0) === 0;
+    const label = isEnrollment ? '撤回当天刷' : '撤销打卡';
     return h(
       'button',
       {
         type: 'button',
-        className: 'btn btn-ghost btn-sm',
-        'data-testid': 'undo-last-checkin',
-        onClick: async () => {
-          const res = await undoLastCheckin(kind, id);
-          toast(res.ok ? '已撤销上次打卡，复习轮次与排期已恢复' : '没有可撤销的打卡记录', res.ok ? 'ok' : 'info');
-          if (res.ok) {
-            allItems = await loadAll();
-            render();
-          }
-        },
+        className: 'btn btn-outline btn-sm rv-undo-btn',
+        'data-testid': isEnrollment ? 'rollback-to-day0' : 'undo-checkin-direct',
+        title: isEnrollment ? '从 4 轮复习计划撤出，退回当天刷' : '回退 1 轮，排到今天立即复习',
+        onClick: () =>
+          openModal({
+            title: `${label}？`,
+            body: h(
+              'p',
+              { className: 'muted', style: { fontSize: '14px' } },
+              isEnrollment
+                ? '将把这条考点 / 错题从「4 轮复习计划」中撤出，回到「当天快刷 / 当天认知卡」待刷状态；4 轮排期与打卡进度不再计入计划，题干、配图、解析与作答内容均保留。'
+                : '将回退 1 轮（例如 1/4 轮 → 0/4 轮），移除该轮最后一条打卡记录，清理该轮产生的排期标记，并排到今天立即可复习。'
+            ),
+            actions: [
+              { label: '取消', variant: 'btn-outline' },
+              {
+                label: isEnrollment ? '确认撤回' : '确认撤销',
+                variant: 'btn-danger',
+                onClick: async () => {
+                  const res = await rollbackReviewCard(kind, id);
+                  toast(
+                    res.ok
+                      ? (isEnrollment ? '已撤回，回到当天刷待办' : '已撤销打卡，回到今日待复习')
+                      : '这条记录没有可回退的复习状态',
+                    res.ok ? 'ok' : 'info'
+                  );
+                  if (res.ok) {
+                    allItems = await loadAll();
+                    render();
+                  }
+                },
+              },
+            ],
+          }),
       },
-      '撤销上次打卡'
+      label
     );
   }
   const subjBar = h('div', { className: 'chip-bar', style: { marginBottom: '16px' }, 'data-testid': 'review-subject-chips' });
@@ -141,23 +173,27 @@ export async function renderReviewTab(rootEl) {
               ? '今日待复习：盲考意思 / 翻译'
               : `下次复习：${fmtDate(pt.nextDue)}`
         ),
-        finished
-          ? h('a', { href: `#/read/passage/${encodeURIComponent(pt.passageId)}`, className: 'btn btn-outline btn-sm' }, '回看原篇')
-          : h(
-              'button',
-              {
-                type: 'button',
-                className: `btn btn-sm ${dueNow ? 'btn-primary' : 'btn-outline'}`,
-                'data-testid': 'start-classical-review',
-                onClick: () => {
-                  activeFlashcardItems = [pt];
-                  activeFlashcardTitle = `文言文单条盲考 · ${pt.term}`;
-                  render();
+        h(
+          'div',
+          { className: 'rv-actions' },
+          rollbackBtn('classical', pt.id, round),
+          finished
+            ? h('a', { href: `#/read/passage/${encodeURIComponent(pt.passageId)}`, className: 'btn btn-outline btn-sm' }, '回看原篇')
+            : h(
+                'button',
+                {
+                  type: 'button',
+                  className: `btn btn-sm ${dueNow ? 'btn-primary' : 'btn-outline'}`,
+                  'data-testid': 'start-classical-review',
+                  onClick: () => {
+                    activeFlashcardItems = [pt];
+                    activeFlashcardTitle = `文言文单条盲考 · ${pt.term}`;
+                    render();
+                  },
                 },
-              },
-              dueNow ? '立即盲考复习' : '提前盲考复习'
-            ),
-        hasSnapshot(pt) ? undoCheckinBtn('classical', pt.id) : null
+                dueNow ? '立即盲考复习' : '提前盲考复习'
+              )
+        )
       )
     );
   }
@@ -221,14 +257,18 @@ export async function renderReviewTab(rootEl) {
               ? (round === 0 ? '今日待复习：思路与知识点回顾' : '今日待复习：无剧透重测')
               : `下次复习：${fmtDate(rev.nextDue)}`
         ),
-        finished
-          ? h('a', { href: `#/learn/${encodeURIComponent(rec.id)}`, className: 'btn btn-outline btn-sm' }, '回看精析')
-          : h(
-              'a',
-              { href: `#/library/retest/${encodeURIComponent(rec.id)}`, className: `btn btn-sm ${dueNow ? 'btn-primary' : 'btn-outline'}`, 'data-testid': 'start-review' },
-              round === 0 ? (dueNow ? '回顾思路与知识点' : '提前回顾思路') : (dueNow ? '立即复习' : '提前复习')
-            ),
-        hasSnapshot(rev) ? undoCheckinBtn('problem', rec.id) : null
+        h(
+          'div',
+          { className: 'rv-actions' },
+          rollbackBtn('problem', rec.id, round),
+          finished
+            ? h('a', { href: `#/learn/${encodeURIComponent(rec.id)}`, className: 'btn btn-outline btn-sm' }, '回看精析')
+            : h(
+                'a',
+                { href: `#/library/retest/${encodeURIComponent(rec.id)}`, className: `btn btn-sm ${dueNow ? 'btn-primary' : 'btn-outline'}`, 'data-testid': 'start-review' },
+                round === 0 ? (dueNow ? '回顾思路与知识点' : '提前回顾思路') : (dueNow ? '立即复习' : '提前复习')
+              )
+        )
       )
     );
   }

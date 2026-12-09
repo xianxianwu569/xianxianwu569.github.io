@@ -454,3 +454,27 @@
 - **测试**：新增 `tests/audit-model-next-button.test.mjs`（8 项：非末尾文案与切换 / 末尾文案与
   `✓` / 结论展开路径 / 跳转回调 / 折叠展开与平滑滚动 / 无标题兜底 / 390px 样式）。
   全仓库 **27 套 / 518 项断言全绿**，0 失败。
+
+### 11.10 「全部复习计划」卡片直接撤销（2026-12-09）
+
+过去撤销入口只在存在 `lastReviewSnapshot` 时出现，历史已入队 / 已打卡但无快照的条目
+（如 `0/4 轮` 的文言文「权知」「微」）无法撤回。本次为每张计划卡片常驻撤销按钮：
+
+- **按钮**：`views/library/review.js` 在卡片右下角、主复习按钮左侧新增轻量次级按钮，
+  并排容器 `.rv-actions`；`round === 0` 显示「撤回当天刷」，`round >= 1` 显示「撤销打卡」。
+  点击先弹二次确认，明确提示将撤回的目标状态。390px 下两按钮 `nowrap` 紧凑并排。
+- **核心回退**：`core/review-undo.js` 新增 `rollbackReviewCard()`：
+  - 有快照 → 完全沿用既有 `undoLastCheckin()` 快照回滚，历史行为不变；
+  - 无快照且 `round === 0` → `buildEnrollmentRollbackRecord()`：`day0Done=false`、
+    `inReview=false`、`reviewStatus='not_enrolled'`，清空 `startAt` / `nextDue` /
+    `r2Failed` / `skippedRounds`；文言文考点同步重算所属篇目 `todayDrilled`，
+    立即从「全部复习计划」撤出并回到「当天快刷 / 当天二刷」待刷列表；
+  - 无快照且 `round >= 1` → `buildStepBackRecord()`：`round - 1`、移除最后一条 `history`、
+    清理 `r2Failed` / `skippedRounds`、`nextDue` 设为今天，立即回到「今日待复习」。
+  - 两条路径均写 `reviewUpdatedAt` 与 `clearedFields`，复用 `merge.js` 既有领域防回弹机制，
+    广播 `review:changed` 刷新待复习计数、学科筛选数字与卡片列表。
+- **未触碰**：`core/merge.js`、静态题库与 614 张图片、Day 0 二刷与 4 轮单轮盲考规则、
+  所有已有测试断言（原有 `.filter((pt) => pt.day0Done)` 断言字符串保持不变）。
+- **测试**：新增 `tests/review-card-rollback.test.mjs`（7 项：文言文 0/4 无快照回退 /
+  1/4 步退 / 快照优先 / 两类合并防回弹 / 按钮文案与 390px 样式）。
+  全仓库 **28 套 / 525 项断言全绿**，0 失败。
