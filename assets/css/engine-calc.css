@@ -506,7 +506,13 @@
 
 /* 精析页顶部「重置作答与错因」：与留档页共用逻辑，390px 下独占一行不挤压其余工具按钮 */
 .learn-reset-btn { white-space: nowrap; }
+
+/* 「审题训练」卡片头部「重做训练」：轻量入口，与顶部栏共用同一二次确认重置链路 */
+.audit-redo-btn { white-space: nowrap; border: 1px solid var(--line); padding: 0 9px; }
+.audit-redo-btn:hover { border-color: var(--pine); }
+
 @media (max-width: 390px) {
   .learn-head-tools { gap: 6px; }
   .learn-reset-btn { flex: 1 1 100%; justify-content: center; }
+  .audit-redo-btn { padding: 0 7px; font-size: 12.5px; }
 }

@@ -20,7 +20,7 @@ const ERR_TYPE_CLS = {
 
 export function createAuditSection(
   problemData,
-  { progress, onSolved, onMistake, onModuleSolved, onResetAll, onPersist, problemCard, cleanups = [] }
+  { progress, onSolved, onMistake, onModuleSolved, onResetAll, onRequestReset = null, onPersist, problemCard, cleanups = [] }
 ) {
   const domainCfg = getDomainConfig(problemData.meta.domain);
   // 审题训练步骤数据源：calculation.audit 为主，兼容 readingTraining / audit 别名
@@ -378,6 +378,26 @@ export function createAuditSection(
     }
   }
 
+  /** 原地清空全部引导内存态：完成标记 / 反馈 / 逐问游标 / 简图进度 / 分模型进度 */
+  function resetAllLocal() {
+    solvedSet.clear();
+    mistakeList.length = 0;
+    qCursorByStep.clear();
+    activeTabIdx = 0;
+    sketchBoard.reset();
+    modelingPanel.reset();
+    onResetAll?.();
+    renderTabs();
+    renderStage();
+    renderPitfall();
+  }
+
+  /** 「重做训练」：优先走精析页的统一二次确认重置；无外部入口时退回原地清空 */
+  function requestRedo() {
+    if (typeof onRequestReset === 'function') onRequestReset();
+    else resetAllLocal();
+  }
+
   function renderNav() {
     clear(navWrap);
     const tab = domainCfg.auditTabs[activeTabIdx];
@@ -390,18 +410,7 @@ export function createAuditSection(
         type: 'button',
         className: 'link-btn',
         'data-testid': 'audit-reset',
-        onClick: () => {
-          solvedSet.clear();
-          mistakeList.length = 0;
-          qCursorByStep.clear();
-          activeTabIdx = 0;
-          sketchBoard.reset();
-          modelingPanel.reset();
-          onResetAll?.();
-          renderTabs();
-          renderStage();
-          renderPitfall();
-        },
+        onClick: resetAllLocal,
       },
       '从头审题'
     );
@@ -493,6 +502,18 @@ export function createAuditSection(
     h('span', { html: icon('chevronDown'), style: { display: 'inline-flex' } })
   );
 
+  const redoBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'link-btn audit-redo-btn',
+      'data-testid': 'audit-redo-training',
+      title: '清空全部引导环节的作答、✓ 标记与简图进度，从头重做',
+      onClick: requestRedo,
+    },
+    '重做训练'
+  );
+
   const section = h(
     'section',
     { className: 'card block-card' },
@@ -500,7 +521,7 @@ export function createAuditSection(
       'div',
       { className: 'block-head' },
       h('h2', { className: 'block-title' }, h('span', { className: 'block-no' }, '一'), '审题训练'),
-      collapseBtn
+      h('div', { className: 'row', style: { gap: '6px' } }, redoBtn, collapseBtn)
     ),
     h('div', { className: 'block-body' }, tabsWrap, stageWrap, navWrap, pitfallWrap)
   );

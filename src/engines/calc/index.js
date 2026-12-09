@@ -5,7 +5,7 @@
  * 记 · 本题认知自测卡
  */
 import { db } from '../../core/db.js';
-import { withClearedFields } from '../../core/merge.js';
+import { withClearedFields, stampAnswerReset } from '../../core/merge.js';
 import { inferSubject } from '../../core/schema.js';
 import { createProblemCard } from '../shared/problem-card.js';
 import { createSplitLayout } from '../shared/split-layout.js';
@@ -24,6 +24,7 @@ export async function renderCalcEngine({
   onApplyProblem = null,
   onUndo = null,
   onPersist = null,
+  onRequestReset = null,
 }) {
   const pid = problemData.meta.id;
   const isMath = inferSubject(problemData) === 'math';
@@ -78,12 +79,17 @@ export async function renderCalcEngine({
       if (!saved.solvedModules.includes(mid)) saved.solvedModules.push(mid);
       persist();
     },
+    onRequestReset,
     onResetAll: () => {
+      const now = Date.now();
       saved.solvedAudit = [];
       saved.mistakes = [];
       saved.solvedModules = [];
       // 显式清空必须打清空意图标记，否则云端旧值会在下次合并时补齐回来
-      saved.clearedFields = withClearedFields(saved, ['solvedAudit', 'mistakes', 'solvedModules']).clearedFields;
+      saved.clearedFields = withClearedFields(saved, ['solvedAudit', 'mistakes', 'solvedModules'], now).clearedFields;
+      // 领域时间戳防回弹：把「从头审题」也纳入 answerResetAt 保护，
+      // 否则云端旧进度（已完成的勾 / 已解锁的简图层）会在下次合并时复活。
+      Object.assign(saved, stampAnswerReset(saved, now));
       whiteboard.reset();
       remedySection?.sync([]);
       persist();

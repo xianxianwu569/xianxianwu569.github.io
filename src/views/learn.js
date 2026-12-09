@@ -117,6 +117,33 @@ export async function renderLearnView(rootEl, { id }) {
       toast('已撤销至上一版本', 'ok');
     };
 
+    // 统一二次确认重置入口：顶部栏「重置作答与错因」与审题训练卡片内「重做训练」共用。
+    // 重置范围含全部引导环节：已选选项 / 各小题 ✓ 完成标记 / 错因反馈 / 分模型进度 / 我的简图解锁进度。
+    const requestResetWithConfirm = () =>
+      openModal({
+        title: '重置作答与错因？',
+        body: h(
+          'p',
+          { className: 'muted', style: { fontSize: '14px' } },
+          '将清空这道题的作答记录与错因归类，并一并清空「审题训练 / 引导式分页选择题」所有引导环节的进度：已选选项、各小题 ✓ 完成标记、错因反馈、分模型进度以及「我的简图」随答题解锁的绘制进度；重置后界面回到第 1 个引导环节的第 1 小题，可直接重新点选。题干与语义切分、原题配图、解析本体、结构指纹、书目出处和 4 轮复习队列进度保持不变。'
+        ),
+        actions: [
+          { label: '取消', variant: 'btn-outline' },
+          {
+            label: '确认重置',
+            variant: 'btn-danger',
+            onClick: async () => {
+              const res = await resetAnswerAndMistakes(id);
+              if (res.ok) {
+                toast('已重置作答与错因及全部引导训练进度，可重新作答', 'ok');
+              } else {
+                toast('这道题目前没有可重置的作答或错因', 'info');
+              }
+            },
+          },
+        ],
+      });
+
     const opts = {
       problemData,
       originalImageUrl,
@@ -126,6 +153,7 @@ export async function renderLearnView(rootEl, { id }) {
       onApplyProblem,
       onUndo,
       onPersist: persistCurrent,
+      onRequestReset: requestResetWithConfirm,
     };
 
     const subj = inferSubject(problemData);
@@ -148,30 +176,7 @@ export async function renderLearnView(rootEl, { id }) {
         'data-testid': 'learn-reset-answer-mistakes',
         disabled: !canReset,
         title: canReset ? '清空作答与错因后重新作答（题干 / 配图 / 指纹 / 复习队列保留）' : '这道题目前没有作答或错因记录',
-        onClick: () =>
-          openModal({
-            title: '重置作答与错因？',
-            body: h(
-              'p',
-              { className: 'muted', style: { fontSize: '14px' } },
-              '将清空这道题的作答记录（已选选项 / 审题作答）与错因归类、错因笔记。题干、配图、解析、结构指纹、书目出处与复习队列保持不变，重置后可重新作答、重新勾选错因。'
-            ),
-            actions: [
-              { label: '取消', variant: 'btn-outline' },
-              {
-                label: '确认重置',
-                variant: 'btn-danger',
-                onClick: async () => {
-                  const res = await resetAnswerAndMistakes(id);
-                  if (res.ok) {
-                    toast('已重置作答与错因，可重新作答', 'ok');
-                  } else {
-                    toast('这道题目前没有可重置的作答或错因', 'info');
-                  }
-                },
-              },
-            ],
-          }),
+        onClick: requestResetWithConfirm,
       },
       '重置作答与错因'
     );

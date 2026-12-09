@@ -195,7 +195,8 @@
      | 数学 `engines/math` | `decisionLog{mine,prescription}` |
    - **严格保留**（结构性保证，非运行时判断）：题干 / 解析 / 结构指纹 / 书目出处在 `problems.data`，配图在 `images`，复习队列在 `reviews`，认知卡在 `cards` —— 本模块一律不碰；`zoomLevel` 等视图偏好与未知字段也原样保留。
    - 重置后详情页立即重渲染（路由器级 `refreshCurrentView()`），**屡错雷达同步更新**（`weakness-stats.js` 每次现读库，无缓存）。
-   - 引擎内既有的「重置审题」（calc `onResetAll`）与「重新自测」（choice `resetBtn`）同步补上清空意图标记，避免清空后被云端旧值补回。
+   - 引擎内既有的「从头审题」（calc `onResetAll`）与「重新自测」（choice `resetBtn`）同步补上清空意图标记与 `answerResetAt` 领域时间戳，避免清空后被云端旧值补回。
+   - 「审题训练 / 引导式分页选择题」的全部环节进度（`solvedAudit[]` / `solvedModules[]` / `mistakes[]`）同属重置范围，详见 §11.7。
 
 2. **打卡前单步快照**（`src/core/review-snapshot.js`，纯函数、零依赖）
    - 每次打卡**前**在记录自身写一份 `lastReviewSnapshot`，**只保留最近 1 次**：`round` / `nextDue` / `totalRounds` / `r2Failed` / `skippedRounds` / 当天快刷状态（题目 `todayChecked`+`todayCheckedAt`、语文考点 `day0Done`）+ `historyLen` 与最后一条 `lastHistory`；**不复制整条 `history`，避免 JSON 膨胀**；另记 `absent[]`（打卡前不存在的字段），撤销时移除而非写成 `null`。
@@ -381,3 +382,32 @@
   不挤压「A4 打印 / 导出离线 HTML / 查看验算稿」等工具按钮。
 - 测试：新增 `tests/learn-reset-button.test.mjs`（6 项：挂载点、复用函数、二次确认、广播订阅、
   窄屏样式、真实链路）。全仓库 **24 套 / 491 项断言全绿**。静态题库与 614 张图片零改动。
+
+### 11.7 审题训练 / 引导式分页选择题全量重置（2026-12-09）
+
+精析页里的多环节引导训练（画简图 / 查物体 / 标几何 / 看接触 / 分模型）过去只在顶部栏有整题重置入口，
+卡片内缺少就地重做入口，且「从头审题」原地清空只写了 `clearedFields`、未盖领域时间戳，
+云端旧进度可能在下次合并时把 ✓ 勾与已解锁简图层顶回来。本次单独补齐：
+
+- **真实字段核查结论**：引导环节进度全部落在 `progress` 一张表，无独立 store——
+  `solvedAudit[]`（各小题完成态 + 标签页 ✓ 标记 + 「我的简图」图层解锁来源）、
+  `solvedModules[]`（分模型子过程完成态）、`mistakes[]`（引导选择题错因）、
+  `selected[]` / `revealed` / `decision` / `decisionLog`。这些字段已全部在
+  `answer-reset.js` 的 `RESETTABLE_FIELDS` 与 `merge.js` 的 `ANSWER_STATE_FIELDS`（`answerResetAt` 领域保护）里。
+  `activeTabIdx` / `qCursorByStep` / `solvedSet` / `sketchBoard.unlocked` / `modelingPanel.solvedMod` 均为内存态，
+  引擎重挂即归零，无需落库。
+- **统一确认入口**：`views/learn.js` 抽出 `requestResetWithConfirm()`，同时供顶部栏
+  `data-testid="learn-reset-answer-mistakes"` 与审题训练卡片头部的
+  `data-testid="audit-redo-training"`「重做训练」按钮使用；确认文案明确列出清空范围与保留项。
+  确认后仍走同一个 `resetAnswerAndMistakes(id)` → 广播 `progress:reset` → 整页重挂引擎 →
+  自动回到第 1 个引导环节第 1 小题，所有 A/B/C/D 选项解除锁定、可重新点选。
+- **原地「从头审题」防回弹**：`engines/calc/index.js` 的 `onResetAll` 在清空
+  `solvedAudit` / `mistakes` / `solvedModules` 时补 `stampAnswerReset(saved, now)`，
+  与 `clearedFields` 双保险；`engines/calc/audit.js` 抽出 `resetAllLocal()` 统一清内存态
+  （完成标记 / 反馈 / 逐问游标 / 简图 / 分模型）并回到第 1 问。
+- **严格保留**：原题干与语义切分、原题配图、结构指纹、解析本体、书目出处与 4 轮复习队列进度不变
+  （重置模块只写 `progress` 白名单字段）。
+- **样式**：`assets/css/engine-calc.css` 新增 `.audit-redo-btn`（轻量描边文字按钮），
+  ≤390px 缩小内边距与字号，不与「收起训练」互相挤压。
+- **测试**：新增 `tests/audit-guided-reset.test.mjs`（8 项：字段白名单 / 领域保护 / 纯函数归零 / 盖章 /
+  合并防回弹 / 确认入口透传 / 卡片按钮链路 / 390px 样式）。全仓库 **25 套 / 499 项断言全绿**。
