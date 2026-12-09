@@ -11,6 +11,7 @@ import { renderRichText } from '../../core/tex.js';
 import { icon } from '../../components/icons.js';
 import { createSketchBoard } from './sketch.js?v=3';
 import { createModelingPanel } from './modeling.js?v=4';
+import { jumpToBlock } from '../shared/scroll-to-block.js';
 
 const ERR_TYPE_CLS = {
   '检索失败': 't-know',
@@ -409,6 +410,13 @@ export function createAuditSection(
    * 引擎可注入回调精确跳转；无回调时按 DOM 结构查找，兼容无该标题的题型兜底。
    */
   function jumpToDerivation() {
+    // 顺手收起已完成的审题训练面板，让视线直接落到解题演推（回调 / 兜底两条路径一致）
+    if (!collapsed) {
+      collapsed = true;
+      section.classList.add('is-collapsed');
+      const ownToggle = collapseBtn.querySelector('span');
+      if (ownToggle) ownToggle.textContent = '展开训练';
+    }
     if (typeof onJumpToDerivation === 'function') {
       onJumpToDerivation();
       return;
@@ -432,14 +440,9 @@ export function createAuditSection(
       const toggle = target.querySelector('.collapse-btn span');
       if (toggle) toggle.textContent = String(toggle.textContent).replace('展开', '收起');
     }
-    // 顺手收起已完成的审题训练面板，让视线直接落到解题演推
-    if (!collapsed) {
-      collapsed = true;
-      section.classList.add('is-collapsed');
-      const ownToggle = collapseBtn.querySelector('span');
-      if (ownToggle) ownToggle.textContent = '展开训练';
-    }
-    target.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    // 真实布局：右栏随文档滚动、桌面左栏才是独立滚动容器。
+    // 由助手按目标相对位置精确滚动，并完成折叠展开与落点高亮。
+    jumpToBlock(target);
   }
 
   function renderNav() {

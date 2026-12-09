@@ -478,3 +478,21 @@
 - **测试**：新增 `tests/review-card-rollback.test.mjs`（7 项：文言文 0/4 无快照回退 /
   1/4 步退 / 快照优先 / 两类合并防回弹 / 按钮文案与 390px 样式）。
   全仓库 **28 套 / 525 项断言全绿**，0 失败。
+
+### 11.11 「进入解题演推 →」跳转落空修复
+- **真实布局**：`shared/split-layout.js` 把审题训练与「解题推演」作为同一右栏 `.learn-right`
+  内上下相邻的 `section.card.block-card`；桌面端只有左栏 `.learn-left` 是
+  `sticky + overflow-y:auto` 独立滚动容器，右栏随文档滚动；页面无顶部模式切换 Tab。
+  审题训练是 `.is-collapsed` 折叠面板，解题推演标题在 `engines/calc/derivation.js`。
+- **修复**：`engines/shared/scroll-to-block.js` 新增通用跳转助手：先展开目标及祖先的
+  `is-collapsed` / `hidden` / `<details>` / `display:none`，再寻找真正承担纵向滚动的祖先容器，
+  以 `targetRect.top - containerRect.top + container.scrollTop - 8` 计算相对偏移执行
+  `scrollTo({behavior:'smooth'})`；无内部容器时走文档滚动并预留 sticky 顶栏高度；
+  最后给落点加 `.jump-flash` 边框闪烁提示，避免「点了没反应」的错觉。
+- **接线**：`engines/calc/index.js` 把真实的 `derivationSection` 通过 `onJumpToDerivation`
+  注入审题训练，DOM 文本查找仅作为无回调时的兜底；`views/learn.js` 与 calc 引擎的模块
+  版本号已提升，避免旧脚本缓存导致新按钮无响应。
+- **未触碰**：`core/merge.js`、静态题库与 614 张图片、已有测试断言零删改。
+- **测试**：新增 `tests/audit-derivation-jump.test.mjs`（5 项：注入回调的容器相对偏移滚动 /
+  无回调 DOM 兜底与折叠展开 / 文档滚动顶栏偏移 / 落点高亮 / 生产接线与文案保持）。
+  全仓库 **29 套 / 530 项断言全绿**，0 失败。

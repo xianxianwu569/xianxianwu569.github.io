@@ -514,6 +514,16 @@
 /* 分模型末尾「进入解题演推 →」与「下一个子模型 →」等宽，窄屏不换行 */
 .audit-next-btn { white-space: nowrap; }
 
+/* 跳转落点提示：解题推演区块滚动到位后边框闪烁两次，避免「点了没反应」的错觉 */
+.jump-flash { animation: jump-flash 0.6s ease-out 2; border-radius: 16px; }
+@keyframes jump-flash {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(43, 110, 91, 0); }
+  50% { box-shadow: 0 0 0 3px rgba(43, 110, 91, 0.55), 0 0 18px rgba(43, 110, 91, 0.18); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jump-flash { animation: none; box-shadow: 0 0 0 3px rgba(43, 110, 91, 0.45); }
+}
+
 @media (max-width: 390px) {
   .learn-head-tools { gap: 6px; }
   .learn-reset-btn { flex: 1 1 100%; justify-content: center; }

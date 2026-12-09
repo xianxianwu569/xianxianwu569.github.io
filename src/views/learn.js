@@ -15,7 +15,7 @@ import { mountAskDrawer } from '../components/ask-drawer.js';
 import { toast } from '../components/toast.js';
 import { openModal } from '../components/modal.js';
 import { hasResettableContent, resetAnswerAndMistakes } from '../core/answer-reset.js';
-import { renderCalcEngine } from '../engines/calc/index.js?v=7';
+import { renderCalcEngine } from '../engines/calc/index.js?v=8';
 import { renderChoiceEngine } from '../engines/choice/index.js?v=6';
 import { renderMathEngine } from '../engines/math/index.js?v=2';
 

@@ -11,8 +11,9 @@ import { createProblemCard } from '../shared/problem-card.js';
 import { createSplitLayout } from '../shared/split-layout.js';
 import { createReviewCardsSection } from '../shared/verify-sheet.js';
 import { createMistakeRemedySection } from '../shared/mistake-remedy.js';
+import { jumpToBlock } from '../shared/scroll-to-block.js';
 import { createWhiteboard } from './whiteboard.js?v=3';
-import { createAuditSection } from './audit.js?v=4';
+import { createAuditSection } from './audit.js?v=5';
 import { createDerivationSection } from './derivation.js?v=4';
 
 export async function renderCalcEngine({
@@ -60,6 +61,8 @@ export async function renderCalcEngine({
   const whiteboard = createWhiteboard(problemData, { initialSolvedIds: saved.solvedAudit });
 
   // 3. 审题训练（5 步一体：画简图 / 查物体 / 标几何 / 看接触 / 分模型 + 动态「我的简图」）
+  // 「进入解题演推 →」直接注入下方解题推演区块，避免只靠 DOM 文本猜测而落空。
+  let derivationSection = null;
   const auditSection = createAuditSection(problemData, {
     progress: saved,
     problemCard,
@@ -80,6 +83,7 @@ export async function renderCalcEngine({
       persist();
     },
     onRequestReset,
+    onJumpToDerivation: () => jumpToBlock(derivationSection),
     onResetAll: () => {
       const now = Date.now();
       saved.solvedAudit = [];
@@ -97,7 +101,7 @@ export async function renderCalcEngine({
   });
 
   // 4. 解题推演
-  const derivationSection = createDerivationSection(problemData, {
+  derivationSection = createDerivationSection(problemData, {
     progress: saved,
     cleanups,
     onAskStep,
