@@ -9,8 +9,15 @@ import { db } from './db.js';
 import { uid } from './dom.js';
 import { inferSubject, normalizeProblem, defaultDomainForSubject } from './schema.js';
 import { inferSubjectFromText, inferTagsFromText } from './boards.js';
+import { getReservePool, RESERVE_SOURCE_TYPE } from './reserve-bank.js';
+import { scoreCandidate } from './similarity.js';
 
-export const SOURCE_TYPES = ['历年真题', '同步练习', '教辅精选'];
+/**
+ * 题库来源类型。
+ * 「曾经做过的练习题」由后台储备题库（687 条理科指纹题）使用，
+ * 这类题平时在前台完全隐藏，仅在点类似题按钮或后台题库管理入口可见。
+ */
+export const SOURCE_TYPES = ['历年真题', '同步练习', '教辅精选', RESERVE_SOURCE_TYPE];
 
 export const DIFFICULTY_TIERS = [
   { key: 1, short: '一阶', label: '一阶 · 母题巩固', tone: 'tier1', desc: '单模型 / 单核心考点标准情景，先把基础动作练稳' },
@@ -50,9 +57,20 @@ export function markPastPaperPassed(paperId, passed = true) {
   return s;
 }
 
+/**
+ * 把一道同类题（pastPapers 记录或后台储备题视图）收进前台错题本，并排入四轮复习。
+ *
+ * 【红线】一律 `isReserve: false` —— 用户显式「收入错题本」后它就是前台正式错题，
+ * 由 `db.saveProblem()` 内部统一走 `enrollToFourRoundReview()` 入队。
+ * 储备题的指纹会一并带入，供后续同类题检索复用。
+ *
+ * @param {object} paper pastPapers 记录或 reserveItemToPaperView() 的产物
+ * @returns {Promise<object>} 保存后的题目记录
+ */
 export async function savePastPaperToWrongBank(paper) {
   const subj = paper?.subject || inferSubjectFromText(`${paper?.title || ''} ${paper?.stem || ''}`);
   const tierMeta = getTierMeta(paper?.tier);
+  const fp = paper?.fingerprint && typeof paper.fingerprint === 'object' ? paper.fingerprint : null;
   const rawProb = {
     meta: {
       subject: subj,
@@ -60,7 +78,7 @@ export async function savePastPaperToWrongBank(paper) {
       domain: defaultDomainForSubject(subj),
       title: paper.title || '同类训练错题',
       source: `${paper.year || ''} ${paper.region || ''} · ${tierMeta.short}`.trim(),
-      modules: [paper.topic || '综合'],
+      modules: [paper.topic || fp?.leadModel || '综合'],
     },
     problem: {
       sentences: String(paper.stem || '')
@@ -72,19 +90,21 @@ export async function savePastPaperToWrongBank(paper) {
       ocrText: paper.stem || '',
     },
     calculation: {
-      modelMap: paper.modelRole?.main ? { main: paper.modelRole.main } : undefined,
+      modelMap: paper.modelRole?.main || fp?.leadModel ? { main: paper.modelRole?.main || fp.leadModel } : undefined,
       derivation: {
         steps: (paper.toolSkeleton && paper.toolSkeleton.length
           ? paper.toolSkeleton
           : [paper.idea || paper.answer || '结合同类题参考思路整理关键步骤']
         ).map((sk, idx) => ({ title: `关键步骤 ${idx + 1}`, skeleton: sk })),
       },
-      pitfallSummary: paper.pitfalls || [],
+      pitfallSummary: paper.pitfalls || fp?.pitfalls || [],
     },
+    ...(fp ? { fingerprint: fp } : {}),
   };
   const norm = normalizeProblem(rawProb);
-  const data = norm.ok ? norm.data : rawProb;
-  return db.saveProblem(data, { ocrText: paper.stem || '' });
+  const data = norm.ok ? (fp ? { ...norm.data, fingerprint: fp } : norm.data) : rawProb;
+  // 显式 isReserve: false —— 收入错题本后即为前台正式错题
+  return db.saveProblem(data, { ocrText: paper.stem || '', isReserve: false });
 }
 
 export const DRILL_ACTIONS = [
@@ -259,159 +279,146 @@ export function splitImportedPapers(rawText, fallbackTitle = '') {
   });
 }
 
-function stripTex(str) {
-  return String(str || '')
-    .replace(/\$\$[\s\S]*?\$\$/g, ' ')
-    .replace(/\$[^$]*\$/g, ' ')
-    .replace(/\\[a-zA-Z]+/g, ' ');
-}
-
-function bigrams(str) {
-  const clean = stripTex(str).replace(/[\s\p{P}$\\{}^_=+*/<>|~`'"]+/gu, '');
-  const grams = new Set();
-  for (let i = 0; i < clean.length - 1; i++) grams.add(clean.slice(i, i + 2));
-  return grams;
+/**
+ * 把一条后台储备题映射为与 pastPapers 同构的「题面视图对象」。
+ *
+ * 【红线】这是**纯内存视图**，绝不写入 pastPapers / problems 任何表；
+ * `isReserve: true` 恒定，调用方据此可知它不属于前台题库。
+ *
+ * @param {object} it reserve-bank.js 的规范化条目
+ * @returns {object} 与 pastPapers 记录同构的对象（额外带 fingerprint / analysis 等）
+ */
+export function reserveItemToPaperView(it) {
+  const fp = it.fingerprint || {};
+  return {
+    id: it.id,
+    subject: it.subject,
+    year: '',
+    region: it.source || it.bookName || '后台储备题库',
+    // 三阶讲义沿用 1–3 阶口径；五阶闯关另由 ladder.js 按 difficulty 分桶
+    tier: Math.min(3, Math.max(1, Math.round((fp.difficulty || 3) / 1.5))),
+    topic: fp.leadModel || '综合',
+    title: it.title,
+    stem: it.stem || '',
+    modelRole: {
+      main: fp.leadModel || '',
+      supporting: fp.supportModels || [],
+      freeConditions: fp.triggerSignals || [],
+    },
+    processSplit: null,
+    pitfalls: fp.pitfalls || [],
+    toolSkeleton: fp.tools || [],
+    anchors: fp.triggerSignals || [],
+    idea: fp.skeleton || '',
+    answer: '',
+    sourceType: RESERVE_SOURCE_TYPE,
+    fingerprint: fp,
+    // ---- 储备题专属 ----
+    isReserve: true,
+    transient: true,
+    bookName: it.bookName || '',
+    printedPage: it.printedPage ?? null,
+    analysis: it.analysis || '',
+    vectorSvg: it.vectorSvg || null,
+    skeletonMissing: Boolean(it.skeletonMissing),
+    missingImages: it.missingImages || 0,
+    knowledgePoints: fp.knowledgePoints || [],
+    examOrigin: fp.examOrigin || '',
+  };
 }
 
 /**
- * 根据错题或关键词，在「我的题库」中检索「同类模型 / 同信号 / 同坑点」单题
+ * 根据错题或关键词，同时在「我的题库」与「后台静默题库」中检索同类题。
+ *
+ * 【双池四维加权（任务 1.2）】
+ * 候选来自两处：
+ *   ① `pastPapers` 表（内置 16 题 + 用户手动录入）；
+ *   ② `bookPackages[].questionMeta` 的 687 条理科指纹储备题（排除原题本身）。
+ * 统一按 similarity.js 的四维加权计算 0–100% 综合相似度 `matchPct` 及命中明细：
+ *   模型重合 35% / 坑点与信号 35% / 方法与知识点 20% / 难度契合 10%。
+ *
+ * @param {{subject?: string|null, topic?: string, queryText?: string, fingerprint?: object|null,
+ *          tier?: string|number, limit?: number, minPct?: number, boost?: object,
+ *          includeReserve?: boolean, excludeIds?: Array<string>|Set<string>}} [opts]
+ * @returns {Promise<Array<{paper: object, score: number, matchPct: number, dims: object,
+ *          hits: string[], boosted: boolean, reasons: string[], isReserve: boolean}>>}
  */
-export async function findSimilarPastPapers({ subject = null, topic = '', queryText = '', tier = 'all', limit = 6 } = {}) {
+export async function findSimilarPastPapers({
+  subject = null,
+  topic = '',
+  queryText = '',
+  fingerprint = null,
+  tier = 'all',
+  limit = 6,
+  minPct = 1,
+  boost = null,
+  includeReserve = true,
+  excludeIds = [],
+  selfId = '',
+} = {}) {
+  const query = { subject, topic, queryText, fingerprint };
+  const excluded = excludeIds instanceof Set ? excludeIds : new Set(excludeIds || []);
+  // buildQueryFromProblem() 会带 selfId，检索时必须排除原题本身
+  if (selfId) excluded.add(selfId);
+
+  // ---------- 池 ①：pastPapers ----------
   const all = await db.getAll('pastPapers').catch(() => []);
   let pool = subject && subject !== 'all' ? all.filter((p) => p.subject === subject) : all;
   if (tier !== 'all' && tier !== null && tier !== undefined) {
     const tNum = normalizeTier(tier);
     pool = pool.filter((p) => normalizeTier(p.tier) === tNum);
   }
-  if (!pool.length) return [];
-
-  const cleanQuery = stripTex(queryText);
-  const qTopics = new Set([topic, ...inferTagsFromText(cleanQuery, subject)].filter(Boolean));
-  if (subject === 'physics') {
-    const pm = inferPhysicsModelKey({ title: queryText, topic });
-    if (pm && !pm.startsWith('其他')) qTopics.add(pm);
-  }
-  const qTerms = cleanQuery
-    .split(/[\s,，。、；;：:！？!?（）()【】\[\]→·]+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 2 && !/^\d+$/.test(s));
-  const qGrams = bigrams(`${topic} ${cleanQuery}`);
 
   const scored = [];
   for (const pp of pool) {
-    const reasons = [];
-    let score = 0;
+    if (pp?.id && excluded.has(pp.id)) continue;
+    const s = scoreCandidate(query, pp, { boost });
+    if (s.matchPct < minPct) continue;
+    scored.push({
+      paper: pp,
+      // 兼容既有「分数越高越优先」的排序口径（0–10），真实相似度看 matchPct
+      score: s.matchPct / 10,
+      matchPct: s.matchPct,
+      dims: s.dims,
+      hits: s.hits,
+      boosted: s.boosted,
+      reasons: s.reasons,
+      isReserve: false,
+    });
+  }
 
-    if (pp.topic && qTopics.has(pp.topic)) {
-      score += 4.2;
-      reasons.push(pp.subject === 'physics' ? `同模型：${pp.topic}` : `同专题：${pp.topic}`);
-    }
-
-    const modelText = pp.modelRole
-      ? `${pp.modelRole.main || ''} ${(pp.modelRole.supporting || []).join(' ')} ${(pp.modelRole.freeConditions || []).join(' ')}`
-      : '';
-    const processText = pp.processSplit
-      ? `${pp.processSplit.lines || ''} ${(pp.processSplit.events || []).join(' ')} ${pp.processSplit.graphRead || ''}`
-      : '';
-    const anchorText = stripTex(`${(pp.anchors || []).join(' ')} ${modelText} ${processText}`);
-    const pitText = stripTex((pp.pitfalls || []).join(' '));
-    const fullText = stripTex(`${pp.title} ${pp.stem} ${anchorText} ${pitText} ${(pp.toolSkeleton || []).join(' ')}`);
-
-    const anchorHits = qTerms.filter((w) => anchorText.includes(w));
-    if (anchorHits.length) {
-      score += anchorHits.length * 2.4;
-      reasons.push(
-        pp.subject === 'physics'
-          ? `同模型/条件：${anchorHits.slice(0, 2).join(' / ')}`
-          : `同信号：${anchorHits.slice(0, 2).join(' / ')}`
-      );
-    }
-
-    const pitHits = qTerms.filter((w) => pitText.includes(w));
-    if (pitHits.length) {
-      score += pitHits.length * 2.4;
-      reasons.push(`同坑点：${pitHits.slice(0, 2).join(' / ')}`);
-    }
-
-    const bodyHits = qTerms.filter((w) => fullText.includes(w)).length;
-    score += bodyHits * 0.9;
-
-    if (qGrams.size) {
-      const pg = bigrams(fullText);
-      let overlap = 0;
-      for (const g of qGrams) if (pg.has(g)) overlap++;
-      score += Math.min((overlap / Math.max(3, Math.min(qGrams.size, 8))) * 3, 3.5);
-    }
-
-    if (score >= 1.2) {
-      scored.push({
-        paper: pp,
-        score,
-        reasons: Array.from(new Set(reasons)).slice(0, 3),
-      });
+  // ---------- 池 ②：后台静默题库（687 条理科指纹储备题） ----------
+  if (includeReserve) {
+    try {
+      const reserve = await getReservePool({ subject });
+      for (const it of reserve) {
+        if (it?.id && excluded.has(it.id)) continue;
+        if (tier !== 'all' && tier !== null && tier !== undefined) {
+          const view = reserveItemToPaperView(it);
+          if (normalizeTier(view.tier) !== normalizeTier(tier)) continue;
+        }
+        const s = scoreCandidate(query, it, { boost });
+        if (s.matchPct < minPct) continue;
+        scored.push({
+          paper: reserveItemToPaperView(it),
+          score: s.matchPct / 10,
+          matchPct: s.matchPct,
+          dims: s.dims,
+          hits: s.hits,
+          boosted: s.boosted,
+          reasons: s.reasons,
+          isReserve: true,
+        });
+      }
+    } catch (err) {
+      // 【已修复】原实现引用了不存在的 subj / query 变量并被空 catch 静默吞掉，
+      // 导致 687 条指纹题从未进入匹配结果；现改为显式告警，不再吞错。
+      console.warn('[findSimilarPastPapers] 后台储备题库检索失败：', err);
     }
   }
 
-  // 同时纳入用户已导入「我的题库」的带基因指纹单题（40% 模型 + 35% 坑点/信号 + 15% 工具 + 10% 难度）
-  try {
-    const imported = (await db.getAll('problems').catch(() => []))
-      .filter((r) => r?.data?.fingerprint && inferSubject(r) === subj);
-    const qFp = query?.fingerprint || null;
-    for (const rec of imported) {
-      const fp = rec.data.fingerprint;
-      let hScore = 0;
-      const hReasons = [];
-      if (qFp) {
-        if (fp.leadModel && fp.leadModel === qFp.leadModel) { hScore += 30; hReasons.push(`同主角模型：${fp.leadModel}`); }
-        if ((fp.supportModels || []).some((m) => m === qFp.leadModel || (qFp.supportModels || []).includes(m))) {
-          hScore += 10;
-          hReasons.push('含共同配角接口');
-        }
-        const pitHit = (fp.pitfalls || []).some((p) => (qFp.pitfalls || []).some((qp) => p.includes(qp.slice(0, 4)) || qp.includes(p.slice(0, 4))));
-        if (pitHit) { hScore += 25; hReasons.push(`同坑点：${fp.pitfalls[0]}`); }
-        const sigHit = (fp.triggerSignals || []).some((s) => (qFp.triggerSignals || []).includes(s));
-        if (sigHit) { hScore += 10; hReasons.push('同触发信号'); }
-        const toolHit = (fp.tools || []).some((t) => (qFp.tools || []).includes(t));
-        if (toolHit) { hScore += 10; hReasons.push(`同工具：${fp.tools[0]}`); }
-        if (Math.abs((fp.difficulty || 3) - (qFp.difficulty || 3)) <= 1) hScore += 10;
-      } else {
-        const hay = stripTex(`${rec.title} ${fp.leadModel} ${fp.subPattern || ''} ${(fp.pitfalls || []).join(' ')} ${(fp.triggerSignals || []).join(' ')} ${fp.skeleton || ''}`);
-        const hits = qTerms.filter((w) => hay.includes(w));
-        hScore = hits.length * 14 + (fp.leadModel && query?.topic && fp.leadModel.includes(query.topic) ? 30 : 0);
-        if (hits.length) hReasons.push(`命中基因：${hits.slice(0, 2).join(' / ')}`);
-      }
-      if (hScore > 0) {
-        const roleTag = qFp && fp.leadModel === qFp.leadModel
-          ? ((fp.difficulty || 3) > (qFp.difficulty || 3) ? '🚀 进阶变式' : '🎯 同坑巩固')
-          : '🎭 换皮迁移';
-        scored.push({
-          paper: {
-            id: rec.id,
-            subject: subj,
-            year: '',
-            region: rec.data?.meta?.source || '导入题库',
-            tier: Math.min(3, Math.max(1, Math.round((fp.difficulty || 3) / 1.5))),
-            topic: fp.leadModel,
-            title: rec.title,
-            stem: (rec.data?.problem?.sentences || []).map((s) => s.text).join('\n'),
-            modelRole: { main: fp.leadModel, supporting: fp.supportModels || [], freeConditions: fp.triggerSignals || [] },
-            pitfalls: fp.pitfalls || [],
-            toolSkeleton: fp.tools || [],
-            anchors: fp.triggerSignals || [],
-            idea: fp.skeleton || '',
-            fingerprint: fp,
-          },
-          score: hScore / 8,
-          matchPct: Math.min(99, Math.round(hScore)),
-          variantRole: roleTag,
-          reasons: [roleTag, ...hReasons].slice(0, 3),
-        });
-      }
-    }
-  } catch { /* ignore */ }
-
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, limit);
+  scored.sort((a, b) => b.matchPct - a.matchPct || b.score - a.score);
+  return Number.isFinite(limit) && limit > 0 ? scored.slice(0, limit) : scored;
 }
 
 /**
@@ -486,7 +493,12 @@ export async function loadBundledPilotBank() {
 }
 
 /**
- * 从一道错题记录抽取检索特征，一键匹配「我的题库」同类题
+ * 从一道错题记录抽取检索特征，一键匹配「我的题库 + 后台静默题库」同类题。
+ *
+ * @param {object} problemData 题目 data（problems 表记录的 .data）
+ * @returns {{subject: string, topic: string, fingerprint: object|null, queryText: string,
+ *            selfId: string, knowledgePoints: string[]}}
+ *   `selfId` 用于检索时排除原题本身；`knowledgePoints` 供四维打分的方法/知识点维度使用。
  */
 export function buildQueryFromProblem(problemData) {
   const meta = problemData?.meta || {};
@@ -495,10 +507,18 @@ export function buildQueryFromProblem(problemData) {
     subject === 'physics' ? inferPhysicsModelKey({ data: problemData }) : (meta.modules || [])[0] || '';
   const mb = problemData?.mathBook;
   const fp = problemData?.fingerprint;
+  // 知识点三路兜底：指纹 → mathBook → 选择题方法总结
+  const knowledgePoints = [
+    ...(Array.isArray(fp?.knowledgePoints) ? fp.knowledgePoints : []),
+    ...(Array.isArray(mb?.knowledgePoints) ? mb.knowledgePoints : []),
+    ...(Array.isArray(problemData?.choice?.methodSummary?.knowledge) ? problemData.choice.methodSummary.knowledge : []),
+  ]
+    .map((s) => String(s || '').trim())
+    .filter(Boolean);
   const parts = [
     meta.title || '',
     ...(meta.modules || []),
-    ...(mb?.knowledgePoints || []),
+    ...knowledgePoints,
     ...(mb?.anchors || []).map((a) => `${a.cue} ${a.translation}`),
     ...(mb?.pitfalls || []),
     ...(fp?.triggerSignals || []),
@@ -509,5 +529,12 @@ export function buildQueryFromProblem(problemData) {
     ...(problemData?.choice?.modeling?.features || []),
     problemData?.choice?.modeling?.motherModel || '',
   ];
-  return { subject, topic, fingerprint: fp || null, queryText: parts.filter(Boolean).join(' ') };
+  return {
+    subject,
+    topic,
+    fingerprint: fp || null,
+    queryText: parts.filter(Boolean).join(' '),
+    selfId: meta.id || problemData?.id || '',
+    knowledgePoints: [...new Set(knowledgePoints)],
+  };
 }

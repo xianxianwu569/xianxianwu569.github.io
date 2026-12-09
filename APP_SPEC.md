@@ -135,6 +135,43 @@
 - **后台储备题隔离**：`isReserve: true` 的储备题不进四轮复习、不进前台错题列表、不进认知自测本、不计入任何前台统计；未标记的历史数据一律视为前台题，避免误伤。
 - 顶部高亮展示「今日待复习」队列；点击 **`立即复习`** 进入**无剧透重测模式**（隐藏原解析与标注，仅展示清爽题面，完成后点击「独立做对·过关 +1」进入下一轮，或点击「卡壳重看·重置本轮」回到精析页复盘）。
 
+### 9.2.1 屡错雷达（`weakness_stats`）
+- **统计口径**：只统计前台数据（`isReserve !== true`）。每道前台错题本身计 1 次出错；`progress.mistakes[]` 每条审题踩坑 +1；`reviews.history[]` 中 `result === 'reset'`（四轮复习做错）每条 +1。
+- **聚合维度**：`leadModel`（主角模型）、`pitfalls`（坑点）、`knowledgePoints`（知识点）。
+- **阈值**：默认累计 `>= 2` 次即标记为「高频顽固点」，可在设置抽屉「屡错雷达」中切换为 `3` 次。
+- **预警横幅**：错题本顶部与错题详情页展示（如 `⚠️【斜面滑块 · 漏F=mgsinα静摩擦为零】已累计出错 3 次，点击开启五阶专项闯关`），点击直接呼出五阶闯关抽屉。
+- **定向权重联动**：检索打分时自动拉高顽固点权重 —— 候选题命中顽固**坑点**时坑点维度直接拉满（35/35），命中顽固**模型**加 0.35、命中顽固**知识点**加 0.3（均封顶 1.0）。
+- 实现：`src/core/weakness-stats.js`（纯函数 `aggregateWeakness` / `getBoostSets` / `buildWarnings` / `getWarningsForProblem`）。
+
+### 9.2.2 五阶单题动态闯关
+- **入口**：错题卡「练同类题」、物理模型诊断「刷该模型同类题」、屡错预警横幅。
+- **五阶分桶**：以题目 `difficulty`（1–5 级）为主轴分入 **一阶（基础筑基）～ 五阶（压轴通关）**。因后台储备题的 `difficulty` 实测只有 2 / 3 / 4 三档，采用「全局按难度升序 → 同难度内按相似度降序 → 按分位切 5 段」，保证**跨阶难度单调不降**且五阶题量均衡；**每一阶内部严格按综合相似度 `matchPct` 从高到低排序**。
+- **一次只出 1 题**：默认从一阶开始，每次只展示当前阶梯匹配度最高且未做过的 1 道题。
+- **进度切换条**：顶部 1～5 阶横向切换条（手机端横向顺滑滚动、绝不换行），标出每阶剩余可练题数，**可随时手动跳转到任意阶梯**。
+- **反馈按钮**：
+  - **「我做对了 → 升下一阶」**：本题标记为「已击穿」并**继续隐藏在后台**（仅写 `localStorage` 键 `siyan_ladder_cleared_v1`，绝不污染前台错题本），自动晋升至下一阶并弹出该阶匹配度最高的 1 题；完成第五阶提示五阶全部通关。
+  - **「我做错了 → 本阶再练一题」**：留在当前阶梯，立即抽出同阶下一道匹配度最高的未做题。
+  - **「收入错题本并加入四轮复习」**：调用 `savePastPaperToWrongBank()` → `db.saveProblem({ isReserve: false })` → `enrollToFourRoundReview()`。
+- **透明展示**：卡片顶部展示当前阶梯、`相似度 XX%`、来源徽章（历年真题 / 同步练习 / 教辅精选 / 曾经做过的练习题 / AI 现场改编）、命中标签；可折叠展开**「查看指纹与相似度细账」**（原题与本题的去壳骨架、坑点命中并排对比 + 四维得分明细）。
+- **空阶诚实兜底**：某阶已无未做过的匹配题时，诚实提示「本阶后台题库暂缺 / 已刷完」，并提供**「跳至下一个有题的阶梯」**与**「由 AI 按本阶难度现场改编 1 题」**两个按钮，**绝不拿无关题硬凑**。
+- 实现：`src/core/ladder.js`（纯函数分桶与状态机）、`src/views/library/similar-card.js` → `openLadderPracticeModal()`。
+- **与三阶讲义并存**：`openSimilarPracticeModal()`（一次 3 题 · 三阶 · 可勾选打印）保持不变，供「全部同类题库」标签页使用。
+
+### 9.2.3 四维加权相似度与后台静默题库
+- **双池检索**：`findSimilarPastPapers()` 同时检索 ① `pastPapers` 表（内置 16 题 + 用户录入）；② 后台静默题库的 687 条理科指纹储备题（`assets/bank/full_md_books.json` → `bookPackages[].questionMeta`，物理 485 + 数学 202），并**排除原题本身**。
+- **四维加权**（`src/core/similarity.js`，输出 0–100% 的 `matchPct` 与命中明细）：
+
+  | 维度 | 权重 | 判定依据 |
+  |---|---|---|
+  | 主/配角模型重合度 | 35% | `leadModel` + `supportModels` |
+  | 坑点与屡错命中度 | 35% | `pitfalls` + `triggerSignals`（命中顽固坑点时直接拉满） |
+  | 核心方法与知识点 | 20% | `tools` + `knowledgePoints` |
+  | 难度契合度 | 10% | `difficulty` 差值（查询难度未知时给中性分 0.5） |
+
+- **来源类型**：`SOURCE_TYPES = ['历年真题', '同步练习', '教辅精选', '曾经做过的练习题']`。后台储备题平时在前台完全隐藏，仅在点类似题按钮或后台题库管理入口可见。
+- **只读铁律**：储备题**永不写入 `problems` / `reviews` / `cards` 任何表**，因此 `isReserve` 隔离链路无需改动即天然成立。实现见 `src/core/reserve-bank.js`。
+- **理科深度指纹 Prompt**：`src/core/workbook.js` → `buildStemFingerprintPrompt()`，严格对齐 687 条现有指纹结构（`leadModel` / `supportModels` / `subPattern` / `tools` / `pitfalls` / `triggerSignals` / `crossCuts` / `difficulty` 1–5 / `skeleton` **强制去壳化**——剥除人名与生活场景外壳），并补齐现有数据缺失的 `examOrigin`（真题 / 模考出处）与 `knowledgePoints`（知识点）。理科指纹全部字段纳入 `MAX_FINGERPRINT_CHARS = 300` 字校验（`calcFingerprintChars()` / `validateStemFingerprint()`）。
+
 ### 9.3 「认知自测本」（跨题要点遮挡记忆）
 - 每拆解完一道题，JSON 自动提炼 3–6 条高价值问答存入 `reviewCards[]`，按 **`原理类` / `方法类` / `思想动机类`** 归类并关联来源题目。
 - 界面支持按分类筛选、顶部 **`一键遮住全部答案 / 显示全部答案`** 开关、点击单条卡片局部翻开自测、标记「已熟记」，并支持全选/勾选导出为**考前速记自测 PDF**。
@@ -161,3 +198,23 @@
 
 ### 10.3 一键导出离线单文件 HTML
 每道题的学习页顶部提供「导出离线 HTML」按钮，将当前题目的 JSON、Base64 原图与纯净交互引擎打包下载为单个自包含 `.html` 文件，无需 API Key、无需联网即可在手机或 GitHub Pages 永久交互复习。
+---
+
+## 11. 待办交接备忘
+
+### 11.1 后台题库数据债（2026-12-09 核对实测）
+以下为 `assets/bank/full_md_books.json` 中 687 条理科指纹储备题（物理 485 + 数学 202）的**实测数据现状**，后续批次处理时无需重新全库盲扫：
+
+1. **约 600 道物理题待绑定本地 MinerU 原图**：`vectorSvg` 字段 678/687 为 `null`，且 `assets/bank/phy_raw/` 目录当前不存在，题干中的 `![](...)` 原图引用全部失效。**后续用纯本地 Python 脚本批量压缩匹配，不消耗大模型积分。**
+   - 现状处理：`reserve-bank.js` 的 `splitStemAndAnalysis()` 已在展示层剥离失效原图引用并计入 `missingImages`，闯关卡片会提示「原题含 N 张 MinerU 原图，尚未绑定到本地」。
+2. **物理 485 条中 476 条 `skeleton` 退化为页码注释**（如 `"<!--第136页-->"`），仅 9 条有真去壳骨架；数学 202 条全部有效。
+   - 现状处理：`isDegenerateSkeleton()` 识别后清空骨架并打 `skeletonMissing: true`；指纹细账里诚实标注「骨架待补」，**其余三维打分照常进行**（不拿标题或题干硬凑骨架）。
+   - 建议后续用 `buildStemFingerprintPrompt()` 重新生成这 476 条的骨架。
+3. **`knowledgePoints` 与 `examOrigin` 字段 687 条全部缺失**。现状处理：规范化时补为安全空值，**不伪造内容**；`buildStemFingerprintPrompt()` 已要求新生成的指纹补齐这两个字段。
+4. **`difficulty` 只有 2 / 3 / 4 三档**（5 / 542 / 140 条），**没有 1 和 5**。现状处理：五阶分桶改为「难度单调 + 分位等分」，保证五阶都不空。若后续补齐 1 与 5 档，可改回严格映射。
+5. **`subPattern` 实为章节名**（如「第五章 万有引力定律」），非解题子模式。`buildStemFingerprintPrompt()` 已明确禁止再填章节名。
+
+### 11.2 代码侧已知缺陷（本次未改）
+1. **`inferPhysicsModelKey()` 关键词误判**：按词表顺序做包含匹配，「斜面滑块」会先命中「板块相对滑动」的关键词「滑块」而被误判。`weakness-stats.js` 已改为优先取 `meta.modules[0]`，但 `bank.js` 的「物理错题按模型聚合诊断」仍直接调用该函数，存在同样误判。
+2. **`--clay` CSS 变量未定义**：`assets/css/library.css` 与 `engine-calc.css` 多处使用 `var(--clay)`，但 `tokens.css` 中无该定义，颜色会回退为继承值。属既有缺陷，本次未改动。
+3. **Supabase `siyan_push` 未做条件写入**：并发保护仅靠「提交前复查版本号」，存在极小时间窗；彻底解决需服务端加 `WHERE sync_version = expected` 乐观锁。

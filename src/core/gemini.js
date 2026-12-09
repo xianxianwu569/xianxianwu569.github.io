@@ -198,6 +198,127 @@ export async function generateProblemViaApi({
 }
 
 /**
+ * 6. 五阶闯关「本阶后台题库暂缺」时，按本阶难度现场改编 1 题（任务 4.3）
+ *
+ * 只产出**题面 + 去壳骨架 + 坑点**，不产出完整剥茧 JSON —— 闯关场景要的是裸题，
+ * 解析留给用户自己做，避免剧透。
+ *
+ * @param {{subject?: string, level?: number, leadModel?: string, pitfalls?: string[],
+ *          tools?: string[], skeleton?: string, difficulty?: number, signal?: AbortSignal}} [opts]
+ * @returns {Promise<{ok: boolean, item?: object, error?: string, prompt?: string}>}
+ */
+export function buildVariantPrompt({
+  subject = 'physics',
+  level = 1,
+  leadModel = '',
+  pitfalls = [],
+  tools = [],
+  skeleton = '',
+  difficulty = 3,
+} = {}) {
+  const subjLabel = getSubjectLabel(subject);
+  return `你是${subjLabel}命题专家。请**按指定难度现场改编 1 道新题**，用于学生做错同类题后的阶梯闯关。
+
+【本阶要求】
+- 阶梯：第 ${level} 阶（共 5 阶，一阶最基础，五阶为压轴）
+- 目标难度：${difficulty} 级（1–5）
+- 必须沿用的主角模型：${leadModel || '与原题相同'}
+- 必须命中的坑点：${(pitfalls || []).join('；') || '与原题同类'}
+- 必须用到的方法：${(tools || []).join('；') || '与原题同类'}
+${skeleton ? `- 原题去壳骨架（供你参照结构，**严禁照抄**）：${skeleton}` : ''}
+
+【硬性要求】
+1. 只出 1 道题，题面自洽、条件充分、可独立求解。
+2. 严禁出现人名与生活场景外壳（如「小明」「某快递员」），直接用物理 / 数学对象描述。
+3. 不要给出答案、解析或提示 —— 学生要自己独立完成。
+4. skeleton 字段写 20–60 字去壳骨架。
+5. difficulty 必须是 1–5 的整数，且与本阶目标难度一致。
+
+请只返回合法 JSON：
+{
+  "title": "8-15字标题",
+  "stem": "完整题面（可含 LaTeX，命令用双反斜杠转义）",
+  "difficulty": ${difficulty},
+  "fingerprint": {
+    "leadModel": "主角模型",
+    "supportModels": [],
+    "subPattern": "子模式",
+    "tools": ["核心方法"],
+    "pitfalls": ["具体坑点"],
+    "triggerSignals": ["触发信号"],
+    "crossCuts": [],
+    "knowledgePoints": ["知识点"],
+    "skeleton": "去壳骨架"
+  }
+}`;
+}
+
+/**
+ * 调用 API 现场改编 1 题。
+ * 免 API 模式下返回 `{ ok: false, needPaste: true, prompt }`，由界面提供「复制提示词」入口。
+ */
+export async function generateVariantViaApi(opts = {}) {
+  const prompt = buildVariantPrompt(opts);
+  const cfg = settings.get();
+  if (!cfg.apiKey) {
+    return { ok: false, needPaste: true, prompt, error: '尚未配置 Gemini API Key，可复制提示词到 Gemini 网页版手动生成' };
+  }
+
+  const res = await callGemini({
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    responseMimeType: 'application/json',
+    temperature: 0.5,
+    signal: opts.signal,
+  });
+  if (!res.ok) return { ...res, prompt };
+
+  let parsed;
+  try {
+    parsed = JSON.parse(extractBalancedJson(res.raw));
+  } catch (err) {
+    return { ok: false, error: `改编题 JSON 解析失败：${err.message}`, raw: res.raw, prompt };
+  }
+
+  const fp = parsed.fingerprint || {};
+  return {
+    ok: true,
+    prompt,
+    item: {
+      id: `ai-variant-${Date.now().toString(36)}`,
+      subject: opts.subject || 'physics',
+      title: String(parsed.title || 'AI 现场改编题').trim(),
+      stem: String(parsed.stem || '').trim(),
+      sourceType: 'AI 现场改编',
+      isReserve: true,
+      transient: true,
+      isAiVariant: true,
+      topic: fp.leadModel || opts.leadModel || '',
+      modelRole: { main: fp.leadModel || opts.leadModel || '', supporting: fp.supportModels || [], freeConditions: fp.triggerSignals || [] },
+      pitfalls: fp.pitfalls || [],
+      toolSkeleton: fp.tools || [],
+      anchors: fp.triggerSignals || [],
+      idea: fp.skeleton || '',
+      answer: '',
+      analysis: '',
+      fingerprint: {
+        subject: opts.subject || 'physics',
+        leadModel: fp.leadModel || opts.leadModel || '',
+        supportModels: fp.supportModels || [],
+        subPattern: fp.subPattern || '',
+        tools: fp.tools || [],
+        pitfalls: fp.pitfalls || [],
+        triggerSignals: fp.triggerSignals || [],
+        crossCuts: fp.crossCuts || [],
+        knowledgePoints: fp.knowledgePoints || [],
+        examOrigin: 'AI 现场改编',
+        skeleton: fp.skeleton || '',
+        difficulty: Math.max(1, Math.min(5, Number(parsed.difficulty || opts.difficulty || 3))),
+      },
+    },
+  };
+}
+
+/**
  * 3. 定向意见局部修订（APP_SPEC §8.1）
  */
 export async function reviseProblemViaApi({ problemData, instruction, imageBlob = null, signal } = {}) {

@@ -14,6 +14,9 @@ import { openModal } from '../../components/modal.js';
 import { openLightbox } from '../../components/lightbox.js';
 import { openProblemsPrintModal } from '../../core/print-engine.js';
 import { exportOfflineHtml } from '../../core/offline-export.js';
+import { loadWeaknessStats, getWarningsForProblem } from '../../core/weakness-stats.js';
+import { buildQueryFromProblem } from '../../core/past-papers.js';
+import { openLadderPracticeModal } from './similar-card.js?v=6';
 
 export async function renderProblemDetailView(rootEl, { id }) {
   const rec = await db.get('problems', id);
@@ -113,6 +116,43 @@ export async function renderProblemDetailView(rootEl, { id }) {
 
   const mistakes = progress?.mistakes || [];
 
+  // 屡错雷达预警横幅（任务 3.2）：本题命中的高频顽固点
+  const weaknessStats = await loadWeaknessStats();
+  const myWarnings = getWarningsForProblem(rec, weaknessStats);
+  const weaknessBanner = myWarnings.length
+    ? h(
+        'div',
+        { className: 'weakness-banner', 'data-testid': 'detail-weakness-banner', role: 'status' },
+        h(
+          'div',
+          { className: 'weakness-banner-text' },
+          h('span', { className: 'weakness-banner-icon' }, '⚠️'),
+          h(
+            'span',
+            null,
+            myWarnings
+              .slice(0, 2)
+              .map((w) => `【${w.name}】已累计出错 ${w.count} 次`)
+              .join('；')
+          )
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'btn btn-primary btn-sm',
+            'data-testid': 'detail-weakness-cta',
+            onClick: () =>
+              openLadderPracticeModal({
+                title: `专项闯关 · ${myWarnings[0].name}`,
+                query: buildQueryFromProblem(rec.data),
+              }),
+          },
+          '点击开启五阶专项闯关'
+        )
+      )
+    : null;
+
   const delBtn = rec.isDemo
     ? h('span', { className: 'pill pill-line', title: '内置示范题随站点提供，不可删除' }, '内置示范题不可删除')
     : h(
@@ -147,6 +187,7 @@ export async function renderProblemDetailView(rootEl, { id }) {
     'div',
     { className: 'container lib-page detail-page' },
     h('div', { className: 'page-head' }, h('a', { href: '#/library/bank', className: 'back-link' }, h('span', { html: icon('arrowLeft'), style: { display: 'inline-flex' } }), '返回我的题库'), delBtn),
+    weaknessBanner,
     h(
       'section',
       { className: 'card card-pad stack' },

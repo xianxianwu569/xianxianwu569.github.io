@@ -883,3 +883,248 @@
   .sim-sheet-stem { font-size: 14.5px; line-height: 1.85; }
   .sim-batch-footer { padding: 14px 15px; }
 }
+
+/* ============================================================================
+ * 五阶单题动态闯关（任务 4）+ 屡错雷达预警横幅（任务 3）
+ * ========================================================================== */
+
+/* ---- 1～5 阶进度切换条：390px 手机端横向顺滑滚动、绝不换行 ---- */
+.ladder-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 12px 24px;
+  background: var(--paper-2);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+}
+.ladder-bar::-webkit-scrollbar { height: 4px; }
+.ladder-bar::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
+
+.ladder-step {
+  flex: 0 0 auto;
+  min-width: 96px;
+  min-height: var(--tap);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink-2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .16s var(--ease), background .16s var(--ease), color .16s var(--ease);
+}
+.ladder-step:hover { border-color: var(--line-2); }
+.ladder-step-name { font-size: 14px; font-weight: 800; color: var(--ink); }
+.ladder-step-n { font-size: 11.5px; color: var(--ink-3); }
+.ladder-step.is-on {
+  border-color: var(--pine);
+  background: var(--pine-soft);
+  color: var(--pine);
+}
+.ladder-step.is-on .ladder-step-name { color: var(--pine); }
+.ladder-step.is-on .ladder-step-n { color: var(--pine); }
+.ladder-step.is-empty { opacity: .62; }
+.ladder-step.is-empty .ladder-step-n { color: var(--err); }
+
+/* 五阶色阶（由易到难，逐步加深） */
+.ladder-step.is-ladder1 { border-left: 3px solid #4A7D58; }
+.ladder-step.is-ladder2 { border-left: 3px solid #386B8C; }
+.ladder-step.is-ladder3 { border-left: 3px solid #C88A2B; }
+.ladder-step.is-ladder4 { border-left: 3px solid #B87A28; }
+.ladder-step.is-ladder5 { border-left: 3px solid #B5493A; }
+
+/* ---- 单题卡片 ---- */
+.ladder-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-1);
+}
+.ladder-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.ladder-hits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.ladder-hit {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--chip);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.ladder-hit.is-boosted {
+  background: var(--crit-bg);
+  border-color: var(--crit-bar);
+  color: #8A5E14;
+  font-weight: 700;
+}
+.ladder-title {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.ladder-stem {
+  font-size: 15px;
+  line-height: 1.9;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ladder-note {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-left: 3px solid var(--crit-bar);
+  background: var(--crit-bg);
+  border-radius: var(--radius-xs);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: #8A5E14;
+}
+.ladder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line-2);
+}
+.ladder-actions .btn { min-height: var(--tap); }
+
+/* ---- 指纹与相似度细账 ---- */
+.ladder-fp-fold { margin-top: 14px; }
+.ladder-fp-body { padding: 12px 14px; }
+.ladder-fp-cap {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pine);
+  letter-spacing: .03em;
+  margin-bottom: 8px;
+}
+.ladder-fp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 1.6;
+  table-layout: fixed;
+}
+.ladder-fp-table th,
+.ladder-fp-table td {
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+.ladder-fp-table thead th {
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.ladder-fp-table th[scope='row'] {
+  width: 24%;
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.ladder-fp-table.is-dim th[scope='row'] { width: 34%; }
+.ladder-fp-table.is-dim td:nth-child(2) { width: 16%; font-weight: 700; color: var(--pine); }
+.ladder-fp-cell { color: var(--ink); }
+.ladder-fp-table tr.is-warn td { background: var(--crit-bg); color: #8A5E14; }
+.ladder-fp-table tr.is-boosted th[scope='row'] { color: #8A5E14; background: var(--crit-bg); }
+
+/* ---- 空阶诚实兜底 ---- */
+.ladder-empty {
+  background: var(--card);
+  border: 1px dashed var(--line-2);
+  border-radius: var(--radius);
+  padding: 28px 22px;
+  text-align: center;
+}
+.ladder-empty-title {
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+.ladder-empty p { margin: 0 auto 16px; max-width: 46em; font-size: 13.5px; line-height: 1.75; }
+.ladder-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ---- 屡错雷达预警横幅 ---- */
+.weakness-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border: 1px solid #EBD7B4;
+  border-left: 4px solid var(--crit-bar);
+  border-radius: var(--radius-sm);
+  background: var(--crit-bg);
+}
+.weakness-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 240px;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: #7A5412;
+}
+.weakness-banner-icon { flex: 0 0 auto; font-size: 15px; }
+.weakness-banner .btn { flex: 0 0 auto; min-height: var(--tap); }
+
+/* ---- 手机端（390px 等）适配 ---- */
+@media (max-width: 640px) {
+  .ladder-bar {
+    padding: 10px 14px;
+    gap: 6px;
+  }
+  .ladder-step { min-width: 78px; padding: 7px 10px; }
+  .ladder-step-name { font-size: 13px; }
+  .ladder-card { padding: 16px 14px; }
+  .ladder-title { font-size: 16.5px; }
+  .ladder-stem { font-size: 14.5px; line-height: 1.85; }
+  .ladder-actions { flex-direction: column; align-items: stretch; }
+  .ladder-actions .btn { width: 100%; }
+  .ladder-fp-table { font-size: 11.5px; }
+  .ladder-fp-table th, .ladder-fp-table td { padding: 5px 6px; }
+  .weakness-banner { padding: 10px 12px; }
+  .weakness-banner .btn { width: 100%; }
+}

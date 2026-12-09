@@ -20,6 +20,8 @@ const DEFAULTS = {
   model: 'gemini-4-neon',
   baseUrl: DEFAULT_BASE_URL,
   showAnnotations: true,
+  /** 屡错雷达阈值：累计出错达到该次数即标记为「高频顽固点」（仅支持 2 或 3） */
+  weaknessThreshold: 2,
 };
 
 function readRaw() {

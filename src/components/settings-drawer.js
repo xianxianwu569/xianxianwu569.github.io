@@ -269,6 +269,13 @@ export function openSettingsDrawer() {
     '测试连接'
   );
 
+  const thresholdSelect = h(
+    'select',
+    { className: 'input', 'aria-label': '高频顽固点判定阈值', 'data-testid': 'weakness-threshold' },
+    h('option', { value: '2', selected: (settings.get().weaknessThreshold || 2) !== 3 }, '累计出错 ≥ 2 次（默认）'),
+    h('option', { value: '3', selected: (settings.get().weaknessThreshold || 2) === 3 }, '累计出错 ≥ 3 次（更严格）')
+  );
+
   const saveBtn = h(
     'button',
     {
@@ -280,6 +287,7 @@ export function openSettingsDrawer() {
           apiKey: keyInput.value.trim(),
           model: mdl,
           baseUrl: baseUrlInput.value.trim() || DEFAULT_BASE_URL,
+          weaknessThreshold: Number(thresholdSelect.value) === 3 ? 3 : 2,
         });
         const sk = syncKeyInput.value.trim() || 'siyan-2026';
         setSyncConfig({ syncKey: sk });
@@ -403,6 +411,17 @@ export function openSettingsDrawer() {
           '导入与恢复均采用「只并集、不覆盖」策略，绝不会删除本机已有数据。'
         ),
         backupImportInput
+      ),
+      h(
+        'div',
+        { style: { marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed var(--line-2)' } },
+        h('div', { className: 'field-label', style: { marginBottom: '8px' } }, '屡错雷达'),
+        h('label', { className: 'field' }, h('span', { className: 'field-label' }, '高频顽固点判定阈值'), thresholdSelect),
+        h(
+          'div',
+          { className: 'field-help', style: { marginTop: '6px' } },
+          '某个模型 / 坑点 / 知识点累计出错达到该次数即标记为「高频顽固点」，会在错题本与详情页弹出预警横幅，并在类似题检索时自动拉高该坑点的匹配权重。'
+        )
       ),
       h(
         'div',

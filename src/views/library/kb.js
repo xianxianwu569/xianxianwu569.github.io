@@ -18,7 +18,7 @@ import {
   sortByPriority,
   renderSheetQuestionItem,
   openSimilarPracticeModal,
-} from './similar-card.js?v=5';
+} from './similar-card.js?v=6';
 import { toast } from '../../components/toast.js';
 import { foregroundOnly } from '../../core/review-enroll.js';
 import { openModal } from '../../components/modal.js';

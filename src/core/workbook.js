@@ -12,14 +12,83 @@ import { openPdf, inspectPdfDensity, extractPdfPagesWithLayout } from './pdf.js'
 
 export const MAX_FINGERPRINT_CHARS = 300;
 
+/**
+ * 理科指纹（物理 / 数学）纳入字数统计的字段。
+ * 与 `assets/bank/full_md_books.json` 现有 687 条指纹结构同构。
+ */
+export const STEM_FINGERPRINT_FIELDS = Object.freeze([
+  'leadModel',
+  'supportModels',
+  'subPattern',
+  'tools',
+  'pitfalls',
+  'triggerSignals',
+  'crossCuts',
+  'knowledgePoints',
+  'skeleton',
+  'examOrigin',
+]);
+
+/**
+ * 统计指纹总字数（不含空白）。
+ *
+ * 同时覆盖两套结构：
+ * - 文科（语文 / 英语）：genre / abilityTags / pitfalls / corePoint；
+ * - 理科（物理 / 数学）：STEM_FINGERPRINT_FIELDS 全部字段。
+ * 另一套结构缺失的字段计 0，因此既有文科指纹的字数结果**完全不变**。
+ *
+ * @param {object} fp
+ * @returns {number}
+ */
 export function calcFingerprintChars(fp = {}) {
   const parts = [
+    // ---- 文科四项（既有口径，保持不变） ----
     String(fp.genre || ''),
     Array.isArray(fp.abilityTags) ? fp.abilityTags.join('') : '',
     Array.isArray(fp.pitfalls) ? fp.pitfalls.join('') : '',
     String(fp.corePoint || ''),
+    // ---- 理科字段（新增） ----
+    String(fp.leadModel || ''),
+    Array.isArray(fp.supportModels) ? fp.supportModels.join('') : '',
+    String(fp.subPattern || ''),
+    Array.isArray(fp.tools) ? fp.tools.join('') : '',
+    Array.isArray(fp.triggerSignals) ? fp.triggerSignals.join('') : '',
+    Array.isArray(fp.crossCuts) ? fp.crossCuts.join('') : '',
+    Array.isArray(fp.knowledgePoints) ? fp.knowledgePoints.join('') : '',
+    String(fp.skeleton || ''),
+    String(fp.examOrigin || ''),
   ];
   return parts.join('').replace(/\s+/g, '').length;
+}
+
+/**
+ * 校验一条理科指纹是否合规（同构 + 去壳 + 字数）。
+ *
+ * @param {object} fp
+ * @param {{maxChars?: number}} [opts]
+ * @returns {{ok: boolean, charCount: number, issues: string[]}}
+ */
+export function validateStemFingerprint(fp = {}, { maxChars = MAX_FINGERPRINT_CHARS } = {}) {
+  const issues = [];
+  const charCount = calcFingerprintChars(fp);
+
+  if (!String(fp.leadModel || '').trim()) issues.push('缺少 leadModel（主角模型）');
+  if (!Array.isArray(fp.pitfalls) || !fp.pitfalls.length) issues.push('缺少 pitfalls（至少 1 个坑点）');
+  if (!Array.isArray(fp.tools) || !fp.tools.length) issues.push('缺少 tools（至少 1 个核心方法）');
+
+  const d = Number(fp.difficulty);
+  if (!Number.isInteger(d) || d < 1 || d > 5) issues.push('difficulty 必须是 1–5 的整数');
+
+  const sk = String(fp.skeleton || '').trim();
+  if (!sk) {
+    issues.push('缺少 skeleton（去壳骨架）');
+  } else if (/^<!--[\s\S]*-->$/.test(sk)) {
+    issues.push('skeleton 是退化的页码注释，不是去壳骨架');
+  }
+
+  if (charCount > maxChars) issues.push(`指纹总字数 ${charCount} 超过上限 ${maxChars}`);
+
+  return { ok: issues.length === 0, charCount, issues };
 }
 
 /**
@@ -584,6 +653,151 @@ export function applyFingerprintsToQuestions(questions, fpItems = []) {
         ...q.meta,
         difficulty: Math.max(1, Math.min(5, Number(hit.difficulty || q.meta.difficulty || 3))),
       },
+      fingerprint: nextFp,
+    };
+  });
+}
+
+/* ==================== 理科（物理 / 数学）深度指纹 Prompt ==================== */
+
+/**
+ * 生成理科（物理 / 数学）深度指纹拆解 Prompt。
+ *
+ * 【为什么需要它】
+ * 仓库里原本只有服务语文 / 英语的 `buildLiberalFingerprintPrompt()`；
+ * `assets/bank/full_md_books.json` 中 687 条理科指纹是随数据文件预置的，
+ * 其生成规则（是否强制去壳、是否限制字数）**无法从代码复核**。
+ * 本函数把该规则补齐进仓库，使后续新拆解的理化 / 数学题与现有 687 条同构。
+ *
+ * 【同构约束】输出字段必须与 687 条现有指纹一一对应：
+ *   leadModel / supportModels / subPattern / tools / pitfalls / triggerSignals /
+ *   crossCuts / difficulty(1–5) / skeleton
+ * 并补齐现有 687 条**缺失**的两个字段：examOrigin（真题 / 模考出处）与 knowledgePoints（知识点）。
+ *
+ * 【去壳化铁律】skeleton 必须剥除人名与生活场景外壳，只保留物理 / 数学结构本身。
+ *   例：「小明站在倾角 α 的斜面上推箱子」→ 「倾角 α 斜面物块受沿斜面向上的力 F 静止，
+ *   求静摩擦方向与大小范围」。
+ *
+ * 【字数校验】整条指纹（STEM_FINGERPRINT_FIELDS 全部字段之和，去空白）
+ *   严格 <= MAX_FINGERPRINT_CHARS（300 字），由 `validateStemFingerprint()` 复核。
+ *
+ * @param {{bookName?: string, subject?: string, questions?: Array}} [opts]
+ * @returns {string}
+ */
+export function buildStemFingerprintPrompt({ bookName = '', subject = 'physics', questions = [] } = {}) {
+  const subjLabel = subject === 'math' ? '高中数学' : '高中物理';
+  const qText = (Array.isArray(questions) ? questions : [])
+    .map((q) => {
+      const page = q.location?.printedPage ?? q.printedPage ?? '?';
+      const num = q.location?.questionNum ?? q.questionNum ?? '?';
+      return `【题ID: ${q.id} | 印刷第${page}页 第${num}题】\n${q.stem || ''}`;
+    })
+    .join('\n\n');
+
+  return `你是${subjLabel}教研专家。请为下面从教辅《${bookName}》提取的每道题目生成**深度基因指纹**，
+字段结构必须与既有题库完全同构，且**整条指纹总字数严格 <= ${MAX_FINGERPRINT_CHARS} 字**（去空白后计），
+严禁长篇抄写原文或冗长解析。
+
+【字段定义（缺一不可）】
+1. leadModel：主角模型（受控词表，如「斜面滑块」「导轨棒与线框」「导数-切线与公切线」）。必填。
+2. supportModels：配角 / 接口模型数组，无则填 []。
+3. subPattern：本题在主角模型下的**子模式**（如「静摩擦多解」「极值点偏移」）。
+   注意：必须是解题子模式，**严禁填章节名**（如「第五章 万有引力定律」是错误示例）。
+4. tools：核心方法 / 定律数组（如 ["牛顿定律", "动能定理"]），至少 1 个。
+5. pitfalls：命题设错陷阱数组（如 ["漏F=mgsinα静摩擦为零"]），至少 1 个，写具体错因而非泛泛而谈。
+6. triggerSignals：看到哪个信号词就该调用本模型（如 ["力F沿斜面向上", "静止"]）。
+7. crossCuts：横切面标签数组（如 ["范围讨论", "图依赖high"]），无则填 []。
+8. difficulty：1–5 整数难度。
+9. skeleton：**去壳骨架**，必填，见下方铁律。
+10. examOrigin：真题 / 模考出处。若题干括号内有出处则精准提取，否则填 "教辅原题"。
+11. knowledgePoints：知识点数组（如 ["共点力平衡", "静摩擦力取值范围"]），至少 1 个。
+
+【去壳化铁律（最重要）】
+skeleton 必须**剥除人名与生活场景外壳**，只保留物理 / 数学结构本身：
+- 删除：小明 / 小红 / 某同学 / 某工厂 / 快递员 / 玩具车 等人名与生活化主体；
+- 删除：故事背景、现实情境、实验器材品牌等非结构性描述；
+- 保留：对象、状态、几何关系、已知量、设问；
+- 长度控制在 20–60 字。
+正确示例：「倾角α斜面物块受向上力F静止，求静摩擦方向与大小范围」
+错误示例：「小明在超市推着装满货物的购物车沿斜坡向上走，求摩擦力」（未去壳）
+错误示例：「<!--第136页-->」（这是页码注释，不是骨架）
+
+【字数铁律】
+leadModel + supportModels + subPattern + tools + pitfalls + triggerSignals +
+crossCuts + knowledgePoints + skeleton + examOrigin 全部字段去空白后合计 <= ${MAX_FINGERPRINT_CHARS} 字。
+超限时优先压缩 skeleton 与 pitfalls 的措辞，**不得删除任何字段**。
+
+请只返回合法 JSON（格式为 {"items":[...]}）：
+{
+  "items": [
+    {
+      "id": "题ID（必须原样匹配）",
+      "title": "8-15字标题",
+      "examOrigin": "2024·新课标Ⅰ卷 或 教辅原题",
+      "difficulty": 3,
+      "fingerprint": {
+        "subject": "${subject}",
+        "leadModel": "主角模型",
+        "supportModels": ["配角模型"],
+        "subPattern": "子模式",
+        "tools": ["核心方法"],
+        "pitfalls": ["具体坑点"],
+        "triggerSignals": ["触发信号"],
+        "crossCuts": ["横切面标签"],
+        "knowledgePoints": ["知识点"],
+        "skeleton": "去壳骨架"
+      }
+    }
+  ]
+}
+
+=== 待拆解题目列表 ===
+${qText}`;
+}
+
+/**
+ * 解析理科指纹 JSON（复用文科解析器的容错逻辑）。
+ * @param {string} raw
+ * @returns {{ok: boolean, items?: Array, error?: string}}
+ */
+export function parseStemFingerprintsJSON(raw) {
+  return parseLiberalFingerprintsJSON(raw);
+}
+
+/**
+ * 把理科指纹写回题目列表，并为每条补上 charCount。
+ * @param {Array<object>} questions
+ * @param {Array<object>} fpItems
+ * @returns {Array<object>}
+ */
+export function applyStemFingerprintsToQuestions(questions, fpItems = []) {
+  const byId = new Map((Array.isArray(fpItems) ? fpItems : []).filter((x) => x?.id).map((x) => [String(x.id), x]));
+  const list = Array.isArray(questions) ? questions : [];
+  return list.map((q, idx) => {
+    const hit = byId.get(String(q.id)) || (Array.isArray(fpItems) ? fpItems[idx] : null);
+    if (!hit) return q;
+    const raw = hit.fingerprint || {};
+    const nextFp = {
+      ...(q.fingerprint || {}),
+      subject: String(raw.subject || q.fingerprint?.subject || q.meta?.subject || '').trim(),
+      leadModel: String(raw.leadModel || '').trim(),
+      supportModels: Array.isArray(raw.supportModels) ? raw.supportModels.map((x) => String(x).trim()).filter(Boolean) : [],
+      subPattern: String(raw.subPattern || '').trim(),
+      tools: Array.isArray(raw.tools) ? raw.tools.map((x) => String(x).trim()).filter(Boolean) : [],
+      pitfalls: Array.isArray(raw.pitfalls) ? raw.pitfalls.map((x) => String(x).trim()).filter(Boolean) : [],
+      triggerSignals: Array.isArray(raw.triggerSignals) ? raw.triggerSignals.map((x) => String(x).trim()).filter(Boolean) : [],
+      crossCuts: Array.isArray(raw.crossCuts) ? raw.crossCuts.map((x) => String(x).trim()).filter(Boolean) : [],
+      knowledgePoints: Array.isArray(raw.knowledgePoints) ? raw.knowledgePoints.map((x) => String(x).trim()).filter(Boolean) : [],
+      skeleton: String(raw.skeleton || '').trim(),
+      examOrigin: String(hit.examOrigin || raw.examOrigin || q.examOrigin || '教辅原题').trim(),
+      difficulty: Math.max(1, Math.min(5, Number(hit.difficulty || raw.difficulty || q.meta?.difficulty || 3))),
+    };
+    nextFp.charCount = calcFingerprintChars(nextFp);
+    return {
+      ...q,
+      title: String(hit.title || q.title || '').trim(),
+      examOrigin: nextFp.examOrigin,
+      meta: { ...q.meta, difficulty: nextFp.difficulty },
       fingerprint: nextFp,
     };
   });

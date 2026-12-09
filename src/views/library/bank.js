@@ -13,8 +13,9 @@ import { formatSize } from '../../core/image-utils.js';
 import { openProblemsPrintModal } from '../../core/print-engine.js';
 import { toast } from '../../components/toast.js';
 import { openModal } from '../../components/modal.js';
-import { openSimilarPracticeModal } from './similar-card.js?v=5';
+import { openLadderPracticeModal } from './similar-card.js?v=6';
 import { renderKbTab } from './kb.js?v=20';
+import { loadWeaknessStats, buildWarnings } from '../../core/weakness-stats.js';
 
 const ERR_TYPES = ERROR_TYPES;
 
@@ -29,6 +30,8 @@ export async function renderBankTab(rootEl, { rerender, refreshCounts } = {}) {
   // 未标记的历史数据一律视为前台题，绝不被误伤
   const problems = allProblems.filter((p) => p?.isReserve !== true);
   problems.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  // 屡错雷达（任务 3）：只统计前台非储备错题与四轮复习做错记录
+  const weaknessStats = await loadWeaknessStats({ problems, progress: progresses, reviews });
   const progMap = new Map(progresses.map((p) => [p.problemId, p]));
   const revMap = new Map(reviews.map((r) => [r.problemId, r]));
   const imgByProb = new Map();
@@ -298,7 +301,7 @@ export async function renderBankTab(rootEl, { rerender, refreshCounts } = {}) {
                   const query = rec.data
                     ? buildQueryFromProblem(rec.data)
                     : { subject: r.subject, topic: r.physModel || [...r.boards][0] || '', queryText: rec.title || '' };
-                  openSimilarPracticeModal({
+                  openLadderPracticeModal({
                     title: rec.title,
                     query,
                     onBankChanged: async () => {
@@ -349,7 +352,7 @@ export async function renderBankTab(rootEl, { rerender, refreshCounts } = {}) {
                   type: 'button',
                   className: 'btn btn-primary btn-sm',
                   onClick: () => {
-                    openSimilarPracticeModal({
+                    openLadderPracticeModal({
                       title: `物理 · ${filter.physModel}`,
                       query: { subject: 'physics', topic: filter.physModel, queryText: filter.physModel },
                       onBankChanged: async () => {
@@ -411,8 +414,50 @@ export async function renderBankTab(rootEl, { rerender, refreshCounts } = {}) {
     renderList();
   }
 
+  /** 屡错雷达预警横幅（任务 3.2）：点击直接呼出五阶专项闯关 */
+  function renderWeaknessBanner() {
+    const warnings = buildWarnings(weaknessStats, { limit: 3 });
+    if (!warnings.length) return null;
+    const top = warnings[0];
+    return h(
+      'div',
+      { className: 'weakness-banner', 'data-testid': 'weakness-banner', role: 'status' },
+      h(
+        'div',
+        { className: 'weakness-banner-text' },
+        h('span', { className: 'weakness-banner-icon' }, '⚠️'),
+        h(
+          'span',
+          null,
+          `【${top.name}】已累计出错 ${top.count} 次（${top.kindLabel}）`,
+          warnings.length > 1 ? `，另有 ${warnings.length - 1} 个高频顽固点` : ''
+        )
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'btn btn-primary btn-sm',
+          'data-testid': 'weakness-banner-cta',
+          onClick: () => {
+            openLadderPracticeModal({
+              title: `专项闯关 · ${top.name}`,
+              query: { subject: top.kind === 'leadModel' ? 'physics' : 'all', topic: top.kind === 'leadModel' ? top.name : '', queryText: top.name },
+              onBankChanged: async () => {
+                await refreshCounts?.();
+              },
+            });
+          },
+        },
+        '点击开启五阶专项闯关'
+      )
+    );
+  }
+
+  const weaknessBanner = renderWeaknessBanner();
+
   const filterPanel = h('div', { className: 'filter-panel' }, subjectBar, chipBar, sizeBar, errBar);
-  const wrongView = h('div', { className: 'bank' }, filterPanel, physDiagBox, toolbar, list);
+  const wrongView = h('div', { className: 'bank' }, weaknessBanner, filterPanel, physDiagBox, toolbar, list);
 
   const similarHost = h('div', { className: 'kb-host' });
   let similarMounted = false;
