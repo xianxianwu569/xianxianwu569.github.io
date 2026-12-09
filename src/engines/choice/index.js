@@ -52,6 +52,9 @@ export async function renderChoiceEngine({
   // ----- 作答互动卡 -----
   const selected = new Set(saved.selected || []);
   let revealed = Boolean(saved.revealed);
+  // 「重置作答与错因」之后必须解除五段式遮罩：否则错因处方区被 locked-mask 盖住，
+  // 用户无法重新勾选错因（答案选项本身在 revealed=false 时已可重新点选）。
+  const forceUnlock = Number.isFinite(saved.answerResetAt);
 
   const verdictSlot = h('div');
   const optBtns = [];
@@ -78,7 +81,7 @@ export async function renderChoiceEngine({
     submitBtn.classList.toggle('hidden', revealed);
     skipBtn.classList.toggle('hidden', revealed);
     resetBtn.classList.toggle('hidden', !revealed);
-    lockedWrap.classList.toggle('is-locked', !revealed);
+    lockedWrap.classList.toggle('is-locked', !revealed && !forceUnlock);
 
     if (revealed) {
       const correct = selected.size === answerSet.size && [...answerSet].every((k) => selected.has(k));
@@ -394,7 +397,7 @@ export async function renderChoiceEngine({
 
   const lockedWrap = h(
     'div',
-    { className: `locked-wrap${revealed ? '' : ' is-locked'}` },
+    { className: `locked-wrap${revealed || forceUnlock ? '' : ' is-locked'}` },
     h('div', { className: 'locked-inner' }, fiveWrap),
     h(
       'div',

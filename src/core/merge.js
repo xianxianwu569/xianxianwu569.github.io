@@ -47,10 +47,17 @@ export function isEmptyValue(v) {
   return false;
 }
 
-/** 取记录的时间戳：updatedAt 优先，其次 createdAt，再次 startAt */
+/**
+ * 取记录的时间戳：updatedAt 优先，其次 createdAt，再次 startAt。
+ *
+ * 【2026-12-09 修复】原先还把 `nextDue`（下次复习排期日）当成修改时间兜底，
+ * 这是错的：nextDue 是**未来的排期日期**，任何缺 updatedAt/createdAt/startAt 的
+ * 云端旧记录都会因此被判成「较新」，本地刚做的撤销 / 重置会被整体顶回
+ * （实测：云端缺时间戳时 round 从 1 复活成 2，且 lastReviewSnapshot 一起复活）。
+ */
 export function recTime(rec) {
   if (!rec || typeof rec !== 'object') return 0;
-  const cands = [rec.updatedAt, rec.createdAt, rec.startAt, rec.nextDue];
+  const cands = [rec.updatedAt, rec.createdAt, rec.startAt];
   for (const c of cands) {
     if (typeof c === 'number' && Number.isFinite(c)) return c;
     if (typeof c === 'string' && c) {
@@ -211,9 +218,99 @@ export function isFieldCleared(rec, field, otherTime = 0) {
   return ts >= (Number.isFinite(otherTime) ? otherTime : 0);
 }
 
+/* ==================== 领域时间戳（复习回滚 / 作答重置 防回弹） ==================== */
+
+/**
+ * 「复习状态」领域时间戳字段名 —— 每次改写 round / nextDue / 当天快刷标记 /
+ * 撤销打卡时都必须盖上（review.js / classical.js / review-undo.js 统一写）。
+ */
+export const REVIEW_TS_KEY = 'reviewUpdatedAt';
+
+/** 「作答与错因」领域时间戳字段名 —— 每次「重置作答与错因」时必须盖上。 */
+export const ANSWER_RESET_TS_KEY = 'answerResetAt';
+
+/** 复习状态域字段（整组一起回滚，不允许被旧端补齐或取 max） */
+export const REVIEW_STATE_FIELDS = [
+  'round',
+  'totalRounds',
+  'nextDue',
+  'startAt',
+  'r2Failed',
+  'skippedRounds',
+  'history',
+  'todayChecked',
+  'todayCheckedAt',
+  'day0Done',
+  'inReview',
+  'reviewStatus',
+  'isReserve',
+  'lastReviewSnapshot',
+];
+
+/** 作答与错因域字段（整组一起清空，不允许被旧端补齐） */
+export const ANSWER_STATE_FIELDS = [
+  'mistakes',
+  'selected',
+  'revealed',
+  'solvedAudit',
+  'solvedModules',
+  'decision',
+  'decisionLog',
+];
+
+export const DOMAIN_FIELDS = {
+  review: REVIEW_STATE_FIELDS,
+  answer: ANSWER_STATE_FIELDS,
+};
+
+export const DOMAIN_TS_KEYS = {
+  review: REVIEW_TS_KEY,
+  answer: ANSWER_RESET_TS_KEY,
+};
+
+const DOMAIN_FIELD_SET = new Set([...REVIEW_STATE_FIELDS, ...ANSWER_STATE_FIELDS]);
+
+/** 该字段是否属于某个「显式回滚」领域 */
+export function isDomainField(field) {
+  return DOMAIN_FIELD_SET.has(field);
+}
+
+/**
+ * 取某领域的有效时间戳：显式领域时间戳与通用 updatedAt 取较大者。
+ * （重置后又重新作答 → updatedAt 更晚 → 新作答胜出，符合预期）
+ */
+export function domainTime(rec, domain) {
+  if (!rec || typeof rec !== 'object') return 0;
+  const ts = rec[DOMAIN_TS_KEYS[domain]];
+  const explicit = typeof ts === 'number' && Number.isFinite(ts) ? ts : 0;
+  return Math.max(explicit, recTime(rec));
+}
+
+/** 给记录盖上「复习状态已变更」时间戳（纯函数，不改入参） */
+export function stampReviewState(rec, now = Date.now()) {
+  const base = rec && typeof rec === 'object' ? { ...rec } : {};
+  base[REVIEW_TS_KEY] = now;
+  return base;
+}
+
+/** 给记录盖上「作答与错因已被显式重置」时间戳（纯函数，不改入参） */
+export function stampAnswerReset(rec, now = Date.now()) {
+  const base = rec && typeof rec === 'object' ? { ...rec } : {};
+  base[ANSWER_RESET_TS_KEY] = now;
+  return base;
+}
+
 /**
  * 合并单条冲突记录：以较新者为基底，把较旧者的非空字段补齐进来
  * （被 clearedFields 标记为「用户显式清空」的字段不补齐，避免旧值回弹）
+ *
+ * 【2026-12-09 领域时间戳】复习状态与作答/错因是两组「会被用户显式回滚」的字段，
+ * 一旦任一端带显式领域时间戳（reviewUpdatedAt / answerResetAt），这两组字段
+ * **整组按领域时间戳较新的一方胜出**：
+ * - 不再做「较旧者非空补齐」（否则清空/回滚会被旧值复活）；
+ * - 不取 Math.max(round)、不取较长 history（否则撤销会被旧进度顶回）；
+ * - 快照字段 lastReviewSnapshot 同属复习域，旧快照不会复活。
+ * 两端都没有领域时间戳时（历史数据）保持既有铁律行为，兼容不变。
  */
 export function mergeOneRecord(localRec, remoteRec, keyField = 'id') {
   const lt = recTime(localRec);
@@ -222,9 +319,32 @@ export function mergeOneRecord(localRec, remoteRec, keyField = 'id') {
   const older = rt > lt ? localRec : remoteRec;
   const olderTime = Math.min(lt, rt);
   const merged = { ...newer };
+
+  // ---------- 领域字段：整组胜出，不补齐、不取 max ----------
+  // 只有任一端带「显式领域时间戳」时才锁定该域；两端都没有的历史记录
+  // 必须继续走既有「非空补齐」铁律，否则会改变老数据的合并行为。
+  const lockedFields = new Set();
+  for (const domain of Object.keys(DOMAIN_FIELDS)) {
+    const tsKey = DOMAIN_TS_KEYS[domain];
+    const a = localRec?.[tsKey];
+    const b = remoteRec?.[tsKey];
+    const explicit = Number.isFinite(a) || Number.isFinite(b);
+    if (!explicit) continue;
+    for (const f of DOMAIN_FIELDS[domain]) lockedFields.add(f);
+    const win = domainTime(localRec, domain) >= domainTime(remoteRec, domain) ? localRec : remoteRec;
+    for (const f of DOMAIN_FIELDS[domain]) {
+      if (win && Object.prototype.hasOwnProperty.call(win, f)) merged[f] = win[f];
+      else delete merged[f];
+    }
+    // 领域时间戳按并集（取较大值）传播，保证「已回滚 / 已清空」的意图能同步到另一台设备
+    const maxDomainTs = Math.max(Number.isFinite(a) ? a : 0, Number.isFinite(b) ? b : 0);
+    if (maxDomainTs > 0) merged[tsKey] = maxDomainTs;
+  }
+
   for (const k of Object.keys(older)) {
     if (k === keyField) continue;
     if (k === CLEARED_FIELDS_KEY) continue;
+    if (lockedFields.has(k)) continue;
     if (isEmptyValue(merged[k]) && !isEmptyValue(older[k]) && !isFieldCleared(newer, k, olderTime)) {
       merged[k] = older[k];
     }

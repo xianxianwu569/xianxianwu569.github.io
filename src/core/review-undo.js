@@ -12,12 +12,20 @@
  *   旧状态（更大轮次 / 非空 history / 已打卡标记）不会回弹。
  */
 import { db } from './db.js';
+import { bus } from './bus.js';
 import { applyReviewStatus } from './review-enroll.js';
-import { isEmptyValue, withClearedFields } from './merge.js';
+import { isEmptyValue, withClearedFields, REVIEW_TS_KEY } from './merge.js';
 import { SNAPSHOT_KEY, applySnapshot, hasSnapshot, snapshotFields } from './review-snapshot.js';
 
 /** 撤销时需要重新计算的状态字段（由 applyReviewStatus 统一维护） */
 const DERIVED_FIELDS = ['inReview', 'reviewStatus'];
+
+/** 快照里是否明确记录了该字段（既存在、也不在 absent 名单里） */
+function snapshotHas(snap, field) {
+  if (!snap || typeof snap !== 'object') return false;
+  if (Array.isArray(snap.absent) && snap.absent.includes(field)) return false;
+  return Object.prototype.hasOwnProperty.call(snap, field);
+}
 
 /**
  * 按快照构造撤销后的记录（纯函数，便于单测）
@@ -43,10 +51,17 @@ export function buildUndoRecord(rec, now = Date.now()) {
   }
 
   let next = withClearedFields(restored, toClear, now);
-  // 状态字段由轮次推导，先删掉旧值再重算（避免「撤销毕业后仍显示已过关」）
-  for (const f of DERIVED_FIELDS) delete next[f];
+  // 状态字段：快照里有明确值（打卡前「未进入 4 轮队列」等）→ 以快照为准，绝不重算成「复习中」；
+  // 快照里没有才删掉旧值交给 applyReviewStatus 推导。
+  const preserved = {};
+  for (const f of DERIVED_FIELDS) {
+    if (snapshotHas(snap, f)) preserved[f] = next[f];
+    else delete next[f];
+  }
   next = applyReviewStatus(next, now);
+  Object.assign(next, preserved);
   next.updatedAt = now;
+  next[REVIEW_TS_KEY] = now;
   return next;
 }
 
@@ -79,6 +94,9 @@ export async function undoLastCheckin(target, id, now = Date.now()) {
       console.warn('[review-undo] 重算篇目当天快刷标记失败', err);
     }
   }
+
+  // 广播「复习状态已回滚」：4 轮复习列表 / 详情页 / 精读页快刷列表据此立即重绘
+  bus.emit('review:changed', { store, id, kind, at: now });
 
   return { ok: true, store, record: next, kind };
 }

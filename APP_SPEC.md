@@ -336,3 +336,48 @@
 
 **测试**：新增 `tests/reserve-image-overlay.test.mjs`(9) 与 `tests/rich-text-table.test.mjs`(21)。
 全仓库 **22 套 / 481 项断言全绿**（上一批为 20 套 / 451 项）。`assets/bank/*` 与 614 张图片零改动。
+
+### 11.5 「重置与撤销」四问题实测失效修复（2026-12-09）
+
+用户实测反馈：4 轮复习打卡后撤销无效、当天快刷毕业进 4 轮后撤不回、错题重置后选项与错因仍不可重新点选、
+怀疑双端同步把撤销/重置顶回。逐条复现后定位到**四个独立缺陷**（第三批功能本身链路在，但被几处细节卡死）：
+
+1. **快照缺少入队状态字段（问题 1 / 2 的根因）**——`review-snapshot.js` 的 `COMMON_FIELDS` 只有
+   `round/totalRounds/nextDue/r2Failed/skippedRounds`，没有 `inReview` / `reviewStatus` / `isReserve` / `startAt`。
+   撤销时 `review-undo.js` 又无条件用 `applyReviewStatus()` 重算状态 → 刚撤销就又被推导成「复习中」，
+   当天快刷毕业后撤销也无法退回待刷队列。
+   - 修复：快照纳入四个状态字段；`buildUndoRecord()` 改为「快照有明确值就以快照为准，
+     没有才删除并重算」；撤销后写 `reviewUpdatedAt` 并广播 `review:changed`。
+2. **`recTime` 拿 `nextDue` 当时间戳兜底（问题 4 的根因）**——云端缺 `updatedAt` 的旧记录
+   因 `nextDue` 是未来日期被判成「较新」，本地刚撤销的记录整体被顶回。
+   - 修复：`recTime()` 只认 `updatedAt / createdAt / startAt`；新增领域时间戳
+     `reviewUpdatedAt` / `answerResetAt`，`mergeOneRecord()` 对「复习状态域」和「作答/错因域」
+     **整组按领域时间戳较新者胜出**（不补齐、不取 `Math.max(round)`、不取较长 history），
+     两端都没有显式领域时间戳的历史记录继续走既有铁律。
+   - 踩坑：领域字段跳过最初写成无条件，导致历史记录也不再补齐、破坏兼容；改为只在显式时间戳存在时锁定。
+3. **重置后 UI 仍处于锁定态（问题 3 的根因）**——`progress` 清空了，但 choice 引擎的
+   `locked-wrap.is-locked` 由 `revealed` 单向控制，且精析页不监听重置事件。
+   - 修复：`resetAnswerAndMistakes()` 广播 `progress:reset`；`learn.js` 订阅后重挂引擎；
+     choice 引擎读 `answerResetAt` 判定 `forceUnlock`，解除遮罩并恢复选项/错因可点选。
+4. **视图重绘不彻底**——复习列表页与精读页订阅 `review:changed` 后重新 `loadAll()` / `draw()`，
+   闪卡舞台内只刷新统计不打断当前队列；详情页撤销后调用 `refreshCurrentView()`。
+
+**测试**：新增 `tests/undo-reset-e2e.test.mjs`（4 个端到端场景：快刷毕业撤销、4 轮撤销、
+重置后再作答、与缺时间戳云端合并）。全仓库 **23 套 / 485 项断言全绿**。
+`assets/bank/*` 与 614 张图片零改动；按 ID 并集、只增不减、墓碑唯一删除源三条红线未动。
+
+### 11.6 精析页同步挂载「重置作答与错因」（2026-12-09）
+
+此前「重置作答与错因」按钮只在「查看留档」（`views/library/detail.js`）里有，用户直接打开
+「精析」（`views/learn.js`）时找不到入口。本次把同一个按钮挂到精析顶部操作栏：
+
+- `views/learn.js` 在 `mountEngine()` 中读完 `progress` 后，用 `hasResettableContent()` 判定按钮禁用态，
+  注入三科共用的 `.learn-head-tools`（`createSplitLayout()` 的顶部栏），通过
+  `openModal()` 做轻量二次确认，确认后调用**同一个** `resetAnswerAndMistakes(id)`。
+- 按钮状态随每次 `mountEngine()` 重算：`progress:reset` 广播已被精析页订阅 → 重挂引擎 →
+  重置后按钮自动变灰，choice 引擎读 `answerResetAt` 解除 `locked-wrap` 遮罩，
+  选项与错因立即可重新点选，无需跳回留档页。
+- 样式（`assets/css/engine-calc.css`）：`.learn-reset-btn` 不折行；≤390px 时独占一行并居中，
+  不挤压「A4 打印 / 导出离线 HTML / 查看验算稿」等工具按钮。
+- 测试：新增 `tests/learn-reset-button.test.mjs`（6 项：挂载点、复用函数、二次确认、广播订阅、
+  窄屏样式、真实链路）。全仓库 **24 套 / 491 项断言全绿**。静态题库与 614 张图片零改动。

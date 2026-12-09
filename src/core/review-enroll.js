@@ -53,6 +53,8 @@ export function enrollToFourRoundReview(record, now = Date.now()) {
     reviewStatus: src.reviewStatus || (round >= totalRounds ? 'graduated' : 'active'),
     createdAt: src.createdAt || now,
     updatedAt: now,
+    // 复习状态领域时间戳：合并时整组按它判新旧，防止撤销/回滚被云端旧进度顶回
+    reviewUpdatedAt: now,
 
     /* ---------- 原生复习字段（唯一口径） ---------- */
     round,
@@ -83,6 +85,8 @@ export function applyReviewStatus(rec, now = Date.now()) {
     inReview: round < total,
     reviewStatus: round >= total ? 'graduated' : (rec.reviewStatus || 'active'),
     updatedAt: now,
+    // 复习状态领域时间戳（见 merge.js DOMAIN_TS_KEYS）
+    reviewUpdatedAt: now,
   };
   for (const k of DEPRECATED_ALIAS_FIELDS) delete out[k];
   return out;

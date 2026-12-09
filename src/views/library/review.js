@@ -5,6 +5,7 @@
  */
 import { h, clear } from '../../core/dom.js';
 import { db } from '../../core/db.js';
+import { bus } from '../../core/bus.js';
 import { SUBJECTS, inferSubject, getSubjectLabel, getTypeLabel } from '../../core/schema.js';
 import { isDue, isFinished, scheduleOf, getTotalRounds, fmtDate, OFFSETS_DAYS } from '../../core/review.js';
 import {
@@ -269,6 +270,10 @@ export async function renderReviewTab(rootEl) {
             allItems = await loadAll();
             render();
           },
+          // 闪卡内撤销打卡后只刷新数据，不重绘舞台（否则会打断当前盲考队列）
+          onUpdated: async () => {
+            allItems = await loadAll();
+          },
         })
       );
     }
@@ -313,5 +318,15 @@ export async function renderReviewTab(rootEl) {
 
   host.appendChild(h('div', null, subjBar, bodyHost));
   render();
-  return () => {};
+
+  // 任何入口（5 秒提示条 / 详情页 / 卡片按钮）撤销打卡后，列表必须立即重绘；
+  // 闪卡舞台进行中时只刷新数据，避免打断当前盲考队列。
+  const offReview = bus.on('review:changed', async () => {
+    allItems = await loadAll();
+    if (!activeFlashcardItems) render();
+  });
+
+  return () => {
+    offReview();
+  };
 }

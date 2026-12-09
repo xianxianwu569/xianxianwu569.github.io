@@ -8,10 +8,13 @@
  */
 import { h, clear } from '../core/dom.js';
 import { db } from '../core/db.js';
+import { bus } from '../core/bus.js';
 import { normalizeProblem, inferSubject } from '../core/schema.js';
 import { loadDemoProblems } from '../data/demos/index.js';
 import { mountAskDrawer } from '../components/ask-drawer.js';
 import { toast } from '../components/toast.js';
+import { openModal } from '../components/modal.js';
+import { hasResettableContent, resetAnswerAndMistakes } from '../core/answer-reset.js';
 import { renderCalcEngine } from '../engines/calc/index.js?v=7';
 import { renderChoiceEngine } from '../engines/choice/index.js?v=6';
 import { renderMathEngine } from '../engines/math/index.js?v=2';
@@ -132,12 +135,69 @@ export async function renderLearnView(rootEl, { id }) {
         ? await renderCalcEngine(opts)
         : await renderChoiceEngine(opts);
 
+    // 「重置作答与错因」：与「查看留档」详情页共用 answer-reset.js，
+    // 直接在精析页顶部操作栏挂载，避免用户为了重置还要跳回留档页。
+    // 按钮状态在每次 mountEngine() 时按最新 progress 重算，因此重置后自动变为禁用。
+    const progress = await db.get('progress', id).catch(() => null);
+    const canReset = hasResettableContent(progress);
+    const resetBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-outline btn-sm learn-reset-btn',
+        'data-testid': 'learn-reset-answer-mistakes',
+        disabled: !canReset,
+        title: canReset ? '清空作答与错因后重新作答（题干 / 配图 / 指纹 / 复习队列保留）' : '这道题目前没有作答或错因记录',
+        onClick: () =>
+          openModal({
+            title: '重置作答与错因？',
+            body: h(
+              'p',
+              { className: 'muted', style: { fontSize: '14px' } },
+              '将清空这道题的作答记录（已选选项 / 审题作答）与错因归类、错因笔记。题干、配图、解析、结构指纹、书目出处与复习队列保持不变，重置后可重新作答、重新勾选错因。'
+            ),
+            actions: [
+              { label: '取消', variant: 'btn-outline' },
+              {
+                label: '确认重置',
+                variant: 'btn-danger',
+                onClick: async () => {
+                  const res = await resetAnswerAndMistakes(id);
+                  if (res.ok) {
+                    toast('已重置作答与错因，可重新作答', 'ok');
+                  } else {
+                    toast('这道题目前没有可重置的作答或错因', 'info');
+                  }
+                },
+              },
+            ],
+          }),
+      },
+      '重置作答与错因'
+    );
+    const tools = pageEl.querySelector('.learn-head-tools');
+    if (tools) tools.appendChild(resetBtn);
+
     rootEl.appendChild(pageEl);
   }
 
   await mountEngine();
 
+  // 「重置作答与错因」/「撤销上次打卡」后必须整页重挂引擎：
+  // 引擎在挂载时把 progress 读进内存（saved / selected / revealed），
+  // 只清 IndexedDB 而不重挂，选项与错因标签会继续锁在旧的内存态上。
+  const offReset = bus.on('progress:reset', (p) => {
+    if (p?.problemId && p.problemId !== id) return;
+    mountEngine().catch((err) => console.error('[learn] 重置后重挂引擎失败', err));
+  });
+  const offReview = bus.on('review:changed', (p) => {
+    if (p?.id && p.id !== id) return;
+    mountEngine().catch((err) => console.error('[learn] 撤销打卡后重挂引擎失败', err));
+  });
+
   return () => {
+    offReset();
+    offReview();
     runCleanups();
     if (originalImageUrl) URL.revokeObjectURL(originalImageUrl);
   };

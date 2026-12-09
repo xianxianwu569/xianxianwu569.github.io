@@ -17,8 +17,24 @@
 
 export const SNAPSHOT_KEY = 'lastReviewSnapshot';
 
-/** 两种记录类型各自需要快照的字段（公共部分 + 类型专属部分） */
-const COMMON_FIELDS = ['round', 'totalRounds', 'nextDue', 'r2Failed', 'skippedRounds'];
+/**
+ * 两种记录类型各自需要快照的字段（公共部分 + 类型专属部分）
+ *
+ * 【2026-12-09 补全】原快照只含轮次/排期，缺少「是否已进入 4 轮复习队列」的入队标记。
+ * 撤销「当天快刷毕业 → 转入 4 轮复习」时，inReview / reviewStatus / isReserve / startAt
+ * 若不被快照记录，就会被 applyReviewStatus 重算成「复习中」，条目再也退不回当天快刷待刷列表。
+ */
+const COMMON_FIELDS = [
+  'round',
+  'totalRounds',
+  'nextDue',
+  'startAt',
+  'r2Failed',
+  'skippedRounds',
+  'inReview',
+  'reviewStatus',
+  'isReserve',
+];
 const PROBLEM_EXTRA = ['todayChecked', 'todayCheckedAt'];
 const CLASSICAL_EXTRA = ['day0Done'];
 

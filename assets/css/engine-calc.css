@@ -503,3 +503,10 @@
 .phys-tt-check { color: var(--clay); font-size: 12px; }
 
 .phys-choice-guide { padding: 9px 11px; border-radius: 10px; background: #F8FBFD; border: 1px solid #D4E4ED; margin-bottom: 10px; }
+
+/* 精析页顶部「重置作答与错因」：与留档页共用逻辑，390px 下独占一行不挤压其余工具按钮 */
+.learn-reset-btn { white-space: nowrap; }
+@media (max-width: 390px) {
+  .learn-head-tools { gap: 6px; }
+  .learn-reset-btn { flex: 1 1 100%; justify-content: center; }
+}

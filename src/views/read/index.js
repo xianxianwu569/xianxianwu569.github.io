@@ -112,6 +112,10 @@ export async function renderReadView(rootEl, { tab } = {}) {
               drilling = false;
               draw();
             },
+            // 舞台内撤销打卡后只刷新顶部统计，不重绘舞台（否则会打断当前快刷队列）
+            onUpdated: async () => {
+              renderTabs(await countClassicalDue(), passagesCount);
+            },
           })
         );
       } else {

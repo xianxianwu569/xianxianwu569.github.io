@@ -16,7 +16,8 @@
  * 2. 写 `clearedFields` 清空意图标记，阻止云端旧值补齐。
  */
 import { db } from './db.js';
-import { isEmptyValue, withClearedFields } from './merge.js';
+import { bus } from './bus.js';
+import { isEmptyValue, withClearedFields, stampAnswerReset } from './merge.js';
 
 /** 允许被重置的字段白名单（只清作答与错因，不动任何视图偏好） */
 export const RESETTABLE_FIELDS = [
@@ -89,7 +90,9 @@ export function buildResetProgress(progress, now = Date.now()) {
 
   const next = withClearedFields(base, cleared, now);
   next.updatedAt = now;
-  return { next, cleared };
+  // 领域时间戳：合并时作答/错因整组按它判新旧，云端旧答案与旧错因不会再补齐回来
+  const stamped = stampAnswerReset(next, now);
+  return { next: stamped, cleared };
 }
 
 /**
@@ -105,5 +108,7 @@ export async function resetAnswerAndMistakes(problemId, now = Date.now()) {
   const built = buildResetProgress(progress, now);
   if (!built) return { ok: false, reason: 'no-progress' };
   await db.put('progress', built.next);
+  // 广播「作答与错因已重置」：已挂载的精析页引擎据此清空内存态并解除选项/错因锁定
+  bus.emit('progress:reset', { problemId, cleared: built.cleared, at: now });
   return { ok: true, cleared: built.cleared, record: built.next };
 }
