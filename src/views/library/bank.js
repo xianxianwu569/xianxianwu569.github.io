@@ -13,7 +13,7 @@ import { formatSize } from '../../core/image-utils.js';
 import { openProblemsPrintModal } from '../../core/print-engine.js';
 import { toast } from '../../components/toast.js';
 import { openModal } from '../../components/modal.js';
-import { openLadderPracticeModal } from './similar-card.js?v=6';
+import { openLadderPracticeModal } from './similar-card.js?v=7';
 import { renderKbTab } from './kb.js?v=20';
 import { loadWeaknessStats, buildWarnings } from '../../core/weakness-stats.js';
 

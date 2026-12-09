@@ -15,6 +15,7 @@ import {
   buildStemIndex,
   parseQuestionKey,
   normalizeReserveItem,
+  normalizeReserveImages,
   loadReservePool,
   getReservePool,
   findReserveById,
@@ -46,6 +47,7 @@ async function at(name, fn) {
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(__dirname, '..');
 const BOOKS = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/bank/full_md_books.json'), 'utf8'));
 const STEM_BOOKS = BOOKS.filter((b) => Object.keys(b.questionMeta || {}).length > 0);
 
@@ -248,8 +250,124 @@ await at('数据库抛错时回落到空数组而非崩溃', async () => {
   clearReserveCache();
 });
 
+console.log('\n[8] MinerU 原图绑定（scripts/bind_mineru_images.py 产物）');
+t('normalizeReserveImages 过滤非法 src，保留尺寸与页码', () => {
+  const out = normalizeReserveImages([
+    { src: 'assets/bank/images/a.webp', w: 248, h: 226, printedPage: 136, bbox: [1, 2, 3, 4] },
+    { src: 'javascript:alert(1)' },
+    { src: '//evil.com/x.webp' },
+    { src: 'https://evil.com/x.webp' },
+    { src: '' },
+    { src: 'assets/bank/images/a.webp' },
+    null,
+  ]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].src, 'assets/bank/images/a.webp');
+  assert.equal(out[0].w, 248);
+  assert.equal(out[0].printedPage, 136);
+  assert.deepEqual(out[0].bbox, [1, 2, 3, 4]);
+});
+t('normalizeReserveImages 对非数组与坏字段安全返回空', () => {
+  assert.deepEqual(normalizeReserveImages(null), []);
+  assert.deepEqual(normalizeReserveImages('x'), []);
+  assert.deepEqual(normalizeReserveImages([{ src: 'a.webp', w: 'NaN', bbox: [1] }]), [
+    { src: 'a.webp', w: 0, h: 0 },
+  ]);
+});
+t('splitStemAndAnalysis 分别统计题干图与解析图', () => {
+  const raw = '题干\n![s.jpg](./x/s.jpg)\n\n### 思路分析\n解析\n![a.jpg](./x/a.jpg)\n';
+  const { imageRefs, stemRefs, analysisRefs } = splitStemAndAnalysis(raw);
+  assert.deepEqual(imageRefs, ['s.jpg', 'a.jpg']);
+  assert.deepEqual(stemRefs, ['s.jpg']);
+  assert.deepEqual(analysisRefs, ['a.jpg']);
+});
+t('真实数据：381 题 600 张图全部绑定，missingImages 归零', () => {
+  const phys = STEM_BOOKS.find((b) => b.subject === 'physics');
+  const idx = buildStemIndex(phys);
+  const items = Object.entries(phys.questionMeta)
+    .map(([k, v]) => normalizeReserveItem(k, v, phys, idx))
+    .filter(Boolean);
+  const withImg = items.filter((i) => i.images.length);
+  assert.equal(withImg.length, 381, `有图题数应为 381，实际 ${withImg.length}`);
+  assert.equal(items.reduce((s, i) => s + i.images.length, 0), 600);
+  assert.equal(items.reduce((s, i) => s + i.missingImages, 0), 0, '所有正文引用都应已被覆盖');
+});
+t('图片分组：题干图 + 解析图 + 未引用图 = 全部图片（不丢图）', () => {
+  const phys = STEM_BOOKS.find((b) => b.subject === 'physics');
+  const idx = buildStemIndex(phys);
+  for (const [k, v] of Object.entries(phys.questionMeta)) {
+    const it = normalizeReserveItem(k, v, phys, idx);
+    if (!it || !it.images.length) continue;
+    assert.equal(
+      it.stemImages.length + it.analysisImages.length + it.orphanImages.length,
+      it.images.length,
+      `题 ${k} 分组后图片数不守恒`
+    );
+  }
+});
+t('所有图片 src 均为站内相对路径，且文件真实存在于磁盘', () => {
+  const phys = STEM_BOOKS.find((b) => b.subject === 'physics');
+  const idx = buildStemIndex(phys);
+  let checked = 0;
+  for (const [k, v] of Object.entries(phys.questionMeta)) {
+    const it = normalizeReserveItem(k, v, phys, idx);
+    for (const im of it?.images || []) {
+      assert.equal(/^[a-z][a-z0-9+.-]*:/i.test(im.src), false, `非法协议：${im.src}`);
+      assert.equal(im.src.startsWith('//'), false);
+      assert.ok(im.src.startsWith('assets/bank/images/'), `路径前缀不符：${im.src}`);
+      assert.ok(im.src.endsWith('.webp'), `应为 webp：${im.src}`);
+      if (checked < 120) {
+        assert.ok(fs.existsSync(path.join(ROOT, im.src)), `磁盘缺文件：${im.src}`);
+      }
+      assert.ok(im.w > 0 && im.w <= 800, `宽度超限：${im.w}`);
+      checked++;
+    }
+  }
+  assert.equal(checked, 600);
+});
+
+t('数学 5 张图全部绑定到 130:2，missingImages 归零', () => {
+  const math = STEM_BOOKS.find((b) => b.subject === 'math');
+  const idx = buildStemIndex(math);
+  const items = Object.entries(math.questionMeta)
+    .map(([k, v]) => normalizeReserveItem(k, v, math, idx))
+    .filter(Boolean);
+  assert.equal(items.reduce((s, i) => s + i.images.length, 0), 5);
+  assert.equal(items.reduce((s, i) => s + i.missingImages, 0), 0);
+  const withImg = items.filter((i) => i.images.length);
+  assert.equal(withImg.length, 1);
+  assert.equal(withImg[0].qKey, '130:2');
+});
+t('全库（物理 + 数学）missingImages 合计为 0', () => {
+  let total = 0;
+  for (const b of STEM_BOOKS) {
+    const idx = buildStemIndex(b);
+    for (const [k, v] of Object.entries(b.questionMeta)) {
+      const it = normalizeReserveItem(k, v, b, idx);
+      if (it) total += it.missingImages;
+    }
+  }
+  assert.equal(total, 0);
+});
+t('语文 bodyText 的 9 处图片引用已全部改写为已入库 webp', () => {
+  const cn = BOOKS.find((b) => b.subject === 'chinese');
+  const re = /!\[[^\]]*\]\(([^)]+)\)/g;
+  let n = 0;
+  for (const p of cn.pages) {
+    const body = String(p.bodyText || '');
+    let m;
+    while ((m = re.exec(body))) {
+      n++;
+      assert.ok(m[1].includes('assets/bank/images/'), `未改写：${m[1]}`);
+      assert.ok(m[1].endsWith('.webp'), `非 webp：${m[1]}`);
+      assert.ok(fs.existsSync(path.join(ROOT, m[1].replace(/^\.\//, ''))), `磁盘缺文件：${m[1]}`);
+    }
+  }
+  assert.equal(n, 9);
+});
+
 console.log(`\n通过 ${pass} 项断言`);
-if (pass < 27) {
+if (pass < 36) {
   console.error(`断言数低于预期：${pass}`);
   process.exitCode = 1;
 }

@@ -16,7 +16,7 @@ import { openProblemsPrintModal } from '../../core/print-engine.js';
 import { exportOfflineHtml } from '../../core/offline-export.js';
 import { loadWeaknessStats, getWarningsForProblem } from '../../core/weakness-stats.js';
 import { buildQueryFromProblem } from '../../core/past-papers.js';
-import { openLadderPracticeModal } from './similar-card.js?v=6';
+import { openLadderPracticeModal } from './similar-card.js?v=7';
 
 export async function renderProblemDetailView(rootEl, { id }) {
   const rec = await db.get('problems', id);

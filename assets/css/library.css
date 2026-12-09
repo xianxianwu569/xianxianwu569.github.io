@@ -1128,3 +1128,32 @@
   .weakness-banner { padding: 10px 12px; }
   .weakness-banner .btn { width: 100%; }
 }
+
+/* ---- MinerU 原图（scripts/bind_mineru_images.py 压缩入库的 webp） ---- */
+.ladder-images {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+.ladder-figure {
+  margin: 0;
+  max-width: 100%;
+  text-align: center;
+}
+.ladder-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: #fff;
+}
+.ladder-analysis-images { margin-top: 12px; }
+
+@media (max-width: 640px) {
+  .ladder-images { gap: 8px; margin: 12px 0 2px; }
+  .ladder-img { max-width: 100%; }
+}

@@ -205,8 +205,18 @@
 ### 11.1 后台题库数据债（2026-12-09 核对实测）
 以下为 `assets/bank/full_md_books.json` 中 687 条理科指纹储备题（物理 485 + 数学 202）的**实测数据现状**，后续批次处理时无需重新全库盲扫：
 
-1. **约 600 道物理题待绑定本地 MinerU 原图**：`vectorSvg` 字段 678/687 为 `null`，且 `assets/bank/phy_raw/` 目录当前不存在，题干中的 `![](...)` 原图引用全部失效。**后续用纯本地 Python 脚本批量压缩匹配，不消耗大模型积分。**
-   - 现状处理：`reserve-bank.js` 的 `splitStemAndAnalysis()` 已在展示层剥离失效原图引用并计入 `missingImages`，闯关卡片会提示「原题含 N 张 MinerU 原图，尚未绑定到本地」。
+1. ~~**约 600 道物理题待绑定本地 MinerU 原图**~~ —— **已解决（2026-12-09）**。
+   - 脚本：`scripts/bind_mineru_images.py`（纯本地，零大模型调用）。数据源为 `mineru_raw/{phy_book1,phy_book2,phy_book3}/images/` 共 3197 张原图，配合 `output/full_books/03_物理_高中物理经典名题精解精析/index.json` 的权威「题 id → 图名 + bbox + printed_page」映射，并与 `pages[].bodyText` 引用交叉校验。
+   - 结果：**600 张全部命中、零缺失**，覆盖 381 / 485 题；Pillow 压缩为 webp（最大宽 800px，quality 82）后存入 `assets/bank/images/`，体积 3.94 MB → 2.47 MB（仅 2 张超 800px 被缩放）。
+   - **2026-12-09 扩展至全三科**：`MINERU_BOOKS` 加入 `math_daoshu` / `cn_part1` / `cn_part2`，`MINERU_INDEX` 改为按学科映射（物理 + 数学各一份 `index.json`）。
+     - 数学：5 张图全部归属 `130:2`（题 id `MATH-math_sxyl_daoshu-P130-T1-Q02-183`），走与物理相同的 `questionMeta[key].images` 链路。
+     - 语文：`questionMeta` 为 **0 条**、且 9 张图里 6 张所在页 `questions` 为空数组 —— **无题号可挂**。改为「仅压缩入库 + 把 `pages[].bodyText` 的失效引用改写为已入库 webp 路径」，9 处全部改写。
+     - 三科合计 **614 张**（600 + 5 + 9），体积 4.23 MB → 2.67 MB，磁盘 614 个文件，**全库 `missingImages` 归零**。
+   - 字段契约：回写 `questionMeta[key].images = [{ src, w, h, printedPage?, bbox? }]`，`src` 为站点相对路径 `assets/bank/images/<sha256>.webp`。
+   - 前端：`reserve-bank.js` 新增 `normalizeReserveImages()`，并按「题干图 / 解析图 / 未引用图」分组（题干优先，一张图只归一处，**解析图进折叠面板不剧透**）；`similar-card.js` 新增 `renderQuestionImages()` 渲染 `<img>`。`missingImages` 改为**仅统计正文引用了但未被 `images` 覆盖的图**，实测已归零。
+   - 重新执行：`python scripts/bind_mineru_images.py --dry-run`（只对账）/ `--backup`（回写前备份）/ `--keep-existing`（增量）。
+   - 剩余 104 题**本就无图**（纯文字题），非数据缺失。
+   - `vectorSvg` 678/687 为 `null` 仍未变（那是矢量图字段，与位图原图无关）。
 2. **物理 485 条中 476 条 `skeleton` 退化为页码注释**（如 `"<!--第136页-->"`），仅 9 条有真去壳骨架；数学 202 条全部有效。
    - 现状处理：`isDegenerateSkeleton()` 识别后清空骨架并打 `skeletonMissing: true`；指纹细账里诚实标注「骨架待补」，**其余三维打分照常进行**（不拿标题或题干硬凑骨架）。
    - 建议后续用 `buildStemFingerprintPrompt()` 重新生成这 476 条的骨架。
@@ -218,3 +228,5 @@
 1. **`inferPhysicsModelKey()` 关键词误判**：按词表顺序做包含匹配，「斜面滑块」会先命中「板块相对滑动」的关键词「滑块」而被误判。`weakness-stats.js` 已改为优先取 `meta.modules[0]`，但 `bank.js` 的「物理错题按模型聚合诊断」仍直接调用该函数，存在同样误判。
 2. **`--clay` CSS 变量未定义**：`assets/css/library.css` 与 `engine-calc.css` 多处使用 `var(--clay)`，但 `tokens.css` 中无该定义，颜色会回退为继承值。属既有缺陷，本次未改动。
 3. **Supabase `siyan_push` 未做条件写入**：并发保护仅靠「提交前复查版本号」，存在极小时间窗；彻底解决需服务端加 `WHERE sync_version = expected` 乐观锁。
+4. **`inferPhysicsModelKey()` 误判未修**（见上第 1 条）：本次未纳入范围。
+5. **语文书无 `questionMeta`，图片只能按页挂**：9 张图已压缩入库且 `bodyText` 引用已改写，但储备题检索链路（`reserve-bank.js`）不读语文书，故这些图**当前无前台消费方**。若后续要做语文同类题检索，需先给语文书补 `questionMeta`（含指纹），再重跑脚本即可自动挂到题号。

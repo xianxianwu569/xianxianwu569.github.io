@@ -18,8 +18,12 @@
  *   数学 202 条全部有效。`subPattern` 实为章节名，非子模式。
  * - `knowledgePoints` / `examOrigin` 两个字段 687 条**全部不存在**。
  * - `difficulty` 只有 2 / 3 / 4 三档（5 / 542 / 140 条），**没有 1 和 5**。
- * - `vectorSvg` 678/687 为 null；`assets/bank/phy_raw/` 目录当前不存在，
- *   故题干中的 MinerU 原图引用一律剥离并计入 `missingImages`。
+ * - `vectorSvg` 678/687 为 null。
+ * - MinerU 原图：物理 381 题共 600 张，已由 `scripts/bind_mineru_images.py`
+ *   压缩为 webp 存入 `assets/bank/images/`，并回写为 `questionMeta[key].images`
+ *   （字段：`src` / `w` / `h` / `printedPage` / `bbox`）。
+ *   题干里的 `![](...)` markdown 引用仍一律剥离（它们指向已不存在的 `phy_raw/`），
+ *   改由 `images` 数组驱动前端渲染；**未被 images 覆盖的引用才计入 `missingImages`**。
  */
 
 /** 后台储备题统一来源类型（与 past-papers.js 的 SOURCE_TYPES 并列） */
@@ -91,8 +95,12 @@ export function splitPageIntoQuestions(bodyText, expectedNumbers = []) {
 
 /**
  * 清洗题干：剥离原图引用与页码注释，返回题面与原书解析两部分。
+ *
+ * 注意：`missingImages` 这里统计的是**正文里出现的原图引用条数**（不管是否已绑定）。
+ * 是否真正缺失由 `normalizeReserveItem()` 结合 `qMeta.images` 二次判定。
+ *
  * @param {string} rawText
- * @returns {{stem: string, analysis: string, missingImages: number}}
+ * @returns {{stem: string, analysis: string, missingImages: number, imageRefs: string[], stemRefs: string[], analysisRefs: string[]}}
  */
 export function splitStemAndAnalysis(rawText) {
   const raw = String(rawText || '');
@@ -101,27 +109,42 @@ export function splitStemAndAnalysis(rawText) {
   const analysisPart = splitMatch ? raw.slice(splitMatch.index).trim() : '';
 
   let missingImages = 0;
-  const stripImages = (s) =>
-    String(s || '').replace(IMAGE_REF_RE, () => {
+  /** 正文里引用的原图文件名（去重，用于与 qMeta.images 对账） */
+  const imageRefs = [];
+  const makeStripper = (bucket) => (s) =>
+    String(s || '').replace(IMAGE_REF_RE, (_m, url) => {
       missingImages += 1;
+      const base = String(url || '')
+        .trim()
+        .split(/[\\/]/)
+        .pop();
+      if (base) {
+        if (!imageRefs.includes(base)) imageRefs.push(base);
+        if (!bucket.includes(base)) bucket.push(base);
+      }
       return '';
     });
 
-  const cleanStem = stripImages(stemPart)
+  const stemRefs = [];
+  const analysisRefs = [];
+  const stripStem = makeStripper(stemRefs);
+  const stripAnalysis = makeStripper(analysisRefs);
+
+  const cleanStem = stripStem(stemPart)
     .split('\n')
     .filter((l) => !/^\s*<!--/.test(l))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-  const cleanAnalysis = stripImages(analysisPart)
+  const cleanAnalysis = stripAnalysis(analysisPart)
     .split('\n')
     .filter((l) => !/^\s*<!--/.test(l))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-  return { stem: cleanStem, analysis: cleanAnalysis, missingImages };
+  return { stem: cleanStem, analysis: cleanAnalysis, missingImages, imageRefs, stemRefs, analysisRefs };
 }
 
 /**
@@ -140,11 +163,14 @@ export function buildStemIndex(book) {
     const { blocks, pre } = splitPageIntoQuestions(pg.bodyText, pg.questions || []);
     for (const blk of blocks) {
       const joined = [...pre, ...blk.lines].join('\n');
-      const { stem, analysis, missingImages } = splitStemAndAnalysis(joined);
+      const { stem, analysis, missingImages, imageRefs, stemRefs, analysisRefs } = splitStemAndAnalysis(joined);
       index.set(String(blk.num).trim(), {
         stem,
         analysis,
         missingImages,
+        imageRefs,
+        stemRefs,
+        analysisRefs,
         printedPage: pg.printedPage,
       });
     }
@@ -163,6 +189,40 @@ export function parseQuestionKey(qKey) {
   const m = k.match(/^(\d+)\s*:\s*(\d+)$/);
   if (m) return { page: Number(m[1]), num: m[2] };
   return { page: null, num: k };
+}
+
+/**
+ * 规范化 `qMeta.images`（由 scripts/bind_mineru_images.py 回写）。
+ *
+ * 契约字段：`src`（站点相对路径，如 `assets/bank/images/xxx.webp`）、
+ * `w` / `h`（压缩后像素）、可选 `printedPage` / `bbox`。
+ * 非法条目一律丢弃，绝不抛错。
+ *
+ * @param {unknown} raw
+ * @returns {Array<{src: string, w: number, h: number, printedPage?: number, bbox?: number[]}>}
+ */
+export function normalizeReserveImages(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const im of raw) {
+    const src = String(im?.src || '').trim();
+    if (!src || seen.has(src)) continue;
+    // 只接受站内相对路径，杜绝 javascript: / http: 注入
+    if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//')) continue;
+    seen.add(src);
+    const item = {
+      src,
+      w: Number.isFinite(Number(im.w)) ? Number(im.w) : 0,
+      h: Number.isFinite(Number(im.h)) ? Number(im.h) : 0,
+    };
+    if (Number.isFinite(Number(im.printedPage))) item.printedPage = Number(im.printedPage);
+    if (Array.isArray(im.bbox) && im.bbox.length === 4 && im.bbox.every((n) => Number.isFinite(Number(n)))) {
+      item.bbox = im.bbox.map(Number);
+    }
+    out.push(item);
+  }
+  return out;
 }
 
 /**
@@ -189,6 +249,32 @@ export function normalizeReserveItem(qKey, qMeta, book, stemIndex) {
   const difficulty = Number(fp.difficulty);
   const subject = fp.subject || book?.subject || 'physics';
 
+  // ---- 原图：优先用 scripts/bind_mineru_images.py 回写的 qMeta.images ----
+  const images = normalizeReserveImages(qMeta.images);
+  // 正文引用里未被 images 覆盖的部分才算真正缺失（诚实计数，不谎报）
+  const refs = stemEntry?.imageRefs || [];
+  const boundStems = new Set(images.map((im) => String(im.src).split(/[\\/]/).pop().replace(/\.[^.]+$/, '')));
+  const missingImages = refs.filter((r) => !boundStems.has(String(r).replace(/\.[^.]+$/, ''))).length;
+
+  /** 按「题干 / 解析」归属分组，未在正文出现的图归入题干（避免解析剧透） */
+  const byName = new Map(images.map((im) => [String(im.src).split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), im]));
+  const claimed = new Set();
+  const pick = (list) => {
+    const out = [];
+    for (const n of list) {
+      const key = String(n).replace(/\.[^.]+$/, '');
+      if (claimed.has(key)) continue;   // 一张图只归一处，题干优先
+      const im = byName.get(key);
+      if (!im) continue;
+      claimed.add(key);
+      out.push(im);
+    }
+    return out;
+  };
+  const stemImages = pick(stemEntry?.stemRefs || []);
+  const analysisImages = pick(stemEntry?.analysisRefs || []);
+  const orphanImages = images.filter((im) => !claimed.has(String(im.src).split(/[\\/]/).pop().replace(/\.[^.]+$/, '')));
+
   return {
     id: String(qMeta.id || `${book?.id || 'book'}-${qKey}`),
     qKey: String(qKey),
@@ -206,7 +292,16 @@ export function normalizeReserveItem(qKey, qMeta, book, stemIndex) {
     analysis: stemEntry?.analysis || '',
     printedPage: stemEntry?.printedPage ?? page,
     hasStem: Boolean(stemEntry?.stem),
-    missingImages: stemEntry?.missingImages || 0,
+    /** 已绑定并压缩入库的原图（webp），供 similar-card.js 渲染 */
+    images,
+    /** 属于题干的原图（题面下方渲染） */
+    stemImages,
+    /** 属于原书解析的原图（折叠面板内渲染，避免剧透） */
+    analysisImages,
+    /** 已绑定但正文未引用的原图（仍展示在题干区，不丢图） */
+    orphanImages,
+    /** 正文引用了但尚未绑定的原图数（已绑定的不计入） */
+    missingImages,
     vectorSvg: qMeta.vectorSvg || null,
 
     // ---- 指纹（补齐 687 条缺失的字段为安全空值，不伪造内容） ----

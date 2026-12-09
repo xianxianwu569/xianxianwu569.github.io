@@ -585,6 +585,41 @@ function fpText(val, isList) {
 }
 
 /**
+ * 渲染一道题的原图组。
+ *
+ * 图片由 `scripts/bind_mineru_images.py` 压缩为 webp 后写入 `questionMeta[key].images`，
+ * 字段为 `{ src, w, h, printedPage?, bbox? }`。`src` 已是站点相对路径，
+ * 需补 `./` 前缀才能在 hash 路由（`#/library/...`）下正确解析。
+ *
+ * @param {Array<{src: string, w?: number, h?: number}>} images
+ * @param {string} testId
+ */
+function renderQuestionImages(images, testId) {
+  const list = (Array.isArray(images) ? images : []).filter((im) => im?.src);
+  if (!list.length) return null;
+  return h(
+    'div',
+    { className: 'ladder-images', 'data-testid': testId },
+    ...list.map((im, i) => {
+      const src = /^[a-z][a-z0-9+.-]*:/i.test(im.src) || im.src.startsWith('//') ? null : `./${String(im.src).replace(/^\.?\//, '')}`;
+      if (!src) return null;
+      return h(
+        'figure',
+        { className: 'ladder-figure' },
+        h('img', {
+          className: 'ladder-img',
+          src,
+          alt: `题图 ${i + 1}`,
+          loading: 'lazy',
+          decoding: 'async',
+          ...(im.w && im.h ? { width: im.w, height: im.h } : {}),
+        })
+      );
+    })
+  );
+}
+
+/**
  * 渲染「查看指纹与相似度细账」折叠面板：原题与本题并排对比 + 四维得分。
  */
 function renderFingerprintDetail({ entry, query }) {
@@ -892,6 +927,11 @@ export function openLadderPracticeModal({ title, query = {}, onBankChanged } = {
     const meta = getLadderMeta(state.level);
     const sourceLabel = paper.sourceType || '历年真题';
     const hits = (entry.hits || []).slice(0, 6);
+    // 兼容旧数据：只有 images 没有分组时，全部按题干图渲染
+    const stemImgs = (paper.stemImages?.length || paper.orphanImages?.length)
+      ? [...(paper.stemImages || []), ...(paper.orphanImages || [])]
+      : (paper.images || []);
+    const analysisImgs = paper.analysisImages || [];
 
     return h(
       'article',
@@ -909,6 +949,7 @@ export function openLadderPracticeModal({ title, query = {}, onBankChanged } = {
         : null,
       h('h3', { className: 'ladder-title' }, paper.title || '同类题'),
       h('div', { className: 'ladder-stem', html: renderRichText(paper.stem || '（本题题面待补）') }),
+      renderQuestionImages(stemImgs, 'ladder-stem-images'),
       paper.missingImages
         ? h('div', { className: 'ladder-note' }, `⚠️ 原题含 ${paper.missingImages} 张 MinerU 原图，尚未绑定到本地（见 APP_SPEC 待办交接备忘）`)
         : null,
@@ -918,7 +959,12 @@ export function openLadderPracticeModal({ title, query = {}, onBankChanged } = {
             'details',
             { className: 'fold ladder-ans-fold' },
             h('summary', null, '做完了？展开原书解析核对'),
-            h('div', { className: 'fold-body', html: renderRichText(paper.analysis) })
+            h(
+              'div',
+              { className: 'fold-body' },
+              h('div', { html: renderRichText(paper.analysis) }),
+              renderQuestionImages(analysisImgs, 'ladder-analysis-images')
+            )
           )
         : null,
       h(

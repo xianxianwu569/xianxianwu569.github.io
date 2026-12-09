@@ -322,6 +322,11 @@ export function reserveItemToPaperView(it) {
     vectorSvg: it.vectorSvg || null,
     skeletonMissing: Boolean(it.skeletonMissing),
     missingImages: it.missingImages || 0,
+    /** 已绑定并压缩入库的 MinerU 原图（webp），由 similar-card.js 渲染 */
+    images: Array.isArray(it.images) ? it.images : [],
+    stemImages: Array.isArray(it.stemImages) ? it.stemImages : [],
+    analysisImages: Array.isArray(it.analysisImages) ? it.analysisImages : [],
+    orphanImages: Array.isArray(it.orphanImages) ? it.orphanImages : [],
     knowledgePoints: fp.knowledgePoints || [],
     examOrigin: fp.examOrigin || '',
   };
