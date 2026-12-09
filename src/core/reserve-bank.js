@@ -390,13 +390,66 @@ function expandBooks(books) {
 }
 
 /**
+ * 老设备缓存覆盖时需要从静态包同步的字段。
+ *
+ * 【为什么需要】`missingImages` 归零是靠 `scripts/bind_mineru_images.py` 把
+ * `questionMeta[key].images` 回写进 `full_md_books.json` 实现的；而老设备 IndexedDB 里
+ * 存的是**绑图之前**的旧书目，`loadReservePool()` 只要在库里读到带指纹的书就整本采用，
+ * 静态包被完全跳过 —— 于是题卡永远显示「原题含 N 张 MinerU 原图，尚未绑定到本地」。
+ * 这里按「书目 id + 题号」把静态包的最新图片字段与正文覆盖到内存候选池，
+ * **只改内存，绝不写回 `bookPackages`**，用户无需手动清缓存。
+ */
+export const STATIC_OVERLAY_FIELDS = Object.freeze([
+  'images',
+  'stemImages',
+  'analysisImages',
+  'orphanImages',
+  'missingImages',
+  /** 正文图片路径已改写，题干 / 解析文本也要一并同步 */
+  'stem',
+  'analysis',
+  'hasStem',
+  'printedPage',
+]);
+
+/** 候选池条目的稳定键：书目 id + 题号 */
+function overlayKey(item) {
+  return `${item?.bookId || ''}::${item?.qKey || ''}`;
+}
+
+/**
+ * 用静态包条目覆盖库内条目的图片与正文相关字段（原地修改传入的内存条目）。
+ * @param {Array<object>} items 库内展开的条目
+ * @param {Array<object>} staticItems 静态包展开的条目
+ * @returns {Array<object>} 同一批 items（已就地覆盖）
+ */
+export function applyStaticOverlay(items, staticItems) {
+  const byKey = new Map();
+  for (const s of Array.isArray(staticItems) ? staticItems : []) {
+    byKey.set(overlayKey(s), s);
+  }
+  if (!byKey.size) return items;
+  for (const it of Array.isArray(items) ? items : []) {
+    const s = byKey.get(overlayKey(it));
+    if (!s) continue;
+    for (const f of STATIC_OVERLAY_FIELDS) {
+      const v = s[f];
+      it[f] = Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? { ...x } : x)) : v;
+    }
+  }
+  return items;
+}
+
+/**
  * 读取全部储备题（懒加载 + 内存缓存）。
  *
- * 【自动载入兜底（本次修复）】
+ * 【自动载入兜底（2026-12-09 修复）】
  * 全新设备 / 清过 IndexedDB 的设备上 `bookPackages` 是空的——过去 `ensurePilotMdBooks()`
  * 只在用户打开「精读 → 拍照排雷」页时才会触发，没走过那一页就永远读不到 687 道储备题，
- * 五阶闯关于是全阶「暂缺」。现在：库里没有带指纹的书时（或缺某一科时），
- * **只读**拉取 `assets/bank/full_md_books.json` 补齐，绝不写库。
+ * 五阶闯关于是全阶「暂缺」。现在**始终只读**拉取 `assets/bank/full_md_books.json`：
+ *   - 库里没有的书 → 直接补进内存候选池；
+ *   - 库里已有的书 → 按题号覆盖图片字段与正文（见 `applyStaticOverlay`），老缓存不再遮盖新图。
+ * 全程绝不写库。
  *
  * @param {{db?: object, fetchStatic?: boolean}} [deps] 依赖注入，便于单测
  * @returns {Promise<Array<object>>}
@@ -414,14 +467,15 @@ export async function loadReservePool(deps = {}) {
 
     let items = expandBooks(usable);
 
-    // 静态兜底：库里没有、或库里缺科（只导了语文书之类）时补齐
+    // 静态兜底 + 老缓存覆盖：始终只读拉取，绝不回写 bookPackages
     if (deps.fetchStatic !== false && typeof fetch === 'function') {
-      const covered = new Set(items.map((it) => it.bookId));
-      const needStatic = !items.length || covered.size < 2;
-      if (needStatic) {
-        const staticBooks = await fetchStaticBookPackages();
-        const extra = staticBooks.filter((b) => b?.id && !covered.has(b.id));
-        if (extra.length) items = items.concat(expandBooks(extra));
+      const staticBooks = await fetchStaticBookPackages();
+      if (staticBooks.length) {
+        const staticItems = expandBooks(staticBooks);
+        applyStaticOverlay(items, staticItems);
+        const have = new Set(items.map(overlayKey));
+        const extra = staticItems.filter((s) => !have.has(overlayKey(s)));
+        if (extra.length) items = items.concat(extra);
       }
     }
 

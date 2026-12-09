@@ -300,3 +300,39 @@
 
 实测：数学导数错题召回 **202** 条、五阶题量 **41 / 41 / 41 / 41 / 38**；物理错题五阶同样全非空；
 检索耗时约 32 ms。新增 `tests/reserve-recall.test.mjs`（19 项断言），全仓库 **20 套 / 451 项断言全绿**。
+
+### 11.4 老设备旧缓存遮盖新图 / MinerU 表格被转义（2026-12-09 修复）
+
+**问题一：老设备 IndexedDB 旧缓存遮盖新绑定的原图**
+现象：`full_md_books.json` 的 `missingImages` 已归零，但曾打开过旧版页面的浏览器，其
+`bookPackages` 里存的是**绑图之前**的旧书目；`loadReservePool()` 只要在库里读到带指纹的书
+就整本采用、跳过静态包，题卡永远显示「原题含 N 张 MinerU 原图，尚未绑定到本地」。
+- 修复（`src/core/reserve-bank.js`）：**始终**只读拉取 `assets/bank/full_md_books.json`，
+  新增 `applyStaticOverlay()` + `STATIC_OVERLAY_FIELDS`，按「书目 id + 题号」把静态包最新的
+  `images` / `stemImages` / `analysisImages` / `orphanImages` / `missingImages` 以及改写后的
+  `stem` / `analysis` / `hasStem` / `printedPage` 覆盖到内存候选池；库内没有的书照常补进内存。
+- **红线**：静态包只进内存，**绝不 `db.put('bookPackages', …)`**；覆盖的是字段副本，不共享数组引用。
+  老设备无需手动清缓存。`fetchStatic: false` 仍可显式关闭。
+- 实测：抹掉全部 `questionMeta[key].images` 造出旧书写入 IndexedDB 后，覆盖后 485 题
+  `missingImages` 全为 0、物理图片数与静态包完全一致、库内记录仍无 `images`（零写回）。
+
+**问题二：MinerU 题干/解析里的 `<table>` 被转义成源码**
+现象：物理 `[184] 弹簧与振动` 等 6 道物理题 + 语文 4 页的正文中含 `<table><tr><td>…</td></tr></table>`，
+`renderRichText()` 的管线是「遮罩公式 → 全文 `escapeHTML()`」，表格标签被转义后原样印在题卡上。
+- 修复：新增 `src/core/safe-html.js`（字符串级白名单沙箱，不依赖 DOM，可在 Node 单测）：
+  - `ALLOWED_TABLE_TAGS`：`table` / `thead` / `tbody` / `tfoot` / `tr` / `th` / `td` / `caption`；
+  - `ALLOWED_TABLE_ATTRS`：仅 `rowspan` / `colspan` / `align`，且取值需为 1–1000 的整数或
+    `left|center|right`，非法值丢弃；**任何 `on*`、`style`、`href`、`src` 一律剥离**；
+  - `<script>` / `<style>` / `<iframe>` / `<svg>` 等危险容器连内容整块删除，`<img>` / `<a>` 等只删标签；
+  - 文本节点「先解码安全实体（`M&#x27;` → `M'`）再重新转义」，因此 `&lt;script&gt;` 不会变成活动标签；
+  - 白名单标签以外的 `<` 一律按文本转义 —— 正文里的 `v<t`、`a>b` 不等式写法**不丢字**。
+- 管线顺序（`tex.js: renderRichText()`）：遮罩公式 → **遮罩表格块（净化后进 slots）** → 全文转义
+  → 加粗 / 换行 → **多轮回填 slots**（表格 slot 内部还嵌着公式 slot，`String.replace` 不会重扫替换结果，
+  必须循环回填，否则单元格里的 `$x$` / `$T/4$` 会漏成占位符）。
+- 样式（`assets/css/library.css`）：新增 `.rt-table-wrap` 细边框 + 内边距 + `overflow-x:auto` 横向滚动，
+  640px 以下收紧字号与内边距，390px 手机端不撑破卡片。
+- 实测：`[184] 弹簧与振动` 的表格已渲染为真实 `<table>`；恶意用例 `onload` / `onclick` /
+  `<img onerror>` / `<script>` 全部剥离。
+
+**测试**：新增 `tests/reserve-image-overlay.test.mjs`(9) 与 `tests/rich-text-table.test.mjs`(21)。
+全仓库 **22 套 / 481 项断言全绿**（上一批为 20 套 / 451 项）。`assets/bank/*` 与 614 张图片零改动。

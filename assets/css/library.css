@@ -1157,3 +1157,48 @@
   .ladder-images { gap: 8px; margin: 12px 0 2px; }
   .ladder-img { max-width: 100%; }
 }
+
+/* ---- MinerU 题干/解析里的 <table>（core/safe-html.js 白名单放行后渲染） ---- */
+.rt-table-wrap {
+  max-width: 100%;
+  margin: 10px 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.rt-table-wrap > table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: max-content;
+  font-size: .92em;
+  line-height: 1.6;
+  color: var(--ink);
+  background: #fff;
+}
+.rt-table-wrap th,
+.rt-table-wrap td {
+  border: 1px solid var(--line-2);
+  padding: 5px 9px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: normal;
+  word-break: break-word;
+}
+.rt-table-wrap th {
+  background: var(--chip);
+  font-weight: 700;
+}
+.rt-table-wrap td:empty::after { content: '\00a0'; }
+.rt-table-wrap caption {
+  caption-side: top;
+  padding: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  text-align: left;
+}
+
+@media (max-width: 640px) {
+  .rt-table-wrap { margin: 8px 0; }
+  .rt-table-wrap > table { font-size: 12.5px; }
+  .rt-table-wrap th,
+  .rt-table-wrap td { padding: 4px 6px; }
+}

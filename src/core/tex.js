@@ -3,6 +3,7 @@
  * 先占位保护 $...$ / $$...$$ 公式，再对整段文本解析 **加粗** 与换行，确保跨公式加粗（如 **$v-t$ 图像**）也能正确渲染。
  */
 import { escapeHTML } from './dom.js';
+import { maskTableBlocks } from './safe-html.js';
 
 /**
  * 剥离一层多余的行内/行间数学定界符。
@@ -74,7 +75,15 @@ export function renderTeX(tex, displayMode = false) {
 }
 
 /**
- * 将含 $...$ / $$...$$ / **加粗** 的混排文本转为安全 HTML
+ * 将含 $...$ / $$...$$ / **加粗** / <table> 的混排文本转为安全 HTML
+ *
+ * 管线顺序（不可调换）：
+ * 1. 遮罩公式 → KaTeX 渲染进 slots；
+ * 2. 遮罩 `<table>…</table>` → `safe-html.js` 白名单净化后进 slots；
+ * 3. 剩余文本整体 `escapeHTML()`；
+ * 4. `**加粗**` → `<strong>`、换行 → `<br>`；
+ * 5. 回填公式与表格 slots。
+ * 因此表格单元格里的 `$x$`、`$v$`、`$T/4$` 仍走第 1 步的 KaTeX，不会被转义成源码。
  */
 export function renderRichText(text) {
   const src = String(text ?? '');
@@ -128,13 +137,18 @@ export function renderRichText(text) {
     i += 1;
   }
 
-  let html = escapeHTML(masked);
+  // 表格块：先净化成安全 HTML 再遮罩，避免随后被 escapeHTML 转义成标签源码
+  const maskedTables = maskTableBlocks(masked, slots);
+
+  let html = escapeHTML(maskedTables);
   html = html.replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>');
   html = html.replace(/\n/g, '<br>');
-  html = html.replace(/\uE000(\d+)\uE001/g, (_, idx) => slots[Number(idx)] ?? '');
+  // 回填 slots：表格 slot 内部还嵌着公式 slot，必须多轮回填（String.replace 不会重扫替换结果）
+  for (let pass = 0; pass < 5 && /\uE000\d+\uE001/.test(html); pass++) {
+    html = html.replace(/\uE000(\d+)\uE001/g, (_, idx) => slots[Number(idx)] ?? '');
+  }
   return html;
 }
-
 export function setRichHTML(el, text) {
   el.innerHTML = renderRichText(text);
   return el;
