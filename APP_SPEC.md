@@ -411,3 +411,23 @@
   ≤390px 缩小内边距与字号，不与「收起训练」互相挤压。
 - **测试**：新增 `tests/audit-guided-reset.test.mjs`（8 项：字段白名单 / 领域保护 / 纯函数归零 / 盖章 /
   合并防回弹 / 确认入口透传 / 卡片按钮链路 / 390px 样式）。全仓库 **25 套 / 499 项断言全绿**。
+
+### 11.8 文言文 4 轮复习改为单轮盲考（2026-12-09）
+
+文言文闪卡舞台 `views/read/shared.js: createFlashcardStage()` 同时服务 Day 0 与后续 4 轮，
+过去答错一律 `queue.push()` 插回队尾二刷并挂「当天二刷」标签。本次按阶段拆开：
+
+- **4 轮阶段**（`day0Done=true` 且非自由抽背，来自 `views/library/review.js` 盲考入口 /
+  `views/read/passage.js` 的 `drillMode='due'`）：答错**只写排期标记、不插回队尾**，
+  本条即结束；按钮文案改为「答错了 · 已记录，下次排期见」，完成语改为
+  「单轮盲考已完成，答错的已按排期进入后续复习」，不渲染「当天二刷」标签。
+- **Day 0 当天快刷**（`day0Done=false`）与自由抽背（`practiceOnly=true`）：二刷队列、
+  「当天二刷 / 本轮二刷」标签与 testid、答错 toast **完全保留**。
+- **排期分流保留**：`core/classical.js` 的 `failPoint()` 仍写 `r2Failed`（第 3 天答错走 7→15 天），
+  `passPoint()` 仍按 `r2Failed` 判定直跳第 15 天；文言文与理科卡片上的
+  「第3天曾错 · 走 7→15 天」排期标签不变。这是跨天排期，不是当场二刷。
+- **理科隔离**：`core/review.js` 的 `passRound()` / `resetRound()` 的 `r2Failed` 逻辑、
+  物理数学的 4 轮与二刷流程、`core/review-*.js`、`merge.js`、静态题库与 614 张图片均未触碰。
+- **测试**：新增 `tests/classical-fourround-no-secondpass.test.mjs`（11 项：4 轮单轮判定 / 不回队尾 /
+  无二刷标签 / 排期文案 / Day0 二刷保留 / 抽背保留 / r2Failed 标签与理科逻辑不变）。
+  全仓库 **26 套 / 510 项断言全绿**，已有断言零删除零削弱。

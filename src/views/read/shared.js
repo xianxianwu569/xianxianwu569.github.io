@@ -126,6 +126,9 @@ export function createFlashcardStage({ items, modeLabel = '红灯区速刷', pra
   const requeuedSet = new Set();
   let passedCount = 0;
   let revealed = false;
+  // 4 轮过关复习（day0Done=true 且非自由抽背）为单轮盲考：答错只记录排期，不插回队尾二刷。
+  // 当天快刷（day0Done=false）与自由抽背（practiceOnly=true）的二刷机制原样保留。
+  const isFourRoundDrill = !practiceOnly && items.length > 0 && items.every((x) => Boolean(x.day0Done));
 
   /**
    * 打卡后给出 5 秒撤销窗口；撤销成功就把这条考点放回队首，恢复到打卡前的状态。
@@ -168,7 +171,9 @@ export function createFlashcardStage({ items, modeLabel = '红灯区速刷', pra
             { className: 'muted', style: { margin: 0, fontSize: '14px' } },
             practiceOnly
               ? '自由抽背完成（本次未改动原有间隔排期）。'
-              : '答错的已通过「当天二刷」巩固过关；第 3 天答对的直跳第 15 天，第 3 天答错的已安排第 7、15 天巩固。'
+              : isFourRoundDrill
+                ? '单轮盲考已完成，答错的已按排期进入后续复习。'
+                : '答错的已通过「当天二刷」巩固过关；第 3 天答对的直跳第 15 天，第 3 天答错的已安排第 7、15 天巩固。'
           ),
           h(
             'button',
@@ -189,8 +194,9 @@ export function createFlashcardStage({ items, modeLabel = '红灯区速刷', pra
     const cat = RED_CAT_MAP[pt.category] || RED_CAT_MAP.shici;
     const stage = pointStageInfo(pt);
     const pct = totalCount ? Math.round((passedCount / totalCount) * 100) : 0;
+    const isFourRound = Boolean(pt.day0Done) && !practiceOnly;
     const isDay3 = Boolean(pt.day0Done) && (pt.round || 0) === 1;
-    const isSecondPass = requeuedSet.has(pt.id);
+    const isSecondPass = requeuedSet.has(pt.id) && !isFourRound;
 
     const passLabel = practiceOnly
       ? '答对了 · 下一条 ✓'
@@ -202,9 +208,11 @@ export function createFlashcardStage({ items, modeLabel = '红灯区速刷', pra
 
     const failLabel = practiceOnly
       ? '答错了 · 加入本轮二刷'
-      : isDay3
-        ? '答错了 · 加入当天二刷（后续走 7→15 天）'
-        : '答错了 · 加入当天二刷';
+      : isFourRound
+        ? '答错了 · 已记录，下次排期见'
+        : isDay3
+          ? '答错了 · 加入当天二刷（后续走 7→15 天）'
+          : '答错了 · 加入当天二刷';
 
     const leftLabel =
       pt.category === 'shici'
@@ -329,25 +337,38 @@ export function createFlashcardStage({ items, modeLabel = '红灯区速刷', pra
               className: 'btn btn-outline',
               'data-testid': 'cl-fail-btn',
               onClick: async () => {
-                requeuedSet.add(pt.id);
                 let updated = pt;
                 if (!practiceOnly) {
                   const res = await failPoint(pt.id);
                   if (res) updated = res;
-                  toast(
-                    res?.markedDay3Fail
-                      ? `已标记「${pt.term}」第 3 天答错：已加入当天二刷，过关后将走第 7 天和第 15 天`
-                      : `「${pt.term}」已加入当天二刷队列，稍后再过一遍`,
-                    'info',
-                    3200
-                  );
+                  // 4 轮单轮盲考：答错仍写排期标记（r2Failed 分流保留），但不插回队尾重刷
+                  if (isFourRound) {
+                    toast(
+                      res?.markedDay3Fail
+                        ? `已标记「${pt.term}」第 3 天答错：后续将走第 7 天和第 15 天`
+                        : `「${pt.term}」已记录答错，下次排期见`,
+                      'info',
+                      3200
+                    );
+                  } else {
+                    requeuedSet.add(pt.id);
+                    toast(
+                      res?.markedDay3Fail
+                        ? `已标记「${pt.term}」第 3 天答错：已加入当天二刷，过关后将走第 7 天和第 15 天`
+                        : `「${pt.term}」已加入当天二刷队列，稍后再过一遍`,
+                      'info',
+                      3200
+                    );
+                  }
                   if (onUpdated) await onUpdated();
                   offerUndo('fail', pt);
                 } else {
+                  requeuedSet.add(pt.id);
                   toast(`「${pt.term}」已加入本轮二刷队列`, 'info', 2200);
                 }
                 queue.shift();
-                queue.push(updated);
+                // 仅 Day0 / 自由抽背把答错条目插回队尾二刷；4 轮阶段本条即结束
+                if (!isFourRound) queue.push(updated);
                 revealed = false;
                 render();
               },
