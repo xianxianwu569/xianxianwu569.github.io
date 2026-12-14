@@ -147,12 +147,25 @@
 | **V2.3 文言文精读室彻底瘦身 + 录入处物理分段硬锁定与双重校准 + 结构/实词双独立通道 + 节选标题防串篇** | 移除精读室顶栏与空态 AI/免 API 触发入口；根治录入处「只亮第 1 段 / 节点全标 1」分裂 Bug；结构网图与核心实词彻底拆成两条独立省 Token 通道；修复文末 `选自……《琴说》` 防串篇标题 | `[x]` | Antigravity（2026-12-15） | **① 精读室瘦身与物理分段锁定**（`study-room.js` + `classical.js`）：删除文言文精读室顶栏及空态的「AI 精读」「免 API 助手」按钮与相关弹窗回调，顶栏仅留篇名 + `议论文`/论证结构标签 + `删除该篇`/`退出精读`；入库严格持久化 `physicalParagraphs` 数组，精读室优先直接按 `passage.physicalParagraphs` 渲染，杜绝二次重切导致段号错位。**② 物理分段先行 + 唯一结构网图 Prompt + 双重段号校准**（`chinese-study.js`）：修复 `buildLayeredClassicalBlocks` 仅在单段超 140 字时智能切分（2 段以上原样保留），新增唯一物理分段纯函数 `segmentClassicalPhysicalParagraphs` 与全站唯一 `buildClassicalStructurePrompt`（彻底移除 `points`/实词要求，显式硬锁 `[第1段]`..`[第N段]` 与横向并列分叉虚线边要求）；新增 `parseClassicalStructureResponse` 实现双重兜底校准（`recalibrateParagraphHighlights` 将误塞进第 1 段的第 2、3 段高亮自动归位；`recalibrateGraphNodeParaIndices` 将全标 1 或错标段号的网图节点按引句与 IDF n-gram 自动校准回真实物理段号）。**③ 结构网图与核心实词双独立通道**（`chinese-study.js` + `quick-capture-modal.js` + `layout.css`）：新增极简省 Token 的 `buildClassicalPointsPrompt` + `parseClassicalPointsResponse`（仅筛 4~8 个实词/虚词/活用/句式，禁抽专名、不含结构图）；文言文录入台改版为「AI 结构分析（生成网图入精读）」与「AI 抽核心实词（仅收词句卡）」双独立按钮，录入台支持结构网图实时预览与「仅收词句卡（不入精读库）」（严格守住 Day 0 快刷 / Day 1 四轮边界），免 API 助手同步支持「结构网图 Prompt」vs「核心实词 Prompt」双模式独立复制/粘贴回填且互不覆盖。**④ 节选标题防串篇**（`doc-picker.js` + `classical.js`）：升级 `extractChinesePassageTitle` 与 `extractMaterialTitleFromText`，单篇/单材料文末有 `选自……《琴说》` 时优先取文末《琴说》，绝不被同页上方残留的上一篇《送杨寘序》覆盖。**⑤ 验收**：新增 `tests/v23-classical-capture-split.test.mjs`（6 项），`node --test tests/*.test.mjs` → **56 文件 / 60 套件 / 3193 处断言 100% 全绿**；刷新缓存 `layout.css?v=25`、`main.js?v=72`、`topbar.js?v=27`、`study-room.js?v=29`、`quick-capture-modal.js?v=32`、`train/index.js?v=27`、`library/index.js?v=56`；红线零违背 |
 | **V2.3.1 文言文精读室五色高亮色相重构（紫降饱和 + 褐论据改柔粉 + 原文与小标文字统一黑色 + 图例/底色/小标三同步）** | 论据由褐改浅柔粉（与暖黄彻底拉开色相）、论证方法紫降饱和更通透、分论点暖黄提纯；五色原文正文与五类行内小标文字全部统一为正文墨黑 `#1F2924`（不再随色相染色，身份只由底色/边框表达），绿蓝小标底同步改浅以承载黑字；图例圆点 / 原文底色 / 行内小标同源一致 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.1」 |
 | **V2.3.2 文言文精读室封闭标签词典 + 多论据全覆盖 + 逻辑词短词裁剪 + 网图宽度自适应** | 建立逻辑词 7 类 + 骨架 11 类封闭标签白名单（全站唯一口径）；Prompt 注入「并列多论据逐一全覆盖 + 逻辑词仅截 1~4 字 + badge 严格白名单」铁律；解析层硬纠偏（超长逻辑词自动裁剪、非标准徽章归并、无标志词整句安全丢弃）；取消网图写死超宽 min-width 根治右边缘裁切 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.2」 |
+| **V2.3.3 文言文精读五色高亮「无边框莫兰迪矿物水彩」重构** | 五类原文高亮改竹青绿 `#EAF2ED` / 暖杏 `#F6EFE0` / 藕荷粉 `#F6ECEB` / 藤紫灰 `#F1EEF5` / 霁蓝灰 `#EBF1F5`，一律 `border: none` 去硬边框；行内微标改无边框同色系浅底深字（11px / `1px 6px`）；图例圆点、底色、微标三同步；正文行高 2.05→2.2 增呼吸感；保留左右双向选中聚焦的克制深林绿轮廓 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.3」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 01:40] V2.3.3 文言文精读五色高亮「无边框莫兰迪矿物水彩」重构（WorkBuddy）
+
+* **改动 1：五类高亮底色换矿物水彩 + 彻底去边框**（`assets/css/chinese-study.css`）
+  * 总论点/归结（竹青绿）`#E3F3EA` → `#EAF2ED`；分论点（缃色暖杏）`#FEF6DF` → `#F6EFE0`；论据（藕荷粉）`#FCEBF1` → `#F6ECEB`；论证方法（淡藤紫灰）`#F6F2FD` → `#F1EEF5`；逻辑词（霁蓝灰）`#E6F1FA` → `#EBF1F5`。
+  * `.cn-hl-span` 基础类由 `border: 1px solid transparent` 改为 `border: none`，并删除 amber/sand/violet 三类的 `border-color`，硬边框彻底消失；水彩晕染保持 `border-radius: 4px` + `padding: 2px 4px` + `box-decoration-break: clone`。
+* **改动 2：行内微标改无边框同色系浅底深字**
+  * `.cn-hl-badge` → `border: none`、`font-size: 11px`、`padding: 1px 6px`；五类分别为 `#D8E8DF`+`#27543F` / `#EBE0C7`+`#7C5A21` / `#EAD8D6`+`#7E4346` / `#E4DFEC`+`#564970` / `#DCE6EE`+`#345875`，并删除全部 `border-color`。
+* **改动 3：顶部图例圆点同色系同步**：`#5E8C75` / `#9C732B` / `#9E5B5E` / `#75688F` / `#4F7696`，与高亮底色、微标严格同一色系。
+* **改动 4：阅读呼吸感**：`.cn-kg-para-text` 行高 `2.05` → `2.2`（15.5px 字号下行盒 ≈34.1px，远大于 11px 微标 ≈18.5px 占用高度，折行时上下两行微标不拥挤不重叠）。
+* **改动 5：双向选中聚焦保留并收敛**：左栏 `.cn-kg-para-block.is-selected` 与右栏 `.cn-kg-node.is-active` 统一为克制深林绿 `#3A6F58` 轮廓 + 低透明度柔和光环（原 `#2B7A5C` / `#1D4D3C`），仅在当前点击激活的段落/节点上出现。
+* **验收与红线**：`node --test tests/*.test.mjs` → **62 套全部通过、0 失败 0 跳过**（新增 `tests/v25-classical-morandi-palette.test.mjs`，覆盖五色底色/无边框/微标配色/图例同步/行高呼吸/双向聚焦/缓存版本/红线 SHA）；Chrome 真实渲染截图逐项核对（五色低饱和可辨、无任何硬边框、折行无重叠、选中仅一圈深绿轮廓）；`full_md_books.json` SHA256 `CAC2A631…F957D00F` 未变、614 张 `.webp` 原图与 `src/core/merge.js` 零改动；刷新静态缓存 `chinese-study.css?v=31`。
 
 ### [2026-12-15 01:05] V2.3.2 文言文精读室封闭标签词典 + 多论据全覆盖 + 逻辑词短词裁剪 + 网图宽度自适应（WorkBuddy）
 * **改动 1：封闭标签词典（全站唯一口径）**（`src/core/taxonomy-dictionary.js`）

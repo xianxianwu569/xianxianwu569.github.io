@@ -3415,11 +3415,11 @@
   height: 9px;
   border-radius: 3px;
 }
-.cn-hl-dot.is-green { background: #1D5B45; }
-.cn-hl-dot.is-amber { background: #8F6010; }
-.cn-hl-dot.is-sand { background: #9E335B; }
-.cn-hl-dot.is-violet { background: #5E3F99; }
-.cn-hl-dot.is-blue { background: #2D6B9E; }
+.cn-hl-dot.is-green { background: #5E8C75; }
+.cn-hl-dot.is-amber { background: #9C732B; }
+.cn-hl-dot.is-sand { background: #9E5B5E; }
+.cn-hl-dot.is-violet { background: #75688F; }
+.cn-hl-dot.is-blue { background: #4F7696; }
 
 /* 左栏纯净古文分段块 */
 .cn-prose-list {
@@ -3445,24 +3445,24 @@
   background: #FFFFFF;
 }
 .cn-kg-para-block.is-selected {
-  border-color: #2B7A5C;
-  background: #F1F8F4;
-  box-shadow: 0 0 0 3px rgba(43, 122, 92, 0.12);
+  border-color: #3A6F58;
+  background: #F4F8F5;
+  box-shadow: 0 0 0 3px rgba(58, 111, 88, 0.12);
 }
 .cn-kg-para-text {
   margin: 0;
   font-family: var(--serif);
   font-size: 15.5px;
-  line-height: 2.05;
+  line-height: 2.2;
   color: #1F2924;
   word-break: break-word;
 }
 
-/* 五色句内高亮 + 极简身份小标（原文正文文字统一继承正文黑色，身份仅由底色/边框/小标表达） */
+/* 五色句内高亮 + 极简身份微标（莫兰迪中国矿物水彩：无边框，身份仅由水彩晕染底色与小标表达） */
 .cn-hl-span {
   display: inline;
-  padding: 1px 2px;
-  border: 1px solid transparent;
+  padding: 2px 4px;
+  border: none;
   border-radius: 4px;
   color: inherit;
   -webkit-box-decoration-break: clone;
@@ -3470,60 +3470,56 @@
   transition: filter 0.14s;
 }
 .cn-hl-span:hover {
-  filter: brightness(0.96);
+  filter: brightness(0.97);
 }
 .cn-hl-span.cn-hl-green {
-  background: #E3F3EA;
+  background: #EAF2ED;
 }
 .cn-hl-span.cn-hl-amber {
-  background: #FEF6DF;
-  border-color: #F3DC9B;
+  background: #F6EFE0;
 }
 .cn-hl-span.cn-hl-sand {
-  background: #FCEBF1;
-  border-color: #F4C4D4;
+  background: #F6ECEB;
 }
 .cn-hl-span.cn-hl-violet {
-  background: #F6F2FD;
-  border-color: #E3D7FA;
+  background: #F1EEF5;
 }
 .cn-hl-span.cn-hl-blue {
-  background: #E6F1FA;
+  background: #EBF1F5;
 }
 
 .cn-hl-badge {
   display: inline-block;
   margin: 0 4px 0 3px;
-  padding: 0 4px;
-  border: 1px solid transparent;
+  padding: 1px 6px;
+  border: none;
   border-radius: 4px;
   font-family: var(--sans);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.5;
   vertical-align: 1px;
   white-space: nowrap;
-  color: #1F2924;
 }
 .cn-hl-badge.cn-hl-green {
-  background: #CFEBDC;
-  border-color: #B7DFC9;
+  background: #D8E8DF;
+  color: #27543F;
 }
 .cn-hl-badge.cn-hl-amber {
-  background: #FBEBB8;
-  border-color: #F3DC9B;
+  background: #EBE0C7;
+  color: #7C5A21;
 }
 .cn-hl-badge.cn-hl-sand {
-  background: #F9D8E4;
-  border-color: #F4C4D4;
+  background: #EAD8D6;
+  color: #7E4346;
 }
 .cn-hl-badge.cn-hl-violet {
-  background: #EDE5FC;
-  border-color: #DDCDF7;
+  background: #E4DFEC;
+  color: #564970;
 }
 .cn-hl-badge.cn-hl-blue {
-  background: #D8EAF9;
-  border-color: #BCDBF2;
+  background: #DCE6EE;
+  color: #345875;
 }
 
 /* 右栏全篇结构网图 */
@@ -3673,8 +3669,8 @@
   box-shadow: 0 4px 12px rgba(29, 77, 60, 0.1);
 }
 .cn-kg-node.is-active {
-  border-color: #1D4D3C;
-  box-shadow: 0 0 0 3px rgba(29, 77, 60, 0.18);
+  border-color: #3A6F58;
+  box-shadow: 0 0 0 3px rgba(58, 111, 88, 0.16);
 }
 .cn-kg-node-meta {
   font-size: 11.5px;
