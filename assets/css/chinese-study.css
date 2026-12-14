@@ -2908,3 +2908,19 @@
     padding: 10px 12px;
   }
 }
+
+/* 文言文多材料分流预览卡 */
+.qc-cl-mat-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line, rgba(29, 77, 60, 0.14));
+  background: var(--surface, #FCFBF9);
+}
+.qc-cl-mat-card.is-arg {
+  border-color: rgba(29, 77, 60, 0.28);
+  background: #F4F9F6;
+}
+.qc-cl-mat-card.is-points-only {
+  border-color: rgba(181, 124, 42, 0.28);
+  background: #FCF8EF;
+}

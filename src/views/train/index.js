@@ -29,6 +29,10 @@ import { undoLastCheckin } from '../../core/review-undo.js';
 import { snackbar } from '../../components/snackbar.js';
 import {
   BLIND_TIMER_SECONDS,
+  TRAIN_TIMER_PRESETS,
+  getRecommendedBlindTimerSeconds,
+  getRecommendedActionTimerSeconds,
+  createManualTimerController,
   formatCountdown,
   buildHeterogeneousMixBatch,
   selectActionDrillBatch,
@@ -44,7 +48,7 @@ import {
   safeTruncateRichText,
   renderHighlightedStemHtml,
 } from '../../core/train-engine.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=26';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=27';
 import { openLightbox } from '../../components/lightbox.js';
 import { toast } from '../../components/toast.js';
 
@@ -102,6 +106,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
 
   let disposed = false;
   let activeTimer = null;
+  let activeTimerCtrl = null;
   let activeKeyHandler = null;
   const blobUrls = [];
 
@@ -110,6 +115,144 @@ export async function renderTrainView(rootEl, routeParams = {}) {
       clearInterval(activeTimer);
       activeTimer = null;
     }
+    if (activeTimerCtrl) {
+      activeTimerCtrl.stop();
+      activeTimerCtrl = null;
+    }
+  }
+
+  /** 创建待开始门禁卡片（首屏不自动计时、题目待揭晓，展示题数、推荐限时、档位切换与「开始计时训练 →」） */
+  function createReadyGateCard({
+    kicker = '计时训练准备中',
+    title = '准备就绪后点击开始计时',
+    subtitle = '',
+    countText = '',
+    recommendedSeconds = 60,
+    recommendReason = '',
+    selectedLimit = null,
+    onSelectLimit = null,
+    onStart = null,
+    secondaryBtn = null,
+  }) {
+    const curLimit = selectedLimit === null || selectedLimit === undefined ? recommendedSeconds : selectedLimit;
+    const recLabel = recommendedSeconds === 0 ? '不限时' : `${recommendedSeconds} 秒`;
+    return h(
+      'article',
+      { className: 'card tr-exam-card tr-ready-gate', 'data-testid': 'train-ready-gate' },
+      h('div', { className: 'tr-ready-kicker' }, kicker),
+      h('h2', { className: 'tr-ready-title' }, title),
+      subtitle ? h('p', { className: 'tr-ready-sub muted' }, subtitle) : null,
+      h(
+        'div',
+        { className: 'tr-ready-meta-row' },
+        countText ? h('span', { className: 'pill pill-pine', 'data-testid': 'train-ready-count' }, countText) : null,
+        h(
+          'span',
+          { className: 'qc-meta-pill is-amber', 'data-testid': 'train-ready-recommended' },
+          `推荐限时：${recLabel}${recommendReason ? `（${recommendReason}）` : ''}`
+        )
+      ),
+      h(
+        'div',
+        { className: 'tr-preset-row', role: 'group', 'aria-label': '选择单题限时档位', 'data-testid': 'train-timer-presets' },
+        h('span', { className: 'tr-preset-lbl' }, '计时档位：'),
+        ...TRAIN_TIMER_PRESETS.map((p) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              className: `tr-preset-pill${curLimit === p.seconds ? ' is-on' : ''}`,
+              'aria-pressed': String(curLimit === p.seconds),
+              'data-testid': `timer-preset-${p.seconds}`,
+              onClick: () => onSelectLimit?.(p.seconds),
+            },
+            p.label
+          )
+        )
+      ),
+      h(
+        'div',
+        { className: 'tr-ready-actions' },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'btn btn-primary tr-start-btn',
+            'data-testid': 'train-start-btn',
+            onClick: () => onStart?.(curLimit),
+          },
+          '开始计时训练 →'
+        ),
+        secondaryBtn || null
+      )
+    );
+  }
+
+  /** 创建答题中的计时器控件（手动启动后走表 + 档位快切 + 暂停/继续 + 超时不锁死） */
+  function createLiveTimerBar({ limitSeconds = 60, testId = 'blind-timer', onLimitChange = null } = {}) {
+    stopTimer();
+    const timerText = h('span', { className: 'tr-timer-num', 'data-testid': testId }, formatCountdown(limitSeconds));
+    const pauseBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-ghost btn-sm tr-pause-btn',
+        'data-testid': 'timer-pause-btn',
+        onClick: () => {
+          ctrl.togglePause();
+        },
+      },
+      '暂停'
+    );
+    const presetSel = h(
+      'select',
+      {
+        className: 'select tr-timer-preset-sel',
+        'aria-label': '快速切换限时档位',
+        'data-testid': 'timer-live-preset-select',
+        onChange: () => {
+          const next = Number(presetSel.value);
+          ctrl.setLimit(next);
+          onLimitChange?.(next);
+        },
+      },
+      ...TRAIN_TIMER_PRESETS.map((p) =>
+        h('option', { value: String(p.seconds), selected: p.seconds === limitSeconds }, p.label)
+      )
+    );
+
+    const applySnap = (snap) => {
+      timerText.textContent = snap.displayText;
+      timerText.classList.toggle('is-urgent', snap.isUrgent);
+      timerText.classList.toggle('is-overtime', snap.isOvertime);
+      timerText.classList.toggle('is-paused', snap.paused);
+      pauseBtn.textContent = snap.paused ? '继续' : '暂停';
+    };
+
+    const ctrl = createManualTimerController({
+      limitSeconds,
+      onTick: applySnap,
+    });
+    activeTimerCtrl = ctrl;
+    applySnap(ctrl.getState());
+
+    const el = h(
+      'div',
+      { className: 'tr-timer-cluster', 'data-testid': 'train-timer-cluster' },
+      presetSel,
+      h('div', { className: 'tr-timer-box' }, timerText),
+      pauseBtn
+    );
+
+    return {
+      el,
+      ctrl,
+      start: () => ctrl.start(limitSeconds),
+      stop: () => {
+        ctrl.stop();
+        if (activeTimerCtrl === ctrl) activeTimerCtrl = null;
+      },
+    };
   }
 
   function clearKeyHandler() {
@@ -217,7 +360,17 @@ export async function renderTrainView(rootEl, routeParams = {}) {
     translateStats: { fast: 0, stuck: 0, totalMs: 0, count: 0 },
     firstStepIdx: 0,
     sniperIdx: 0,
+    // 手动计时门禁态与档位覆盖（切 Tab / 切换子栏自动重置为待开始，绝不自动走表）
+    blindTimerOverride: null, // null = 按星级自动推荐(★1-3:60s, ★4-5:90s)，或 45/60/90/120/0
+    actionStarted: { translate: false, first_step: false, pitfall_sniper: false, single_drill: false },
+    singleDrillPrintOnly: false,
+    actionTimerOverride: { translate: null, first_step: null, pitfall_sniper: null, single_drill: null },
   };
+
+  function resetActionGates() {
+    state.actionStarted = { translate: false, first_step: false, pitfall_sniper: false, single_drill: false };
+    state.singleDrillPrintOnly = false;
+  }
 
   function ensureDefaultsForSubject(subjKey) {
     const dict = getSubjectDictionary(subjKey) || getSubjectDictionary('physics');
@@ -270,6 +423,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
             onClick: () => {
               stopTimer();
               clearKeyHandler();
+              resetActionGates();
               state.mode = m.key;
               renderModeBar();
               renderStage();
@@ -869,6 +1023,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
     stopTimer();
     const wrap = h('div', { className: 'tr-exam-wrap' });
     let idx = 0;
+    let sessionStarted = false;
     const ratings = [];
 
     function renderCard() {
@@ -904,21 +1059,46 @@ export async function renderTrainView(rootEl, routeParams = {}) {
 
       const entry = queue[idx];
       const { meta, blind } = entry;
+      const recLimit = getRecommendedBlindTimerSeconds(meta);
+      const effectiveLimit = state.blindTimerOverride === null ? recLimit : state.blindTimerOverride;
+
+      // 首屏处于待开始门禁态：绝不自动启动倒计时，题目待揭晓
+      if (!sessionStarted) {
+        const hasBoss = queue.some((x) => (Number(x?.meta?.difficulty) || 3) >= 4);
+        wrap.appendChild(
+          createReadyGateCard({
+            kicker: headerMeta || '裸题快辨 · 自由异法混排',
+            title: '题目已脱标就绪，点击开始后揭晓第 1 题并计时',
+            subtitle: '隐藏书名、章节与模型标签；超时仅温和提示「已超时 +Ns」，绝不锁死交互或强行跳题。',
+            countText: `本组共 ${queue.length} 道裸题`,
+            recommendedSeconds: recLimit,
+            recommendReason: hasBoss && recLimit >= 90 ? '综合/压轴题 ★4~★5 默认 90s' : '基础/中档题 ★1~★3 默认 60s',
+            selectedLimit: effectiveLimit,
+            onSelectLimit: (sec) => {
+              state.blindTimerOverride = sec;
+              renderCard();
+            },
+            onStart: (chosenSec) => {
+              state.blindTimerOverride = chosenSec;
+              sessionStarted = true;
+              renderCard();
+            },
+          })
+        );
+        return;
+      }
+
       const relay = createRelayMaskState(meta.relaySteps, { mode: 'browse' });
       let revealed = false;
-      let secLeft = BLIND_TIMER_SECONDS;
 
-      const timerText = h('span', { className: 'tr-timer-num', 'data-testid': 'blind-timer' }, formatCountdown(secLeft));
-      activeTimer = setInterval(() => {
-        if (revealed) { stopTimer(); return; }
-        if (secLeft > 0) {
-          secLeft -= 1;
-          timerText.textContent = formatCountdown(secLeft);
-          timerText.classList.toggle('is-urgent', secLeft <= 10);
-        } else {
-          stopTimer();
-        }
-      }, 1000);
+      const timerUi = createLiveTimerBar({
+        limitSeconds: effectiveLimit,
+        testId: 'blind-timer',
+        onLimitChange: (nextSec) => {
+          state.blindTimerOverride = nextSec;
+        },
+      });
+      timerUi.start();
 
       const imgs = resolveBlindImages(blind);
       const clueHost = h('div', { className: 'tr-clue-host' });
@@ -1001,7 +1181,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
             'div',
             { className: 'tr-exam-head' },
             h('div', { className: 'tr-exam-prog' }, h('span', { className: 'tr-exam-step' }, `第 ${idx + 1} / ${queue.length} 题`), headerMeta ? h('span', { className: 'tr-exam-kicker' }, headerMeta) : null),
-            h('div', { className: 'tr-timer-box' }, timerText)
+            timerUi.el
           ),
           h(
             'div',
@@ -1025,6 +1205,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
     stopTimer();
     const wrap = h('div', { className: 'tr-exam-wrap' });
     let idx = 0;
+    let sessionStarted = false;
 
     function renderItem() {
       stopTimer();
@@ -1077,29 +1258,52 @@ export async function renderTrainView(rootEl, routeParams = {}) {
       // 决定当前盲测呈现的题目载荷（绝不泄露章名与模型标签！）
       const showBlind = isVariantR2 || isBossR3 ? variantBlind : blind;
       const showMeta = isVariantR2 || isBossR3 ? variantMeta : meta;
+      const recLimit = isBossR2 ? 0 : getRecommendedBlindTimerSeconds(showMeta);
+      const effectiveLimit = state.blindTimerOverride === null ? recLimit : state.blindTimerOverride;
+
+      // 首屏处于待开始门禁态：绝不自动开始倒计时
+      if (!sessionStarted) {
+        const roundTitle = roundIdx === 0
+          ? '第 1 天裸题口述 · 待开始'
+          : roundIdx === 1
+            ? '第 7 天重做 / 变式验收 · 待开始'
+            : `${state.examSprint ? '第 15 天' : '第 30 天'}终极脱敏验收 · 待开始`;
+        wrap.appendChild(
+          createReadyGateCard({
+            kicker: '裸题快辨 · 3 轮脱敏轨',
+            title: roundTitle,
+            subtitle: '题目已抹除书名、章节与模型标签；点击开始后再揭晓第 1 题并启动计时，支持随时暂停或切不限时。',
+            countText: `本组共 ${items.length} 题`,
+            recommendedSeconds: recLimit,
+            recommendReason: isBossR2 ? '压轴独立重做默认不限时' : (recLimit >= 90 ? '综合/压轴题 ★4~★5 默认 90s' : '基础/中档题 ★1~★3 默认 60s'),
+            selectedLimit: effectiveLimit,
+            onSelectLimit: (sec) => {
+              state.blindTimerOverride = sec;
+              renderItem();
+            },
+            onStart: (chosenSec) => {
+              state.blindTimerOverride = chosenSec;
+              sessionStarted = true;
+              renderItem();
+            },
+          })
+        );
+        return;
+      }
+
       const imgs = resolveBlindImages(showBlind);
 
       const relay = createRelayMaskState(showMeta.relaySteps, { mode: 'browse' });
       let revealed = false;
 
-      // 计时器：第 7 天压轴独立重做用静音正计时器，其余用 60 秒倒计时
-      let timerVal = isBossR2 ? 0 : BLIND_TIMER_SECONDS;
-      const timerEl = h('span', { className: 'tr-timer-num', 'data-testid': 'blind-timer' }, isBossR2 ? '00:00' : formatCountdown(timerVal));
-      activeTimer = setInterval(() => {
-        if (revealed) { stopTimer(); return; }
-        if (isBossR2) {
-          timerVal += 1;
-          const mm = String(Math.floor(timerVal / 60)).padStart(2, '0');
-          const ss = String(timerVal % 60).padStart(2, '0');
-          timerEl.textContent = `${mm}:${ss}`;
-        } else if (timerVal > 0) {
-          timerVal -= 1;
-          timerEl.textContent = formatCountdown(timerVal);
-          timerEl.classList.toggle('is-urgent', timerVal <= 10);
-        } else {
-          stopTimer();
-        }
-      }, 1000);
+      const timerUi = createLiveTimerBar({
+        limitSeconds: effectiveLimit,
+        testId: 'blind-timer',
+        onLimitChange: (nextSec) => {
+          state.blindTimerOverride = nextSec;
+        },
+      });
+      timerUi.start();
 
       const clueHost = h('div', { className: 'tr-clue-host' });
       const actionBar = h('div', { className: 'tr-exam-actions' });
@@ -1299,7 +1503,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
               h('span', { className: 'tr-exam-step' }, `第 ${idx + 1} / ${items.length} 题`),
               h('span', { className: `tr-exam-kicker${isBossR2 ? ' is-amber' : ''}` }, headerTag)
             ),
-            h('div', { className: 'tr-timer-box', title: isBossR2 ? '静音正计时器' : '60 秒裸题口述倒计时' }, timerEl)
+            timerUi.el
           ),
           h(
             'div',
@@ -1551,6 +1755,8 @@ export async function renderTrainView(rootEl, routeParams = {}) {
               'aria-selected': String(state.actionSubTab === st.key),
               'data-testid': `action-subtab-${st.key}`,
               onClick: () => {
+                stopTimer();
+                resetActionGates();
                 state.actionSubTab = st.key;
                 renderStage();
               },
@@ -1574,6 +1780,8 @@ export async function renderTrainView(rootEl, routeParams = {}) {
                 className: `qc-pill${state.actionSubject === sk ? ' is-on' : ''}`,
                 'data-testid': `action-subj-${sk}`,
                 onClick: () => {
+                  stopTimer();
+                  resetActionGates();
                   state.actionSubject = sk;
                   state.actionBatch = null;
                   state.translateIdx = 0;
@@ -1606,7 +1814,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
 
     stageHost.appendChild(topToolBar);
 
-    /* ---------- 子栏 1：审题转译（3 秒限时 + 暖琥珀高亮 + 浅松绿标准转译 + ←/→ 快捷键） ---------- */
+    /* ---------- 子栏 1：审题转译（默认 45s · 手动点击开始计时 + 暖琥珀高亮 + 浅松绿标准转译 + ←/→ 快捷键） ---------- */
     if (state.actionSubTab === 'translate') {
       const cards = buildActionSubtabCards({
         problems: allProblems,
@@ -1623,20 +1831,49 @@ export async function renderTrainView(rootEl, routeParams = {}) {
         return;
       }
 
+      const recLimit = getRecommendedActionTimerSeconds({ subTab: 'translate', subject: state.actionSubject });
+      const effectiveLimit = state.actionTimerOverride.translate === null ? recLimit : state.actionTimerOverride.translate;
+
+      if (!state.actionStarted.translate) {
+        stageHost.appendChild(
+          h(
+            'div',
+            { className: 'tr-exam-wrap' },
+            createReadyGateCard({
+              kicker: '动作特训 · 审题转译',
+              title: '条件转译训练就绪，点击开始后揭晓第 1 句并计时',
+              subtitle: '聚焦题干暖琥珀条件短语，快速转译出物理/数学方程；超时温和提示，绝不锁死交互。',
+              countText: `本组共 ${cards.length} 句`,
+              recommendedSeconds: recLimit,
+              recommendReason: '条件转译 / 触发词快辨默认 45s',
+              selectedLimit: effectiveLimit,
+              onSelectLimit: (sec) => {
+                state.actionTimerOverride.translate = sec;
+                renderStage();
+              },
+              onStart: (chosenSec) => {
+                state.actionTimerOverride.translate = chosenSec;
+                state.actionStarted.translate = true;
+                renderStage();
+              },
+            })
+          )
+        );
+        return;
+      }
+
       if (state.translateIdx >= cards.length) state.translateIdx = 0;
       const item = cards[state.translateIdx];
       let revealed = false;
       const startedAt = Date.now();
-      let remainMs = 3000;
-      const timerBadge = h('span', { className: 'tr-3s-clock', 'data-testid': 'translate-3s-clock' }, '3.0s');
-
-      activeTimer = setInterval(() => {
-        if (revealed) { stopTimer(); return; }
-        remainMs = Math.max(0, 3000 - (Date.now() - startedAt));
-        timerBadge.textContent = remainMs > 0 ? `${(remainMs / 1000).toFixed(1)}s` : '超时 · 请立刻揭晓';
-        timerBadge.classList.toggle('is-over', remainMs === 0);
-        if (remainMs === 0) stopTimer();
-      }, 100);
+      const timerUi = createLiveTimerBar({
+        limitSeconds: effectiveLimit,
+        testId: 'translate-timer',
+        onLimitChange: (nextSec) => {
+          state.actionTimerOverride.translate = nextSec;
+        },
+      });
+      timerUi.start();
 
       const avgSec = state.translateStats.count > 0
         ? (state.translateStats.totalMs / state.translateStats.count / 1000).toFixed(1)
@@ -1700,12 +1937,12 @@ export async function renderTrainView(rootEl, routeParams = {}) {
               'div',
               { className: 'tr-exam-head' },
               h('div', { className: 'tr-exam-prog' }, h('span', { className: 'tr-exam-step' }, `第 ${state.translateIdx + 1} / ${cards.length} 句`), h('span', { className: 'muted', style: { fontSize: '12px' } }, `已稳 ${state.translateStats.fast} · 卡顿 ${state.translateStats.stuck} · 均耗 ${avgSec}s`)),
-              timerBadge
+              timerUi.el
             ),
             h(
               'div',
               { className: 'tr-trans-cue-box tr-trans-inline-box' },
-              h('div', { className: 'tr-trans-kicker' }, '3 秒条件反射 · 看到句中暖琥珀高亮条件，立刻转译出物理/数学方程'),
+              h('div', { className: 'tr-trans-kicker' }, '条件转译反射 · 看到句中暖琥珀高亮条件，立刻转译出物理/数学方程'),
               h('div', {
                 className: 'tr-trans-stem reflow-text',
                 'data-testid': 'translate-cue-text',
@@ -1725,7 +1962,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
       return;
     }
 
-    /* ---------- 子栏 2：首步破题（选工具 · 画受力/过程草图 · 列首步临界方程） ---------- */
+    /* ---------- 子栏 2：首步破题（默认 90s · 手动开始计时 + 只练起手第一刀/换刀/过程切分） ---------- */
     if (state.actionSubTab === 'first_step') {
       const cards = buildActionSubtabCards({
         problems: allProblems,
@@ -1738,16 +1975,57 @@ export async function renderTrainView(rootEl, routeParams = {}) {
         stageHost.appendChild(h('div', { className: 'card empty-card' }, h('h2', null, '暂无首步破题训练项'), h('p', null, '可取消「仅看卡顿项」查看全部题目。')));
         return;
       }
+
+      const recLimit = getRecommendedActionTimerSeconds({ subTab: 'first_step', subject: state.actionSubject });
+      const effectiveLimit = state.actionTimerOverride.first_step === null ? recLimit : state.actionTimerOverride.first_step;
+
+      if (!state.actionStarted.first_step) {
+        stageHost.appendChild(
+          h(
+            'div',
+            { className: 'tr-exam-wrap' },
+            createReadyGateCard({
+              kicker: '动作特训 · 首步破题',
+              title: '只练起手第一刀、换刀与过程切分，点击开始计时',
+              subtitle: '不硬算终值，专注写出可执行的第一式与过程切分；超时温和提示，不锁死交互。',
+              countText: `本组共 ${cards.length} 题`,
+              recommendedSeconds: recLimit,
+              recommendReason: '只做第一步 / 换刀 / 过程切分默认 90s',
+              selectedLimit: effectiveLimit,
+              onSelectLimit: (sec) => {
+                state.actionTimerOverride.first_step = sec;
+                renderStage();
+              },
+              onStart: (chosenSec) => {
+                state.actionTimerOverride.first_step = chosenSec;
+                state.actionStarted.first_step = true;
+                renderStage();
+              },
+            })
+          )
+        );
+        return;
+      }
+
       if (state.firstStepIdx >= cards.length) state.firstStepIdx = 0;
       const item = cards[state.firstStepIdx];
       let revealed = false;
+
+      const timerUi = createLiveTimerBar({
+        limitSeconds: effectiveLimit,
+        testId: 'first-step-timer',
+        onLimitChange: (nextSec) => {
+          state.actionTimerOverride.first_step = nextSec;
+        },
+      });
+      timerUi.start();
 
       const revealHost = h('div');
       const drawReveal = () => {
         clear(revealHost);
         if (!revealed) {
           revealHost.appendChild(
-            h('button', { type: 'button', className: 'btn btn-primary', onClick: () => { revealed = true; drawReveal(); } }, '核对标准第一刀')
+            h('button', { type: 'button', className: 'btn btn-primary', onClick: () => { revealed = true; stopTimer(); drawReveal(); } }, '核对标准第一刀')
           );
           return;
         }
@@ -1769,15 +2047,20 @@ export async function renderTrainView(rootEl, routeParams = {}) {
           h(
             'article',
             { className: 'card tr-exam-card', 'data-testid': 'action-first-step-card' },
-            h('div', { className: 'tr-exam-head' }, h('span', { className: 'tr-exam-step' }, `首步破题 · 第 ${state.firstStepIdx + 1} / ${cards.length} 题`), h('span', { className: 'tr-exam-kicker' }, '只练起手第一刀，不硬算终值')),
+            h(
+              'div',
+              { className: 'tr-exam-head' },
+              h('div', { className: 'tr-exam-prog' }, h('span', { className: 'tr-exam-step' }, `首步破题 · 第 ${state.firstStepIdx + 1} / ${cards.length} 题`), h('span', { className: 'tr-exam-kicker' }, '只练起手第一刀，不硬算终值')),
+              timerUi.el
+            ),
             h('div', { className: 'tr-exam-stem', html: renderRichText(item.stem) }),
             h('div', { className: 'tr-firststep-checklist' }, ...item.checklist.map((step) => h('span', { className: 'qc-meta-pill is-amber' }, step))),
             revealHost,
             h(
               'div',
               { className: 'tr-exam-actions' },
-              h('button', { type: 'button', className: 'btn btn-outline tr-big-btn', onClick: () => { setActionStuckState(item.id, true); state.firstStepIdx = (state.firstStepIdx + 1) % cards.length; renderStage(); } }, '卡顿 · 加入重练'),
-              h('button', { type: 'button', className: 'btn btn-primary tr-big-btn', onClick: () => { setActionStuckState(item.id, false); state.firstStepIdx = (state.firstStepIdx + 1) % cards.length; renderStage(); } }, '首步已稳 · 下一题')
+              h('button', { type: 'button', className: 'btn btn-outline tr-big-btn', onClick: () => { stopTimer(); setActionStuckState(item.id, true); state.firstStepIdx = (state.firstStepIdx + 1) % cards.length; renderStage(); } }, '卡顿 · 加入重练'),
+              h('button', { type: 'button', className: 'btn btn-primary tr-big-btn', onClick: () => { stopTimer(); setActionStuckState(item.id, false); state.firstStepIdx = (state.firstStepIdx + 1) % cards.length; renderStage(); } }, '首步已稳 · 下一题')
             )
           )
         )
@@ -1785,7 +2068,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
       return;
     }
 
-    /* ---------- 子栏 4：坑点狙击（高频陷阱与惯性错路） ---------- */
+    /* ---------- 子栏 4：坑点狙击（默认 45s · 手动开始计时 + 高频陷阱与惯性错路） ---------- */
     if (state.actionSubTab === 'pitfall_sniper') {
       const cards = buildActionSubtabCards({
         problems: allProblems,
@@ -1798,15 +2081,56 @@ export async function renderTrainView(rootEl, routeParams = {}) {
         stageHost.appendChild(h('div', { className: 'card empty-card' }, h('h2', null, '暂无坑点狙击训练项'), h('p', null, '可取消「仅看卡顿项」查看全部陷阱题卡。')));
         return;
       }
+
+      const recLimit = getRecommendedActionTimerSeconds({ subTab: 'pitfall_sniper', subject: state.actionSubject });
+      const effectiveLimit = state.actionTimerOverride.pitfall_sniper === null ? recLimit : state.actionTimerOverride.pitfall_sniper;
+
+      if (!state.actionStarted.pitfall_sniper) {
+        stageHost.appendChild(
+          h(
+            'div',
+            { className: 'tr-exam-wrap' },
+            createReadyGateCard({
+              kicker: '动作特训 · 坑点狙击',
+              title: '高频陷阱狙击就绪，点击开始后揭晓第 1 题并计时',
+              subtitle: '一眼识别题干伪装与惯性错路，先口述避坑第一刀再核对；超时不锁死交互。',
+              countText: `本组共 ${cards.length} 题`,
+              recommendedSeconds: recLimit,
+              recommendReason: '找坑狙击默认 45s',
+              selectedLimit: effectiveLimit,
+              onSelectLimit: (sec) => {
+                state.actionTimerOverride.pitfall_sniper = sec;
+                renderStage();
+              },
+              onStart: (chosenSec) => {
+                state.actionTimerOverride.pitfall_sniper = chosenSec;
+                state.actionStarted.pitfall_sniper = true;
+                renderStage();
+              },
+            })
+          )
+        );
+        return;
+      }
+
       if (state.sniperIdx >= cards.length) state.sniperIdx = 0;
       const item = cards[state.sniperIdx];
       let revealed = false;
+
+      const timerUi = createLiveTimerBar({
+        limitSeconds: effectiveLimit,
+        testId: 'sniper-timer',
+        onLimitChange: (nextSec) => {
+          state.actionTimerOverride.pitfall_sniper = nextSec;
+        },
+      });
+      timerUi.start();
 
       const revealHost = h('div');
       const drawReveal = () => {
         clear(revealHost);
         if (!revealed) {
-          revealHost.appendChild(h('button', { type: 'button', className: 'btn btn-primary', onClick: () => { revealed = true; drawReveal(); } }, '揭晓高频陷阱与避坑第一刀'));
+          revealHost.appendChild(h('button', { type: 'button', className: 'btn btn-primary', onClick: () => { revealed = true; stopTimer(); drawReveal(); } }, '揭晓高频陷阱与避坑第一刀'));
           return;
         }
         revealHost.appendChild(
@@ -1827,14 +2151,19 @@ export async function renderTrainView(rootEl, routeParams = {}) {
           h(
             'article',
             { className: 'card tr-exam-card', 'data-testid': 'action-pitfall-sniper-card' },
-            h('div', { className: 'tr-exam-head' }, h('span', { className: 'tr-exam-step' }, `坑点狙击 · 第 ${state.sniperIdx + 1} / ${cards.length} 题`), h('span', { className: 'mb-lead-pill' }, item.leadModel)),
+            h(
+              'div',
+              { className: 'tr-exam-head' },
+              h('div', { className: 'tr-exam-prog' }, h('span', { className: 'tr-exam-step' }, `坑点狙击 · 第 ${state.sniperIdx + 1} / ${cards.length} 题`), h('span', { className: 'mb-lead-pill' }, item.leadModel)),
+              timerUi.el
+            ),
             h('div', { className: 'tr-trans-cue-box' }, h('div', { className: 'tr-trans-kicker' }, '预判：看到这道题的伪装条件，最容易掉进什么惯性陷阱？'), h('div', { className: 'tr-exam-stem', style: { minHeight: 'auto' }, html: renderRichText(item.stem) })),
             revealHost,
             h(
               'div',
               { className: 'tr-exam-actions' },
-              h('button', { type: 'button', className: 'btn btn-outline tr-big-btn', onClick: () => { setActionStuckState(item.id, true); state.sniperIdx = (state.sniperIdx + 1) % cards.length; renderStage(); } }, '差点踩坑 · 加入重练'),
-              h('button', { type: 'button', className: 'btn btn-primary tr-big-btn', onClick: () => { setActionStuckState(item.id, false); state.sniperIdx = (state.sniperIdx + 1) % cards.length; renderStage(); } }, '已识破 · 下一题')
+              h('button', { type: 'button', className: 'btn btn-outline tr-big-btn', onClick: () => { stopTimer(); setActionStuckState(item.id, true); state.sniperIdx = (state.sniperIdx + 1) % cards.length; renderStage(); } }, '差点踩坑 · 加入重练'),
+              h('button', { type: 'button', className: 'btn btn-primary tr-big-btn', onClick: () => { stopTimer(); setActionStuckState(item.id, false); state.sniperIdx = (state.sniperIdx + 1) % cards.length; renderStage(); } }, '已识破 · 下一题')
             )
           )
         )
@@ -1996,6 +2325,75 @@ export async function renderTrainView(rootEl, routeParams = {}) {
     if (!batch.items.length) {
       stageHost.appendChild(h('div', { className: 'card empty-card', style: { marginTop: '14px' } }, h('h2', null, `暂未检索到【${state.actionName}】动作题`), h('p', null, '可切换其他单点动作或放宽难度筛选。')));
       return;
+    }
+
+    const drillRecLimit = getRecommendedActionTimerSeconds({
+      subTab: 'single_drill',
+      subject: state.actionSubject,
+      actionName: state.actionName,
+    });
+    const drillEffectiveLimit = state.actionTimerOverride.single_drill === null ? drillRecLimit : state.actionTimerOverride.single_drill;
+
+    if (!state.actionStarted.single_drill && !state.singleDrillPrintOnly) {
+      stageHost.appendChild(
+        h(
+          'div',
+          { className: 'tr-exam-wrap', style: { marginTop: '14px' } },
+          createReadyGateCard({
+            kicker: `动作特训 · 单点连击【${state.actionName}】`,
+            title: '单点连击题组已就绪，点击开始后展开题目并启动计时',
+            subtitle: '如需直接勾选排版 A4 2×3 练习纸，也可点击右侧按钮进入浏览打印态（不走表）。',
+            countText: `本组共 ${batch.items.length} 题`,
+            recommendedSeconds: drillRecLimit,
+            recommendReason: state.actionSubject === 'math' ? '数学纯变形/单点专项默认 120s' : '只做第一步 / 过程切分 / 单点连击默认 90s',
+            selectedLimit: drillEffectiveLimit,
+            onSelectLimit: (sec) => {
+              state.actionTimerOverride.single_drill = sec;
+              renderStage();
+            },
+            onStart: (chosenSec) => {
+              state.actionTimerOverride.single_drill = chosenSec;
+              state.actionStarted.single_drill = true;
+              state.singleDrillPrintOnly = false;
+              renderStage();
+            },
+            secondaryBtn: h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-outline',
+                'data-testid': 'single-drill-browse-print-btn',
+                onClick: () => {
+                  state.singleDrillPrintOnly = true;
+                  state.actionStarted.single_drill = false;
+                  renderStage();
+                },
+              },
+              '直接浏览并打印 A4 练习纸'
+            ),
+          })
+        )
+      );
+      return;
+    }
+
+    if (state.actionStarted.single_drill) {
+      const drillTimerUi = createLiveTimerBar({
+        limitSeconds: drillEffectiveLimit,
+        testId: 'single-drill-timer',
+        onLimitChange: (nextSec) => {
+          state.actionTimerOverride.single_drill = nextSec;
+        },
+      });
+      drillTimerUi.start();
+      stageHost.appendChild(
+        h(
+          'div',
+          { className: 'card tr-drill-timer-bar', 'data-testid': 'single-drill-timer-bar' },
+          h('strong', null, `正在计时连击：【${state.actionName}】（共 ${batch.items.length} 题）`),
+          drillTimerUi.el
+        )
+      );
     }
 
     stageHost.appendChild(

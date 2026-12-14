@@ -23,9 +23,11 @@ import { startOfDay, DAY } from './review.js';
 import {
   syncPassageDay0Flag,
   buildClassicalPrompt,
+  splitClassicalMaterials,
   CLASSICAL_CLICHE_BLACKLIST,
   CLASSICAL_GRAPH_RELATIONS,
 } from './classical.js';
+export { splitClassicalMaterials };
 import { parseTolerantJson } from './safe-json.js';
 
 export const BLIND_SECONDS = 30;
@@ -2167,63 +2169,88 @@ export function buildClassicalCapturePrompt(rawText = '') {
   return buildClassicalPrompt(rawText);
 }
 
-/**
- * 解析文言文 V2.0 AI / 免 API 诊断返回的 JSON（兼容 Markdown 围栏与旧版格式，完整解析三体裁 / layers / argumentGraph / points）
- */
-export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
-  void fallbackRawProse;
-  const res = parseTolerantJson(rawText, { expect: 'object', label: '文言文精读 JSON' });
-  if (!res.ok) return { ok: false, error: res.error };
-  const obj = res.data;
+function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
+  const m = rawMat && typeof rawMat === 'object' ? rawMat : {};
+  const fb = fallbackMats[idx] || null;
 
-  const title = String(obj.title || '').trim();
-  const source = String(obj.source || '').trim();
-  const summary = String(obj.summary || '').trim();
-  const thesis = String(obj.thesis || summary || '').trim();
-  const flowChain = Array.isArray(obj.flowChain)
-    ? obj.flowChain.map((s) => String(s || '').trim()).filter(Boolean)
-    : [];
-  const thread = String(obj.thread || '').trim() || (flowChain.length ? flowChain.join(' → ') : '');
-  const boneProfile = obj.boneProfile && typeof obj.boneProfile === 'object' ? obj.boneProfile : null;
+  const label = String(m.label || fb?.label || (fallbackMats.length > 1 ? `材料${idx + 1}` : '全文')).trim();
+  const title = String(m.title || fb?.title || (label !== '全文' ? label : '')).trim();
+  const source = String(m.source || '').trim();
+  const text = String(m.text || m.rawText || fb?.text || '').trim();
+
   const genreMeta = inferClassicalStructureModel({
-    genre: obj.genre || obj.structureModel || obj.archetypeKey || '',
+    genre: m.genre || m.structureModel || m.archetypeKey || '',
   });
+  const structObj = m.structure && typeof m.structure === 'object' ? m.structure : null;
+  const explicitNullStruct = Object.prototype.hasOwnProperty.call(m, 'structure') && m.structure === null;
+  const hasExplicitStruct = Boolean(
+    structObj ||
+    (Array.isArray(m.layers) && m.layers.length) ||
+    (m.argumentGraph && typeof m.argumentGraph === 'object')
+  );
+  const isArgumentative = typeof m.isArgumentative === 'boolean'
+    ? m.isArgumentative
+    : explicitNullStruct
+      ? false
+      : genreMeta?.key === 'argument'
+        ? true
+        : (genreMeta?.key === 'biography' || genreMeta?.key === 'narrative')
+          ? false
+          : hasExplicitStruct;
 
-  const layers = (Array.isArray(obj.layers) ? obj.layers : [])
-    .filter((ly) => ly && typeof ly === 'object')
-    .map((ly) => {
-      const hooksStr = ly.hooks === null || ly.hooks === undefined ? '' : String(ly.hooks).trim();
-      const pitfallsStr = ly.pitfalls === null || ly.pitfalls === undefined ? '' : String(ly.pitfalls).trim();
-      const sentences = (Array.isArray(ly.sentences) ? ly.sentences : [])
-        .filter((s) => s && typeof s === 'object' && (s.quote || s.text))
-        .map((s) => ({
-          quote: String(s.quote || s.text || '').trim(),
-          role: ['thesis', 'evidence', 'hinge', 'normal'].includes(s.role) ? s.role : 'normal',
-          linkCapsule: String(s.linkCapsule || s.label || '').trim(),
-          isCoreSkeleton: Boolean(s.isCoreSkeleton),
-          skeletonPrefix: String(s.skeletonPrefix || (s.isCoreSkeleton && s.label ? `【${s.label}】` : '')).trim(),
-          skeletonCapsule: String(s.skeletonCapsule || (s.isCoreSkeleton ? (s.label || '') : '')).trim(),
-        }));
-      return {
-        title: String(ly.title || '').trim(),
-        core: String(ly.core || '').trim(),
-        sentenceLogic: String(ly.sentenceLogic || '').trim(),
-        hooks: hooksStr && hooksStr.toLowerCase() !== 'null' ? hooksStr : null,
-        pitfalls: pitfallsStr && pitfallsStr.toLowerCase() !== 'null' ? pitfallsStr : null,
-        sentences,
-      };
-    });
+  // 新协议显式标 isArgumentative:false 或 structure:null 时严格置空 structure；旧单篇 JSON 省略 isArgumentative 但自带 layers/argumentGraph 时向后兼容保留
+  const preserveStruct = isArgumentative || (typeof m.isArgumentative !== 'boolean' && !explicitNullStruct && hasExplicitStruct);
 
-  const argumentGraph = normalizeArgumentGraph(obj.argumentGraph);
+  const srcStruct = structObj || m;
+  const summary = preserveStruct ? String(srcStruct.summary || '').trim() : '';
+  const thesis = preserveStruct ? String(srcStruct.thesis || summary || '').trim() : '';
+  const flowChain = preserveStruct && Array.isArray(srcStruct.flowChain)
+    ? srcStruct.flowChain.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+  const thread = preserveStruct
+    ? (String(srcStruct.thread || '').trim() || (flowChain.length ? flowChain.join(' → ') : ''))
+    : '';
+  const boneProfile = preserveStruct && srcStruct.boneProfile && typeof srcStruct.boneProfile === 'object'
+    ? srcStruct.boneProfile
+    : null;
 
-  const rawPts = Array.isArray(obj.points)
-    ? obj.points
-    : Array.isArray(obj.corePoints)
-      ? obj.corePoints
-      : Array.isArray(obj.keyPoints)
-        ? obj.keyPoints
+  const layers = preserveStruct
+    ? (Array.isArray(srcStruct.layers) ? srcStruct.layers : [])
+        .filter((ly) => ly && typeof ly === 'object')
+        .map((ly) => {
+          const hooksStr = ly.hooks === null || ly.hooks === undefined ? '' : String(ly.hooks).trim();
+          const pitfallsStr = ly.pitfalls === null || ly.pitfalls === undefined ? '' : String(ly.pitfalls).trim();
+          const sentences = (Array.isArray(ly.sentences) ? ly.sentences : [])
+            .filter((s) => s && typeof s === 'object' && (s.quote || s.text))
+            .map((s) => ({
+              quote: String(s.quote || s.text || '').trim(),
+              role: ['thesis', 'evidence', 'hinge', 'normal'].includes(s.role) ? s.role : 'normal',
+              linkCapsule: String(s.linkCapsule || s.label || '').trim(),
+              isCoreSkeleton: Boolean(s.isCoreSkeleton),
+              skeletonPrefix: String(s.skeletonPrefix || (s.isCoreSkeleton && s.label ? `【${s.label}】` : '')).trim(),
+              skeletonCapsule: String(s.skeletonCapsule || (s.isCoreSkeleton ? (s.label || '') : '')).trim(),
+            }));
+          return {
+            title: String(ly.title || '').trim(),
+            core: String(ly.core || '').trim(),
+            sentenceLogic: String(ly.sentenceLogic || '').trim(),
+            hooks: hooksStr && hooksStr.toLowerCase() !== 'null' ? hooksStr : null,
+            pitfalls: pitfallsStr && pitfallsStr.toLowerCase() !== 'null' ? pitfallsStr : null,
+            sentences,
+          };
+        })
+    : [];
+
+  const argumentGraph = preserveStruct ? normalizeArgumentGraph(srcStruct.argumentGraph) : null;
+
+  const rawPts = Array.isArray(m.points)
+    ? m.points
+    : Array.isArray(m.corePoints)
+      ? m.corePoints
+      : Array.isArray(m.keyPoints)
+        ? m.keyPoints
         : [];
-  const normalizedPts = rawPts
+  const points = rawPts
     .filter((p) => p && typeof p === 'object' && String(p.term || '').trim())
     .map((p) => ({
       term: String(p.term || '').trim(),
@@ -2239,24 +2266,90 @@ export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
     detectClassicalCliches(txt).forEach((w) => clicheSet.add(w));
   }
 
+  const structure = isArgumentative
+    ? {
+        summary,
+        thesis,
+        thread,
+        flowChain,
+        boneProfile,
+        layers,
+        layerTitles: layers.map((l) => l.title),
+        argumentGraph,
+      }
+    : null;
+
+  return {
+    label,
+    title,
+    source,
+    text,
+    genre: genreMeta?.key || (isArgumentative ? 'argument' : ''),
+    genreLabel: genreMeta?.shortLabel || (isArgumentative ? '议论' : '非议论'),
+    structureModel: genreMeta?.key || (isArgumentative ? 'argument' : ''),
+    structureModelLabel: genreMeta?.label || '',
+    isArgumentative,
+    includeInLibrary: isArgumentative,
+    structure,
+    summary,
+    thesis,
+    thread,
+    flowChain,
+    boneProfile,
+    layers,
+    layerTitles: layers.map((l) => l.title),
+    argumentGraph,
+    points,
+    clicheWarnings: [...clicheSet],
+  };
+}
+
+/**
+ * 解析文言文 V2.0 AI / 免 API 诊断返回的 JSON（兼容多材料 materials[] 新格式与单篇旧格式，严格落实 isArgumentative 分流）
+ */
+export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
+  const res = parseTolerantJson(rawText, { expect: 'object', label: '文言文精读 JSON' });
+  if (!res.ok) return { ok: false, error: res.error };
+  const obj = res.data;
+
+  const fallbackMats = splitClassicalMaterials(fallbackRawProse);
+  const isMultiPayload = Array.isArray(obj.materials) && obj.materials.length > 0;
+  const rawMaterials = isMultiPayload ? obj.materials : [obj];
+
+  const materials = rawMaterials
+    .filter((m) => m && typeof m === 'object')
+    .map((m, idx) => normalizeDiagnosisMaterial(m, idx, fallbackMats));
+
+  if (!materials.length) {
+    return { ok: false, error: '未解析到有效的文言文材料诊断内容（materials 为空）' };
+  }
+
+  // 主视图优先取第一篇议论文材料，否则取第一篇（同时保留全部顶层兼容字段，防止旧调用方与既有测试中断）
+  const primary = materials.find((m) => m.isArgumentative) || materials[0];
+  const allCliches = [...new Set(materials.flatMap((m) => m.clicheWarnings))];
+  const allPoints = isMultiPayload ? materials.flatMap((m) => m.points) : primary.points;
+
   return {
     ok: true,
     data: {
-      title,
-      source,
-      genre: genreMeta?.key || '',
-      structureModel: genreMeta?.key || '',
-      structureModelLabel: genreMeta?.label || '',
-      summary,
-      flowChain,
-      thesis,
-      thread,
-      boneProfile,
-      layers,
-      layerTitles: layers.map((l) => l.title),
-      argumentGraph,
-      points: normalizedPts,
-      clicheWarnings: [...clicheSet],
+      title: String(obj.title || primary.title || '').trim(),
+      source: String(obj.source || primary.source || '').trim(),
+      genre: primary.genre,
+      structureModel: primary.structureModel,
+      structureModelLabel: primary.structureModelLabel,
+      isArgumentative: primary.isArgumentative,
+      summary: primary.summary,
+      flowChain: primary.flowChain,
+      thesis: primary.thesis,
+      thread: primary.thread,
+      boneProfile: primary.boneProfile,
+      layers: primary.layers,
+      layerTitles: primary.layerTitles,
+      argumentGraph: primary.argumentGraph,
+      points: allPoints,
+      clicheWarnings: allCliches,
+      materials,
+      isMultiMaterial: materials.length > 1,
     },
   };
 }

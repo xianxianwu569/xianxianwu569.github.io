@@ -10,6 +10,8 @@
  * 【红线】绝不写入 full_md_books.json、绝不回写 bookPackages、绝不触碰 614 张原图。
  */
 import { normalizeSubjectKey } from './schema.js';
+import { splitClassicalMaterials } from './classical.js';
+export { splitClassicalMaterials };
 import {
   RESERVE_SOURCE_TYPE,
   isDegenerateSkeleton,
@@ -662,6 +664,7 @@ export function extractChineseEntryPayload(book, entry) {
         text: unit.pureProse,
         rawText: unit.pureProse,
         pureProse: unit.pureProse,
+        materials: splitClassicalMaterials(unit.pureProse),
         startPage: unit.startPage,
         endPage: unit.endPage,
         exercisesCount: unit.exercises.length,

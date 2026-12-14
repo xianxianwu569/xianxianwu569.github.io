@@ -43,7 +43,7 @@ import {
   extractChineseEntryPayload,
   extractChineseRangeCleanText,
 } from '../core/doc-picker.js';
-import { saveClassicalPassage } from '../core/classical.js';
+import { saveClassicalPassage, saveClassicalMaterialsBatch } from '../core/classical.js';
 import {
   CLASSICAL_STRUCTURE_MODELS,
   inferClassicalStructureModel,
@@ -52,6 +52,7 @@ import {
   filterClassicalWhiteZoneCorePoints,
   buildClassicalCapturePrompt,
   parseClassicalDiagnosisJson,
+  splitClassicalMaterials,
   deriveLayerStructureAnalysis,
   createModernEssay,
   upsertModernEssay,
@@ -1549,7 +1550,37 @@ export function openQuickCaptureModal({
     let parsedLayers = [];
     let parsedLayerTitles = [];
     let parsedArgumentGraph = null;
+    let materialPlans = []; // Array<{ label, title, source, text, genre, genreLabel, isArgumentative, includeInLibrary, structure, points, checkedIdx }>
     const checkedIdx = new Set();
+
+    const GENRE_SHORT = { biography: '传记', argument: '议论', narrative: '记事' };
+
+    function buildMaterialPlansFromRaw(raw, presetPoints = [], overrideModelKey = '') {
+      const splitMats = splitClassicalMaterials(raw);
+      const genreKey = overrideModelKey || selectedStructureKey || '';
+      const defaultIsArg = genreKey === 'argument';
+      return splitMats.map((m, idx) => {
+        const pts = idx === 0
+          ? filterClassicalWhiteZoneCorePoints(m.text || raw, presetPoints, { maxCount: 8 })
+          : [];
+        const cSet = new Set();
+        pts.forEach((_, i) => cSet.add(i));
+        return {
+          label: m.label || (splitMats.length > 1 ? `材料${idx + 1}` : '全文'),
+          title: m.title || (splitMats.length === 1 ? titleInput.value.trim() : m.label),
+          source: sourceInput.value.trim(),
+          text: m.text || raw,
+          genre: genreKey,
+          genreLabel: GENRE_SHORT[genreKey] || (defaultIsArg ? '议论' : '待判定'),
+          isArgumentative: defaultIsArg,
+          // 未走 AI 判定时的单篇纯原文默认允许入精读库（待精读状态 A）；多材料或已知非议论默认按 isArgumentative 分流
+          includeInLibrary: genreKey ? defaultIsArg : (splitMats.length === 1),
+          structure: null,
+          points: pts,
+          checkedIdx: cSet,
+        };
+      });
+    }
 
     const titleInput = h('input', {
       type: 'text',
@@ -1625,6 +1656,9 @@ export function openQuickCaptureModal({
       candidatePoints = filterClassicalWhiteZoneCorePoints(raw, presetPoints, { maxCount: 8 });
       checkedIdx.clear();
       candidatePoints.forEach((_, idx) => checkedIdx.add(idx));
+      if (!materialPlans.length) {
+        materialPlans = buildMaterialPlansFromRaw(raw, presetPoints, explicitKey);
+      }
       renderPreview();
     }
 
@@ -1645,6 +1679,7 @@ export function openQuickCaptureModal({
       parsedLayers = Array.isArray(d.layers) ? d.layers : [];
       parsedLayerTitles = Array.isArray(d.layerTitles) ? d.layerTitles : [];
       parsedArgumentGraph = d.argumentGraph || null;
+
       if (!rawTextarea.value.trim()) {
         const fromPts = (d.points || []).map((p) => p.sentence).filter(Boolean);
         const fromLayerQuotes = (d.layers || [])
@@ -1659,12 +1694,51 @@ export function openQuickCaptureModal({
           || d.title
           || '';
       }
+
+      const rawMats = splitClassicalMaterials(rawTextarea.value.trim());
+      const aiMats = Array.isArray(d.materials) && d.materials.length ? d.materials : [d];
+      materialPlans = aiMats.map((m, idx) => {
+        const matText = String(m.text || rawMats[idx]?.text || rawTextarea.value.trim()).trim();
+        const filteredPts = filterClassicalWhiteZoneCorePoints(matText, m.points || [], { maxCount: 8 });
+        const cSet = new Set();
+        filteredPts.forEach((_, i) => cSet.add(i));
+        const gKey = m.genre || m.structureModel || (m.isArgumentative ? 'argument' : '');
+        const isArg = Boolean(m.isArgumentative);
+        return {
+          label: m.label || rawMats[idx]?.label || (aiMats.length > 1 ? `材料${idx + 1}` : '全文'),
+          title: m.title || rawMats[idx]?.title || titleInput.value.trim() || `材料${idx + 1}`,
+          source: m.source || sourceInput.value.trim(),
+          text: matText,
+          genre: gKey,
+          genreLabel: GENRE_SHORT[gKey] || (isArg ? '议论' : '非议论'),
+          isArgumentative: isArg,
+          includeInLibrary: isArg,
+          structure: isArg ? (m.structure || {
+            summary: m.summary || '',
+            thesis: m.thesis || '',
+            thread: m.thread || '',
+            flowChain: m.flowChain || [],
+            boneProfile: m.boneProfile || null,
+            layers: m.layers || [],
+            layerTitles: m.layerTitles || [],
+            argumentGraph: m.argumentGraph || null,
+          }) : null,
+          points: filteredPts,
+          checkedIdx: cSet,
+        };
+      });
+
       runCleanAndFilter(d.points, d.structureModel);
+      const argCount = materialPlans.filter((m) => m.includeInLibrary).length;
+      const nonArgCount = materialPlans.length - argCount;
+      const multiHint = materialPlans.length > 1
+        ? `共 ${materialPlans.length} 份材料（${argCount} 份议论入精读库 / ${nonArgCount} 份非议论仅收词句卡）· `
+        : (argCount ? '议论文入精读库 · ' : '非议论文仅收词句卡（不入精读库）· ');
       const graphHint = parsedArgumentGraph
         ? ` + 语义图(${parsedArgumentGraph.nodes.length}节点/${parsedArgumentGraph.edges.length}边)`
         : '';
       const clicheHint = d.clicheWarnings?.length ? ` · 检测到空套话「${d.clicheWarnings.slice(0, 2).join('、')}」，建议手动精修` : '';
-      toast(`已自动回填：${d.structureModelLabel ? `体裁「${d.structureModelLabel}」+ ` : ''}${candidatePoints.length} 个核心考点${graphHint}${clicheHint}`, 'ok', 4200);
+      toast(`已自动回填：${multiHint}${candidatePoints.length} 个核心考点${graphHint}${clicheHint}`, 'ok', 4500);
     }
 
     const CAT_LABELS = { shici: '实词', huoyong: '活用', syntax: '句式', xuci: '虚词' };
@@ -1815,7 +1889,60 @@ export function openQuickCaptureModal({
         addPointRow
       );
 
-      previewHost.appendChild(h('div', { className: 'qc-cl-dual-preview stack' }, structPreviewBlock, pointsPreviewBlock));
+      // 多材料与入库分流预览卡片（清晰标明每份材料去向，保留手动「收入精读库」覆盖开关）
+      const materialsPreviewBlock = materialPlans.length
+        ? h(
+            'div',
+            { className: 'qc-cl-preview-block is-materials stack', 'data-testid': 'qc-cl-materials-preview' },
+            h(
+              'div',
+              { className: 'row-between', style: { flexWrap: 'wrap', gap: '6px' } },
+              h('strong', { style: { color: 'var(--pine)' } }, materialPlans.length > 1 ? `材料切分与入库分流（共 ${materialPlans.length} 份独立材料，绝不合并）` : '入库分流判定（仅议论文入精读库，非议论文仅收词句卡）'),
+              h('span', { className: 'qc-meta-pill' }, '可手动勾选覆盖')
+            ),
+            ...materialPlans.map((mat, mIdx) => {
+              const matPtsCount = mat.checkedIdx ? mat.checkedIdx.size : (mat.points || []).length;
+              const routeText = mat.includeInLibrary
+                ? `${mat.label} · ${mat.genreLabel} → 拆论证结构入精读库 + 收 ${matPtsCount} 张词句卡`
+                : `${mat.label} · ${mat.genreLabel} → 仅收 ${matPtsCount} 张核心词句卡，不入精读库`;
+              const libToggle = h('input', {
+                type: 'checkbox',
+                checked: Boolean(mat.includeInLibrary),
+                'data-testid': 'qc-cl-mat-lib-toggle',
+                'data-mat-idx': String(mIdx),
+                onChange: () => {
+                  mat.includeInLibrary = libToggle.checked;
+                  renderPreview();
+                },
+              });
+              return h(
+                'div',
+                { className: `qc-cl-mat-card${mat.includeInLibrary ? ' is-arg' : ' is-points-only'}`, 'data-testid': 'qc-cl-mat-card' },
+                h(
+                  'div',
+                  { className: 'row-between', style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
+                  h(
+                    'div',
+                    { className: 'row', style: { gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
+                    h('span', { className: `qc-meta-pill${mat.includeInLibrary ? ' is-green' : ' is-amber'}`, 'data-testid': 'qc-cl-mat-route' }, routeText),
+                    mat.title && mat.title !== mat.label ? h('span', { className: 'muted', style: { fontSize: '12px' } }, mat.title) : null
+                  ),
+                  h(
+                    'label',
+                    { className: 'row', style: { gap: '5px', fontSize: '12.5px', cursor: 'pointer' } },
+                    libToggle,
+                    h('span', null, '收入精读库')
+                  )
+                ),
+                mat.includeInLibrary && mat.structure?.summary
+                  ? h('div', { className: 'qc-hint', style: { margin: '4px 0 0' } }, `论证核心：${mat.structure.summary}`)
+                  : null
+              );
+            })
+          )
+        : null;
+
+      previewHost.appendChild(h('div', { className: 'qc-cl-dual-preview stack' }, materialsPreviewBlock, structPreviewBlock, pointsPreviewBlock));
     }
 
     function renderSourceArea() {
@@ -1825,6 +1952,7 @@ export function openQuickCaptureModal({
           createDocPicker({
             subjectTab: 'classical',
             onPickDoc: ({ title, source, rawText, presetExtraction }) => {
+              materialPlans = [];
               titleInput.value = title;
               sourceInput.value = source;
               rawTextarea.value = rawText;
@@ -1833,6 +1961,7 @@ export function openQuickCaptureModal({
               runCleanAndFilter(presetExtraction?.points || []);
             },
             onPickFullText: ({ title, source, rawText, presetExtraction }) => {
+              materialPlans = [];
               titleInput.value = title;
               sourceInput.value = source;
               rawTextarea.value = rawText;
@@ -1900,34 +2029,82 @@ export function openQuickCaptureModal({
 
       try {
         const finalModel = selectedStructureKey || '';
-        const passage = await saveClassicalPassage(
-          {
-            title: titleInput.value.trim() || '文言文精读篇目',
-            source: sourceInput.value.trim(),
-            genre: finalModel,
-            structureModel: finalModel,
-            thesis: thesisInput.value.trim(),
-            thread: threadInput.value.trim(),
-            boneProfile: parsedBoneProfile || undefined,
-            summary: parsedSummary || thesisInput.value.trim() || '',
-            flowChain: parsedFlowChain.length ? parsedFlowChain : undefined,
-            layers: parsedLayers.length ? parsedLayers : undefined,
-            layerTitles: parsedLayerTitles.length ? parsedLayerTitles : undefined,
-            argumentGraph: parsedArgumentGraph || null,
-            whiteZoneNote: '已过滤人名、地名、官职与浅白词',
-            points: selectedPts,
-            questionTraps: [],
-          },
-          {
-            rawText: raw,
-            imageBlobs: uploadedImages.map((im) => im.blob).filter(Boolean),
-          }
-        );
-        bus.emit('db:classical-changed', { passageId: passage.id });
+        // 组装每个材料的最终入库分流计划（支持多材料独立分流 & 单篇手动微调）
+        const plansToSave = materialPlans.length
+          ? materialPlans.map((mat, idx) => {
+              const isSingle = materialPlans.length === 1;
+              const matPts = isSingle
+                ? selectedPts
+                : (mat.points || [])
+                    .filter((_, pIdx) => !mat.checkedIdx || mat.checkedIdx.has(pIdx))
+                    .map((pt) => ({
+                      category: pt.category || 'shici',
+                      term: pt.term,
+                      sentence: pt.sentence || mat.text.slice(0, 48),
+                      prompt: `请说出「${pt.term}」在此句中的意思（或翻译）`,
+                      meaning: pt.meaning,
+                      misconception: pt.misconception || '',
+                    }));
+              return {
+                ...mat,
+                title: isSingle ? (titleInput.value.trim() || mat.title || '文言文精读篇目') : (mat.title || `${titleInput.value.trim() || '文言文'}·${mat.label}`),
+                source: mat.source || sourceInput.value.trim(),
+                genre: mat.genre || finalModel,
+                structureModel: mat.genre || finalModel,
+                thesis: isSingle ? thesisInput.value.trim() : (mat.structure?.thesis || ''),
+                thread: isSingle ? threadInput.value.trim() : (mat.structure?.thread || ''),
+                summary: isSingle ? (parsedSummary || thesisInput.value.trim()) : (mat.structure?.summary || ''),
+                flowChain: isSingle ? (parsedFlowChain.length ? parsedFlowChain : undefined) : mat.structure?.flowChain,
+                layers: isSingle ? (parsedLayers.length ? parsedLayers : undefined) : mat.structure?.layers,
+                layerTitles: isSingle ? (parsedLayerTitles.length ? parsedLayerTitles : undefined) : mat.structure?.layerTitles,
+                argumentGraph: isSingle ? (parsedArgumentGraph || null) : (mat.structure?.argumentGraph || null),
+                boneProfile: isSingle ? (parsedBoneProfile || undefined) : (mat.structure?.boneProfile || undefined),
+                points: matPts,
+                text: mat.text || raw,
+              };
+            })
+          : [
+              {
+                label: '全文',
+                title: titleInput.value.trim() || '文言文精读篇目',
+                source: sourceInput.value.trim(),
+                genre: finalModel,
+                isArgumentative: finalModel === 'argument' || !finalModel,
+                includeInLibrary: finalModel ? finalModel === 'argument' : true,
+                thesis: thesisInput.value.trim(),
+                thread: threadInput.value.trim(),
+                boneProfile: parsedBoneProfile || undefined,
+                summary: parsedSummary || thesisInput.value.trim() || '',
+                flowChain: parsedFlowChain.length ? parsedFlowChain : undefined,
+                layers: parsedLayers.length ? parsedLayers : undefined,
+                layerTitles: parsedLayerTitles.length ? parsedLayerTitles : undefined,
+                argumentGraph: parsedArgumentGraph || null,
+                points: selectedPts,
+                text: raw,
+              },
+            ];
+
+        const batchRes = await saveClassicalMaterialsBatch(plansToSave, {
+          imageBlobs: uploadedImages.map((im) => im.blob).filter(Boolean),
+          defaultTitle: titleInput.value.trim() || '文言文精读篇目',
+          defaultSource: sourceInput.value.trim(),
+        });
+
+        bus.emit('db:classical-changed', batchRes.primaryPassage ? { passageId: batchRes.primaryPassage.id } : undefined);
         bus.emit('ledger:changed');
-        toast(`已存入《${passage.title}》（收录 ${(passage.pointIds || selectedPts).length} 个核心考点，同步进当天快刷与认知自测本）`, 'ok');
-        close();
-        location.hash = `#/read/study?id=${encodeURIComponent(passage.id)}`;
+
+        if (batchRes.savedPassages.length > 0) {
+          const libNames = batchRes.savedPassages.map((p) => `《${p.title}》`).join('、');
+          const ptOnlyHint = batchRes.savedPointsOnly.length
+            ? `；另 ${batchRes.savedPointsOnly.length} 张非议论词句卡仅入快刷与自测本`
+            : '';
+          toast(`已存入精读库 ${libNames}（共收录 ${batchRes.totalPointsCount} 个核心考点${ptOnlyHint}）`, 'ok', 4200);
+          close();
+          location.hash = `#/read/study?id=${encodeURIComponent(batchRes.primaryPassage.id)}`;
+        } else {
+          toast(`已仅收录 ${batchRes.totalPointsCount} 张核心词句卡至当天快刷与认知自测本（非议论文未入精读库）`, 'ok', 4200);
+          close();
+        }
       } catch (err) {
         toast(`保存失败：${err?.message || err}`, 'err');
       }

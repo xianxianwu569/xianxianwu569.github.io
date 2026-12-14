@@ -44,16 +44,212 @@ import { isPointDue, isPointFinished } from './classical.js';
 import { inferSubject } from './schema.js';
 
 export const BLIND_TIMER_SECONDS = 60;
+export const TRAIN_TIMER_PRESETS = Object.freeze([
+  Object.freeze({ seconds: 45, label: '45s' }),
+  Object.freeze({ seconds: 60, label: '60s' }),
+  Object.freeze({ seconds: 90, label: '90s' }),
+  Object.freeze({ seconds: 120, label: '120s' }),
+  Object.freeze({ seconds: 0, label: '不限时' }),
+]);
 export const MIX_TARGET_MIN_RATIO = 0.25;
 export const MIX_TARGET_MAX_RATIO = 0.35;
 export const ACTION_SHEET_COUNT = 6;
 
-/** 格式化 60 秒倒计时（如 00:60 / 00:09） */
+const MATH_DEFORMATION_RE = /变形|同构|配方法|因式分解|化简|韦达|错位相减|裂项|三角恒等|均值不等式|代数|求导计算|纯计算|纯变形/;
+
+/**
+ * 裸题快辨推荐限时：
+ * - 基础/中档题（★1~★3）默认 60 秒；
+ * - 综合/压轴题（★4~★5）默认 90 秒。
+ */
+export function getRecommendedBlindTimerSeconds(itemOrDifficulty) {
+  const raw = typeof itemOrDifficulty === 'number'
+    ? itemOrDifficulty
+    : Number(itemOrDifficulty?.difficulty ?? itemOrDifficulty?.meta?.difficulty ?? itemOrDifficulty?.fingerprint?.difficulty);
+  if (Number.isFinite(raw) && raw >= 4) return 90;
+  return 60;
+}
+
+/**
+ * 动作特训推荐限时：
+ * - 条件转译 / 找坑狙击 / 触发词快辨：默认 45 秒；
+ * - 只做第一步 / 换刀 / 过程切分 / 物理单点连击：默认 90 秒；
+ * - 数学纯变形专项（及数学单点连击）：默认 120 秒。
+ */
+export function getRecommendedActionTimerSeconds({ subTab = 'translate', subject = 'physics', actionName = '' } = {}) {
+  const key = String(subTab || '').trim();
+  const subj = normalizeSubjectKey(subject) || 'physics';
+  const name = String(actionName || '').trim();
+  if (key === 'translate' || key === 'pitfall_sniper' || key === 'trigger_quick') {
+    return 45;
+  }
+  if (key === 'math_transform' || (subj === 'math' && (key === 'single_drill' || MATH_DEFORMATION_RE.test(name)))) {
+    return 120;
+  }
+  if (key === 'first_step' || key === 'switch_blade' || key === 'process_segment' || key === 'single_drill') {
+    return 90;
+  }
+  return 60;
+}
+
+/** 格式化倒计时（如 01:00 / 00:09） */
 export function formatCountdown(seconds) {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));
   const mm = String(Math.floor(s / 60)).padStart(2, '0');
   const ss = String(s % 60).padStart(2, '0');
   return `${mm}:${ss}`;
+}
+
+/**
+ * 格式化训练计时胶囊显示文案（绝不锁死交互，超时仅温和展示「已超时 +Ns」）
+ */
+export function formatTimerDisplay({ limitSeconds = 60, remainSeconds = 60, elapsedSeconds = 0, overtimeSeconds = 0, paused = false } = {}) {
+  if (limitSeconds === 0) {
+    const base = elapsedSeconds > 0 ? `不限时 · ${formatCountdown(elapsedSeconds)}` : '不限时';
+    return paused ? `已暂停 · ${base}` : base;
+  }
+  if (overtimeSeconds > 0) {
+    return paused ? `已暂停 · 已超时 +${overtimeSeconds}s` : `已超时 +${overtimeSeconds}s`;
+  }
+  const cd = formatCountdown(remainSeconds);
+  return paused ? `已暂停 · ${cd}` : cd;
+}
+
+/**
+ * 手动启动式训练计时控制器（纯逻辑，支持暂停/继续、切换档位、温和超时不锁死）：
+ * - 构造后严格处于待机态（started=false, running=false），**绝不自动启动计时器**；
+ * - 仅调用 start() 后开始计时；超时后进入 overtimeSeconds 温和累计，不中断交互。
+ */
+export function createManualTimerController({ limitSeconds = 60, onTick = null, setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
+  const normLimit = (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.round(n);
+  };
+  let limit = normLimit(limitSeconds);
+  let started = false;
+  let running = false;
+  let paused = false;
+  let remainSeconds = limit;
+  let elapsedSeconds = 0;
+  let overtimeSeconds = 0;
+  let timerId = null;
+
+  function snapshot() {
+    return {
+      started,
+      running,
+      paused,
+      limitSeconds: limit,
+      remainSeconds,
+      elapsedSeconds,
+      overtimeSeconds,
+      isOvertime: limit > 0 && overtimeSeconds > 0,
+      isUrgent: limit > 0 && overtimeSeconds === 0 && remainSeconds <= 10 && remainSeconds > 0,
+      displayText: formatTimerDisplay({ limitSeconds: limit, remainSeconds, elapsedSeconds, overtimeSeconds, paused }),
+    };
+  }
+
+  function emit() {
+    onTick?.(snapshot());
+  }
+
+  function clearHandle() {
+    if (timerId !== null) {
+      clearIntervalFn(timerId);
+      timerId = null;
+    }
+  }
+
+  function tick() {
+    if (!started || paused || !running) return snapshot();
+    elapsedSeconds += 1;
+    if (limit > 0) {
+      if (remainSeconds > 0) {
+        remainSeconds -= 1;
+      } else {
+        overtimeSeconds += 1;
+      }
+    }
+    emit();
+    return snapshot();
+  }
+
+  function start(overrideLimit) {
+    if (overrideLimit !== undefined) {
+      limit = normLimit(overrideLimit);
+    }
+    clearHandle();
+    started = true;
+    running = true;
+    paused = false;
+    remainSeconds = limit;
+    elapsedSeconds = 0;
+    overtimeSeconds = 0;
+    timerId = setIntervalFn(tick, 1000);
+    emit();
+    return snapshot();
+  }
+
+  function pause() {
+    if (!started || !running || paused) return snapshot();
+    paused = true;
+    running = false;
+    clearHandle();
+    emit();
+    return snapshot();
+  }
+
+  function resume() {
+    if (!started || !paused) return snapshot();
+    paused = false;
+    running = true;
+    clearHandle();
+    timerId = setIntervalFn(tick, 1000);
+    emit();
+    return snapshot();
+  }
+
+  function togglePause() {
+    return paused ? resume() : pause();
+  }
+
+  function setLimit(nextLimit) {
+    limit = normLimit(nextLimit);
+    if (!started) {
+      remainSeconds = limit;
+      elapsedSeconds = 0;
+      overtimeSeconds = 0;
+    } else if (limit === 0) {
+      remainSeconds = 0;
+      overtimeSeconds = 0;
+    } else if (elapsedSeconds < limit) {
+      remainSeconds = limit - elapsedSeconds;
+      overtimeSeconds = 0;
+    } else {
+      remainSeconds = 0;
+      overtimeSeconds = elapsedSeconds - limit;
+    }
+    emit();
+    return snapshot();
+  }
+
+  function stop() {
+    clearHandle();
+    running = false;
+    return snapshot();
+  }
+
+  return {
+    getState: snapshot,
+    start,
+    pause,
+    resume,
+    togglePause,
+    setLimit,
+    tick,
+    stop,
+  };
 }
 
 /** 轻量可复现洗牌（不传 rng 时用 Math.random） */

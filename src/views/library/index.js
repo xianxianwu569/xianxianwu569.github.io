@@ -5,9 +5,9 @@
  */
 import { h, clear } from '../../core/dom.js';
 import { icon } from '../../components/icons.js';
-import { renderModelBankTab } from './model-bank.js?v=22';
+import { renderModelBankTab } from './model-bank.js?v=23';
 import { renderReviewTab } from './review.js?v=16';
-import { renderCardsTab } from './cards.js?v=28';
+import { renderCardsTab } from './cards.js?v=29';
 
 function parseQuery() {
   const raw = String(location.hash || '');
