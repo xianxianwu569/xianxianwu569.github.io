@@ -173,7 +173,8 @@ await test('联动点亮结构、零红线约束、总纲白卡与三行彩色�
   assert.equal(studySrc.includes('重做本篇自检'), false, '顶栏严禁带回旧版重做本篇自检');
 
   // 逐段左右齐平 52%/48% + 段号 + 三色胶囊 + 悬停与点击双向联动
-  assert.ok(studySrc.includes('第${lIdx + 1}段'), '左文应带「第1段 / 第2段…」左栏段号');
+  assert.ok(studySrc.includes('第${paraNo}段'), '左文应带「第1段 / 第2段…」左栏段号');
+  assert.ok(studySrc.includes('computeClassicalParagraphNumbers'), '段号须按材料独立编号（材料二重新从第 1 段起算）');
   assert.ok(studySrc.includes("pillText: '分论点'"));
   assert.ok(studySrc.includes("pillText: '论证 / 论据'"));
   assert.ok(studySrc.includes("pillText: '逻辑枢纽'"));

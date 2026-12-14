@@ -36,12 +36,13 @@ import { callGemini, buildInlineImagePart } from '../core/gemini.js';
 import { getAllMdBooks, queryMdBookSlice, seedDemoClassicalBook } from '../core/md-books.js';
 import {
   getBooksForSubjectTab,
-  resolvePageRange,
+  resolvePageRangeFromExpr,
   resolveDefaultPageRange,
   listEntriesInRange,
   getBookPageBounds,
   extractChineseEntryPayload,
   extractChineseRangeCleanText,
+  validateChineseBodyText,
 } from '../core/doc-picker.js';
 import { saveClassicalPassage, saveClassicalMaterialsBatch } from '../core/classical.js';
 import {
@@ -407,21 +408,14 @@ export function openQuickCaptureModal({
     const isScience = subjectTab === 'physics' || subjectTab === 'math';
 
     const bookSel = h('select', { className: 'select', 'data-testid': 'qc-doc-book-select' });
-    const startInput = h('input', {
+    // 单框页码：`12` 或 `3-5`（兼容 `-` / `—` / `~` / `～` / `至`）
+    const pageInput = h('input', {
       type: 'text',
       inputmode: 'numeric',
       className: 'input qc-page-input',
-      'data-testid': 'qc-doc-page-start',
-      placeholder: '起始页',
-      'aria-label': '起始页',
-    });
-    const endInput = h('input', {
-      type: 'text',
-      inputmode: 'numeric',
-      className: 'input qc-page-input',
-      'data-testid': 'qc-doc-page-end',
-      placeholder: '结束页',
-      'aria-label': '结束页',
+      'data-testid': 'qc-doc-page-input',
+      placeholder: '如 12 或 3-5',
+      'aria-label': '页码',
     });
     const rangeHint = h('div', { className: 'qc-doc-range-hint', 'data-testid': 'qc-doc-range-hint' }, '正在载入…');
     const findBtn = h(
@@ -440,6 +434,7 @@ export function openQuickCaptureModal({
 
     let books = [];
     let currentEntries = [];
+    let qSelect = null;
 
     function currentBook() {
       return books.find((b) => b.id === bookSel.value) || books[0] || null;
@@ -453,18 +448,17 @@ export function openQuickCaptureModal({
     function applyDefaultRange({ force = false } = {}) {
       const book = currentBook();
       if (!book) return null;
-      const hasInput = String(startInput.value).trim() !== '' || String(endInput.value).trim() !== '';
+      const hasInput = String(pageInput.value).trim() !== '';
       if (!force && hasInput) return null;
       const def = resolveDefaultPageRange(book);
-      startInput.value = String(def.start);
-      endInput.value = String(def.end);
+      pageInput.value = def.start === def.end ? String(def.start) : `${def.start}-${def.end}`;
       return def;
     }
 
     function refreshRangeHint() {
       const book = currentBook();
       const { min, max } = getBookPageBounds(book);
-      rangeHint.textContent = book ? `全书第 ${min}–${max} 页` : '暂无文档';
+      rangeHint.textContent = book ? `全书第 ${min}–${max} 页 · 可填单页（如 12）或区间（如 3-5）` : '暂无文档';
     }
 
     function renderBookSel() {
@@ -476,8 +470,20 @@ export function openQuickCaptureModal({
       refreshRangeHint();
     }
 
+    /** 正文校验：所选页码只有习题 / 答案时阻止载入 */
+    function guardChineseBody(res) {
+      if (!isChinese || !res) return true;
+      const check = res.bodyCheck || validateChineseBodyText(res.text || '');
+      if (res.bodyValid === false || !check.ok) {
+        toast('所选页码未检测到正文，请调整页码', 'err');
+        return false;
+      }
+      return true;
+    }
+
     function renderList() {
       clear(listHost);
+      qSelect = null;
       const book = currentBook();
       if (!book) {
         listHost.appendChild(h('div', { className: 'qc-hint' }, '当前学科暂无可用文档。'));
@@ -485,13 +491,13 @@ export function openQuickCaptureModal({
       }
       // 页码框为空 → 自动套用首段有效区间，保证选书后立刻有题可点
       const def = applyDefaultRange();
-      const range = resolvePageRange(book, startInput.value, endInput.value);
+      const range = resolvePageRangeFromExpr(book, pageInput.value);
       if (!range.ok) {
-        listHost.appendChild(h('div', { className: 'qc-hint' }, '请先填写起始页或结束页，再点「查找」。'));
+        listHost.appendChild(h('div', { className: 'qc-hint' }, '请输入页码，如 12（单页）或 3-5（区间）。'));
         return;
       }
       if (def) {
-        rangeHint.textContent = `全书第 ${range.min}–${range.max} 页 · 已默认列出第 ${def.start}–${def.end} 页，可直接点选或修改`;
+        rangeHint.textContent = `全书第 ${range.min}–${range.max} 页 · 已默认列出第 ${def.start}–${def.end} 页，可直接选或修改`;
       }
       if (range.clamped) {
         toast(`页码已收拢到有效范围：第 ${range.start}–${range.end} 页`, 'info');
@@ -501,63 +507,34 @@ export function openQuickCaptureModal({
         listHost.appendChild(h('div', { className: 'qc-hint' }, `第 ${range.start}–${range.end} 页内未检测到可选题目 / 篇目。`));
         return;
       }
-      for (const entry of currentEntries) {
-        listHost.appendChild(renderEntryRow(entry));
-      }
+
+      qSelect = h('select', { className: 'select qc-doc-qno-select', 'data-testid': 'qc-doc-qno-select' });
+      qSelect.appendChild(h('option', { value: '' }, `请选择（共 ${currentEntries.length} 条）`));
+      currentEntries.forEach((entry, idx) => {
+        qSelect.appendChild(h('option', { value: String(idx) }, describeEntry(entry)));
+      });
+      qSelect.addEventListener('change', () => {
+        const idx = Number(qSelect.value);
+        if (!Number.isFinite(idx) || !currentEntries[idx]) return;
+        const entry = currentEntries[idx];
+        qSelect.value = '';
+        if (entry.kind === 'passage') pickPassage(entry);
+        else pickQuestion(entry);
+      });
+
+      listHost.appendChild(
+        h('label', { className: 'field qc-doc-qno-field' }, h('span', { className: 'field-label' }, '题号'), qSelect)
+      );
     }
 
-    function renderEntryRow(entry) {
+    /** 下拉项文案：`P90 · 第144题 · 题干预览` / `选段 · P76–78 · 左镰（节选）` */
+    function describeEntry(entry) {
       if (entry.kind === 'passage') {
-        const pageLabel = entry.pageEnd && entry.pageEnd > entry.page
-          ? `第 ${entry.page}–${entry.pageEnd} 页`
-          : `第 ${entry.page} 页`;
-        return h(
-          'button',
-          {
-            type: 'button',
-            className: 'qc-doc-row',
-            'data-testid': 'qc-doc-entry',
-            onClick: () => pickPassage(entry),
-          },
-          h('span', { className: 'qc-doc-badge is-passage' }, '选段'),
-          h(
-            'div',
-            { className: 'qc-doc-info' },
-            h(
-              'div',
-              { className: 'qc-doc-top' },
-              h('strong', { className: 'qc-doc-src' }, `${pageLabel} · ${entry.title}`),
-              entry.exerciseCount ? h('span', { className: 'qc-meta-pill' }, `纯净正文（剥离 ${entry.exerciseCount} 题）`) : null
-            ),
-            h('div', { className: 'qc-doc-stem' }, entry.stemPreview || '（该页为阅读正文）')
-          )
-        );
+        const span = entry.pageEnd && entry.pageEnd > entry.page ? `P${entry.page}–${entry.pageEnd}` : `P${entry.page}`;
+        return `选段 · ${span} · ${entry.title}`;
       }
-      const marks = [];
-      if (entry.passageTitle) marks.push(h('span', { className: 'qc-meta-pill' }, `所属：${entry.passageTitle}`));
-      if (entry.hasImage) marks.push(h('span', { className: 'qc-meta-pill is-green' }, '原图'));
-      if (entry.hasAnswer) marks.push(h('span', { className: 'qc-meta-pill is-amber' }, '原答'));
-      return h(
-        'button',
-        {
-          type: 'button',
-          className: 'qc-doc-row',
-          'data-testid': 'qc-doc-entry',
-          onClick: () => pickQuestion(entry),
-        },
-        h('span', { className: 'qc-doc-badge is-question' }, `第 ${entry.qNum} 题`),
-        h(
-          'div',
-          { className: 'qc-doc-info' },
-          h(
-            'div',
-            { className: 'qc-doc-top' },
-            h('strong', { className: 'qc-doc-src' }, `P${entry.page}`),
-            marks
-          ),
-          h('div', { className: 'qc-doc-stem' }, entry.stemPreview || '（无题干预览）')
-        )
-      );
+      const preview = String(entry.stemPreview || '').slice(0, 14);
+      return `P${entry.page} · 第${entry.qNum}题${preview ? ` · ${preview}` : ''}`;
     }
 
     function pickQuestion(entry) {
@@ -571,6 +548,7 @@ export function openQuickCaptureModal({
         toast(res.error || '未能提取该题', 'err');
         return;
       }
+      if (!guardChineseBody(res)) return;
       onPickDoc?.({
         title: res.title || `第 ${entry.qNum} 题`,
         source: res.source || entry.source,
@@ -587,6 +565,7 @@ export function openQuickCaptureModal({
         toast(res.error || '未能提取该篇正文', 'err');
         return;
       }
+      if (!guardChineseBody(res)) return;
       onPickDoc?.({
         title: res.title || entry.title,
         source: res.source || entry.source,
@@ -601,9 +580,9 @@ export function openQuickCaptureModal({
       const book = currentBook();
       if (!book) return;
       applyDefaultRange();
-      const range = resolvePageRange(book, startInput.value, endInput.value);
+      const range = resolvePageRangeFromExpr(book, pageInput.value);
       if (!range.ok) {
-        toast('请先填写页码范围', 'err');
+        toast('请输入页码，如 12 或 3-5', 'err');
         return;
       }
       const res = isChinese
@@ -613,6 +592,7 @@ export function openQuickCaptureModal({
         toast(res.error || '未能提取该范围全文', 'err');
         return;
       }
+      if (!guardChineseBody(res)) return;
       onPickFullText?.({
         title: res.title || `${res.bookName} 第${range.start}–${range.end}页`,
         source: res.source || `${res.bookName} 第${(res.printedPages || []).join('-')}页`,
@@ -628,12 +608,10 @@ export function openQuickCaptureModal({
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(renderList, 420);
     };
-    startInput.addEventListener('input', scheduleRefresh);
-    endInput.addEventListener('input', scheduleRefresh);
+    pageInput.addEventListener('input', scheduleRefresh);
     bookSel.addEventListener('change', () => {
       // 换书后清空上一本的页码残留，再按新书重新套用首段有效区间
-      startInput.value = '';
-      endInput.value = '';
+      pageInput.value = '';
       refreshRangeHint();
       renderList();
     });
@@ -645,15 +623,11 @@ export function openQuickCaptureModal({
       h(
         'div',
         { className: 'qc-doc-range-field' },
-        h('span', { className: 'field-label' }, '页码范围'),
+        h('span', { className: 'field-label' }, '页码'),
         h(
           'div',
           { className: 'qc-doc-range-row' },
-          h('span', { className: 'qc-doc-range-label' }, '第'),
-          startInput,
-          h('span', { className: 'qc-doc-range-label' }, '页 至 第'),
-          endInput,
-          h('span', { className: 'qc-doc-range-label' }, '页')
+          pageInput
         ),
         rangeHint
       )

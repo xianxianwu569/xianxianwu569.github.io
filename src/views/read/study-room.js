@@ -39,6 +39,7 @@ import {
   buildBoneComparisonMatrix,
   annotateClassicalLayerSentences,
   deriveClassicalParagraphTitle,
+  computeClassicalParagraphNumbers,
   buildClassicalArgumentFlow,
   deriveThesisBar,
   deriveSkeletonNodes,
@@ -77,7 +78,7 @@ import {
   parseClassicalDiagnosisJson,
   filterClassicalWhiteZoneCorePoints,
 } from '../../core/chinese-study.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=28';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=29';
 import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
@@ -999,6 +1000,9 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     const customLayers = layerCutsMap[passage.id] || null;
     const renderBlocks = buildLayeredClassicalBlocks(parsedDoc, customLayers);
     const proseLayers = renderBlocks.filter((b) => b.kind === 'layer');
+    // 多材料段落编号：材料二严格从「第 1 段」重新起算（不再接着材料一数成第 5 段）
+    const paraNoMap = computeClassicalParagraphNumbers(renderBlocks);
+    const paraNoOf = (layerIdx) => paraNoMap.get(layerIdx) || (layerIdx + 1);
     const isLiuguo = String(passage.title || '').includes('六国论');
     const bar = deriveThesisBar(passage, pts);
     const nodes = deriveSkeletonNodes(passage, pts);
@@ -1387,7 +1391,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                 dataset: { layerIdx: String(ly.layerIndex) },
                 onClick: () => focusParagraphLayer(ly.layerIndex),
               },
-              h('div', { className: 'cn-para-num', 'data-testid': 'cn-para-num' }, `第${ly.layerIndex + 1}段`),
+              h('div', { className: 'cn-para-num', 'data-testid': 'cn-para-num' }, `第${paraNoOf(ly.layerIndex)}段`),
               h(
                 'p',
                 { className: 'cn-text-flow cn-skel-para-text' },
@@ -1551,16 +1555,17 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           ? { core: aiLayer.core || '', method: aiLayer.sentenceLogic || '', role: aiLayer.hooks || '' }
           : null;
         const an = deriveLayerStructureAnalysis(blk.text, lIdx, proseLayers.length, presetAn, savedAn);
+        const paraNo = paraNoOf(lIdx);
         const paraTitle = aiLayer?.title
-          ? `第${lIdx + 1}段 · ${aiLayer.title}`
-          : deriveClassicalParagraphTitle(blk.text, lIdx, proseLayers.length, passage);
+          ? `第${paraNo}段 · ${aiLayer.title}`
+          : deriveClassicalParagraphTitle(blk.text, lIdx, proseLayers.length, passage, paraNo);
         const isLinked = activeLayerIdx === lIdx;
 
         // 左栏（约 52%）：带「第N段」段号列 + 三色语义底纹 + 句尾小标签（严禁任何红色实词下划线）
         const leftCol = h(
           'div',
           { className: 'cn-para-left cn-text-pane', 'data-testid': 'cn-text-pane' },
-          h('div', { className: 'cn-para-num', 'data-testid': 'cn-para-num' }, `第${lIdx + 1}段`),
+          h('div', { className: 'cn-para-num', 'data-testid': 'cn-para-num' }, `第${paraNo}段`),
           h(
             'p',
             { className: 'cn-text-flow' },
@@ -1654,7 +1659,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                       method: methodIn.value,
                     });
                     editingLayerIdx = null;
-                    toast(`已保存第 ${lIdx + 1} 段结构分析`, 'ok');
+                    toast(`已保存第 ${paraNo} 段结构分析`, 'ok');
                     renderClassicalDetailView();
                   },
                 },
@@ -1752,7 +1757,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                     nextLayers.splice(lIdx, 1, p1, p2);
                     layerCutsMap = saveLayerCuts(passage.id, nextLayers);
                     layerAnalysesMap = shiftLayerAnalysesOnSplit(passage.id, lIdx, currentLayerTexts.length);
-                    toast(`已将第 ${lIdx + 1} 段拆为两段`, 'ok');
+                    toast(`已将第 ${paraNo} 段拆为两段`, 'ok');
                     renderClassicalDetailView();
                   },
                 },
@@ -1772,7 +1777,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                     nextLayers.splice(lIdx, 1);
                     layerCutsMap = saveLayerCuts(passage.id, nextLayers);
                     layerAnalysesMap = shiftLayerAnalysesOnMerge(passage.id, lIdx, currentLayerTexts.length);
-                    toast(`已将第 ${lIdx + 1} 段合并到上一段`, 'ok');
+                    toast(`已将第 ${paraNo} 段合并到上一段`, 'ok');
                     renderClassicalDetailView();
                   },
                 },
@@ -2323,9 +2328,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         { className: `cn-mod-pill${ann.kind === 'anomaly' ? ' is-amber' : ' is-green'}` },
         anomObj ? (anomObj.label || anomObj.name) : (ann.kind === 'anomaly' ? '语言反常（待归类）' : '妙句（待归类）')
       );
-      const highValPill = ann.isHighValue
-        ? h('span', { className: 'cn-mod-high-val', 'data-testid': 'cn-mod-high-value' }, '★ 高价值妙句 / 命题偏好')
-        : null;
       const srcPill = h(
         'span',
         { className: `cn-mod-src-tag${ann.source === 'ai' ? ' is-ai' : ''}` },
@@ -2385,7 +2387,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           h('label', { className: 'field' }, h('span', { className: 'field-label' }, '② 对比损失（还原法第二步）'), lossIn),
           h('label', { className: 'field' }, h('span', { className: 'field-label' }, '③ 命名（还原法第三步）'), namingIn),
           h('div', { className: 'cn-mod-criteria-edit stack', style: { gap: '6px' } },
-            h('span', { className: 'field-label' }, '好反常三判据自检（满足 ≥2 项自动标为 ★ 高价值妙句 / 命题偏好）'),
+            h('span', { className: 'field-label' }, '好反常三判据自检（满足 ≥2 项即为高价值句）'),
             cNearIn,
             cLossIn,
             cThreeIn
@@ -2464,7 +2466,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         h(
           'div',
           { className: 'cn-mod-card-head' },
-          h('div', { className: 'row', style: { gap: '6px', flexWrap: 'wrap', alignItems: 'center' } }, kindPill, highValPill, srcPill),
+          h('div', { className: 'row', style: { gap: '6px', flexWrap: 'wrap', alignItems: 'center' } }, kindPill, srcPill),
           h(
             'div',
             { className: 'row', style: { gap: '4px' } },

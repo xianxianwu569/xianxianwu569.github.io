@@ -239,18 +239,19 @@ t('全书无任何条目时返回 empty 标记且不崩溃', () => {
 });
 
 console.log('\n[5] UI 回归：页码同行不溢出 + 选书后自动套用默认区间');
-t('layout.css 用高权重选择器锁定双页码框宽度（压过 .qc-workbench-modal .input 的 width:100%）', () => {
+t('layout.css 用高权重选择器锁定单框页码宽度（压过 .qc-workbench-modal .input 的 width:100%）', () => {
   const css = fs.readFileSync(path.join(ROOT, 'assets/css/layout.css'), 'utf8');
   const sel = '.qc-workbench-modal .qc-doc-range-row .qc-page-input';
   assert.ok(css.includes(sel), '应存在高权重选择器');
   const block = css.slice(css.indexOf(sel));
   const body = block.slice(0, block.indexOf('}'));
-  assert.ok(/width:\s*64px/.test(body), '应锁定 width: 64px');
-  assert.ok(/max-width:\s*72px/.test(body), '应锁定 max-width: 72px');
+  assert.ok(/width:\s*132px/.test(body), '单框页码应锁定 width: 132px');
+  assert.ok(/max-width:\s*168px/.test(body), '应锁定 max-width: 168px');
   assert.ok(/min-width:\s*0/.test(body), '应设 min-width: 0');
-  assert.ok(/flex:\s*0 1 68px/.test(body), '应设 flex: 0 1 68px');
+  assert.ok(/flex:\s*0 1 148px/.test(body), '应设 flex: 0 1 148px');
   assert.ok(/text-align:\s*center/.test(body), '应居中显示');
   assert.ok(css.includes('@media (max-width: 380px)'), '应覆盖 360px 级窄屏');
+  assert.ok(css.includes('.qc-doc-qno-select'), '题号下拉应有紧凑样式');
 });
 t('quick-capture-modal.js 选书后自动填入并渲染默认页码区间', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src/components/quick-capture-modal.js'), 'utf8');

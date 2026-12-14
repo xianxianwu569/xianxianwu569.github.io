@@ -389,7 +389,7 @@ const OPTION_LINE_RE = /^\s*[A-D]\s*[.、．]\s*\S/;
 const INLINE_OPTIONS_RE = /(?:^|\s)A\s*[.、．]\s*.+\s+B\s*[.、．]\s*.+/;
 const TRANSLATION_HEAD_RE = /^\s*(?:#{1,6}\s*)?(?:【(?:参考译文|译文|参考答案|答案|答案解析|解析|考点|精析|参考答案与解析)】|(?:参考译文|译文|参考答案|答案解析|解析)\s*[:：]?)\s*$/;
 const EXERCISE_INTRO_RE = /^\s*(?:#{1,6}\s*)?(?:题组\s*\d+|基础题组|进阶题组|阅读下面.*完成.*题|文言文阅读)/;
-const SUB_LABEL_RE = /^\s*(?:#{1,6}\s*)?(?:【\s*(材料[一二三四五1-5]|甲|乙|丙|丁)\s*】|(材料[一二三四五1-5])\s*[:：]?|#{1,6}\s*(甲|乙|丙|丁))\s*$/;
+const SUB_LABEL_RE = /^\s*(?:#{1,6}\s*)?(?:【\s*(材料[一二三四五1-5]|甲|乙|丙|丁)\s*】|(材料[一二三四五1-5])\s*[:：]?|#{1,6}\s*(甲|乙|丙|丁)|([甲乙丙丁]))\s*$/;
 const INLINE_MATERIAL_PREFIX_RE = /^\s*(?:【\s*(材料[一二三四五1-5]|甲|乙|丙|丁)\s*】|(材料[一二三四五1-5])\s*[:：])\s*(.+)$/;
 const SOURCE_LINE_RE = /^\s*[（(](?:节选|摘编|选)自[^）)]+[）)]\s*$/;
 const FOOTNOTE_LINE_RE = /^\s*(?:【注】|注\s*[:：])/;
@@ -535,7 +535,7 @@ export function parseClassicalStudyDocument(rawText, points = []) {
     if (subOnly) {
       flushExercise();
       section = 'prose';
-      const label = (subOnly[1] || subOnly[2] || subOnly[3] || '').trim();
+      const label = (subOnly[1] || subOnly[2] || subOnly[3] || subOnly[4] || '').trim();
       pushBanner(label.startsWith('材料') ? label : `材料 · ${label}`, 'material');
       continue;
     }
@@ -1857,12 +1857,38 @@ export function annotateClassicalLayerSentences(
 
 /**
  * 段落标题：仅使用已落盘/AI 标注的段旨标题；彻底删除按段落位置硬贴「开篇定调/收束升华/史例分证」的假标题。
+ * @param {number} [paraNo] 段号（多材料时按材料内序号从 1 重新起算，缺省退回 layerIndex + 1）
  */
-export function deriveClassicalParagraphTitle(_layerText, layerIndex, _totalLayers, passage = {}) {
-  const n = layerIndex + 1;
+export function deriveClassicalParagraphTitle(_layerText, layerIndex, _totalLayers, passage = {}, paraNo = null) {
+  const n = Number.isFinite(Number(paraNo)) && Number(paraNo) > 0 ? Number(paraNo) : layerIndex + 1;
   const customTitle = String(passage?.layerTitles?.[layerIndex] || '').trim();
   return customTitle ? `第${n}段 · ${customTitle}` : `第${n}段`;
 }
+
+/**
+ * 多材料段落编号：每遇到一份新的材料眉标（材料一 / 【甲】 / 甲）就把段号归零重置，
+ * 确保材料二严格从「第 1 段」重新起算，而不是接着材料一继续数成「第 5 段」。
+ * @param {Array<{kind:string, subKind?:string, layerIndex?:number, paraIndex?:number}>} blocks
+ * @returns {Map<number, number>} key = layerIndex / paraIndex，value = 材料内 1 起段号
+ */
+export function computeClassicalParagraphNumbers(blocks) {
+  const map = new Map();
+  let n = 0;
+  for (const b of Array.isArray(blocks) ? blocks : []) {
+    if (!b) continue;
+    if (b.kind === 'banner') {
+      if (b.subKind === 'material') n = 0;
+      continue;
+    }
+    if (b.kind !== 'prose' && b.kind !== 'layer') continue;
+    n += 1;
+    const key = Number.isFinite(Number(b.layerIndex)) ? Number(b.layerIndex)
+      : (Number.isFinite(Number(b.paraIndex)) ? Number(b.paraIndex) : null);
+    if (key != null && !map.has(key)) map.set(key, n);
+  }
+  return map;
+}
+
 
 function trimShort(str, max = 38) {
   const s = String(str || '').replace(/^[「“]|["」]$/g, '').trim();

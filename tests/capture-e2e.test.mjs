@@ -851,7 +851,9 @@ await t('现代文-2：免 API V2.0 JSON（母题+情感色谱+R1~R9+孙绍振�
   assert.ok(html.includes('严禁泛答热爱劳动'), '应渲染禁忌提示');
   assert.ok(html.includes('cn-mod-3step'), '应渲染孙绍振三步还原法');
   assert.ok(html.includes('cn-mod-criteria'), '应渲染好反常三判据');
-  assert.ok(html.includes('高价值妙句'), '高价值妙句徽标应渲染');
+  // 细读卡顶栏只保留纯中文反常标签 + AI/自划 来源小标，「★ 高价值妙句 / 命题偏好」徽章已按要求彻底移除
+  assert.equal(html.includes('cn-mod-high-value'), false, '细读卡顶栏不得再渲染 ★ 高价值妙句 徽章');
+  assert.ok(html.includes('cn-mod-src-tag'), '细读卡应保留 AI / 自划 来源小标');
   cleanup?.();
 });
 

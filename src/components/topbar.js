@@ -13,7 +13,7 @@ import { loadUnifiedLedger } from '../core/weakness-stats.js';
 import { computeGlobalCounts } from '../core/train-engine.js';
 import { icon } from './icons.js';
 import { openSettingsDrawer } from './settings-drawer.js?v=5';
-import { openQuickCaptureModal } from './quick-capture-modal.js?v=28';
+import { openQuickCaptureModal } from './quick-capture-modal.js?v=29';
 
 export const TOPBAR_SPACES = Object.freeze([
   { key: 'home', label: '首页', shortLabel: '首页', href: '#/', iconName: 'home' },

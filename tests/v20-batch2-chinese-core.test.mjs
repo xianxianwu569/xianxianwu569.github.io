@@ -308,14 +308,16 @@ await test('现代文精读室与录入台 UI 接线核验（母题色谱条 + �
     'cn-mod-coverage-bar',
     'cn-mod-3step',
     'cn-mod-criteria',
-    'cn-mod-high-value',
-    '★ 高价值妙句 / 命题偏好',
     'cn-mod-faults-panel',
     'recordModernReadingFault',
     'summarizeModernReadingFaults',
   ]) {
     assert.ok(studySrc.includes(s), `study-room.js 现代文精读室缺少：${s}`);
   }
+  // 细读卡顶栏只保留 4~5 字纯中文反常标签 + AI/自划 来源小标，多余的「★ 高价值妙句 / 命题偏好」徽章已彻底移除
+  assert.equal(studySrc.includes('cn-mod-high-value'), false, '细读卡不得再渲染 ★ 高价值妙句 徽章');
+  assert.equal(studySrc.includes('★ 高价值妙句 / 命题偏好'), false, '细读卡顶栏不得再出现「命题偏好」徽章文案');
+  assert.ok(studySrc.includes('cn-mod-src-tag'), '细读卡顶栏应保留 AI / 自划 来源小标');
   assert.equal(studySrc.includes('cn-layer-delivery'), false, '严禁误用已废弃的 cn-layer-delivery');
 
   const modalSrc = read('src/components/quick-capture-modal.js');
