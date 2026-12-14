@@ -158,12 +158,22 @@
 | **V2.3.11 文言文精读逻辑词改暖琥珀褐（与网图角色标题 `#925600` 一致）** | 仅调整逻辑词（`logicWord`，`.cn-hl-blue`）配色为暖琥珀褐色系：原文高亮底色 `#FBF2DF`（无边框）、行内小标底色 `#EDD6A8`（文字保持 `#111827` 深黑高对比）、顶部图例圆点 `#925600`；其余 4 类颜色、行高 2.15 与点击联动选中态不变 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.11」 |
 | **V2.3.12 文言文精读逻辑词去底框改纯字色 `#925600`** | 逻辑词（`logicWord`）彻底去掉背景/边框/内距：原文 `.cn-hl-span.cn-hl-blue` 改 `background: transparent; border: none; padding: 0; color: #925600; font-weight: 600`；行内小标 `.cn-hl-badge.cn-hl-blue` 改 `background: transparent; border: none; padding: 0 2px; color: #925600`；顶部图例圆点与「逻辑词」文字统一 `#925600`；其余 4 类底色与黑字小标、行高 2.15、选中态不变 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.12」 |
 | **V2.3.13 撤回逻辑词纯字色改法 + 改明快珊瑚橘圆角底框** | 逻辑词（`logicWord`）恢复统一圆角框/黑字小标结构并改明快珊瑚橘：原文 `#FFECE3` 底 + `#F7C2AA` 边框 + `padding: 2px 4px` + 默认深黑字；行内小标 `#FFBFA3` 实底 + 深黑字 `#111827`；顶部图例恢复普通结构，圆点 `#E05A2B`；其余 4 类配色、行高 2.15、选中态不变 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.13」 |
+| **V2.3.14 逻辑词彻底无框无底色 + 朱砂红 `#B9382C` 加粗文字** | 逻辑词（`logicWord`）彻底移除边框/背景/阴影：原文 `background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 1px; color: #B9382C; font-weight: 600`；行内小标 `background: transparent !important; border: none !important; padding: 0 2px; color: #B9382C; font-size: 11px; font-weight: 600`；顶部图例圆点 `#B9382C`；其余 4 类配色、行高 2.15、选中态不变 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.14」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 02:44] V2.3.14 逻辑词彻底无框无底色 + 朱砂红 `#B9382C` 加粗文字（WorkBuddy）
+
+* **改动 1：原文逻辑词彻底移除外框/内框/背景底色**（`assets/css/chinese-study.css`）：`.cn-hl-span.cn-hl-blue` 改为 `background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 1px; color: #B9382C; font-weight: 600`，直接以加粗朱砂红文字呈现。
+* **改动 2：行内逻辑小标彻底无框无底色**：`.cn-hl-badge.cn-hl-blue` 改为 `background: transparent !important; border: none !important; padding: 0 2px; color: #B9382C; font-size: 11px; font-weight: 600`，以朱砂红小字紧跟在逻辑词后，无任何方块或底色填充。
+* **改动 3：顶部图例圆点**：`.cn-hl-dot.is-blue` 改为 `#B9382C`；`study-room.js` 图例项保持普通 `cn-hl-legend-item` 结构不变。
+* **未改动**：绿（`#E8F5EE`/`#BCE3CE`/`#268058`）、黄（`#FEF6DC`/`#F8DF96`/`#C98A16`）、浅蓝（`#EAF5FF`/`#BEE0FA`/`#3E8BC7`）、浅紫（`#F4EFFB`/`#DDD1F3`/`#795BB0`）四类配色；无硬边框圆角高亮、正文行高 2.15、点击联动选中态（`is-selected`/`is-active` 深林绿轮廓）均保持原样。
+* **测试同步**：更新 `tests/v25-classical-morandi-palette.test.mjs`——逻辑词原文断言 `transparent !important` + `border: none !important` + `box-shadow: none !important` + `padding: 0 1px` + `#B9382C` + `font-weight: 600`；小标断言无框无底色 + `padding: 0 2px` + `#B9382C` + `11px` + `font-weight: 600`；图例圆点 `#B9382C`；四类配色/同色系断言保持不变；同步 `chinese-study.css?v=40` 与 `tests/chinese-study-room.test.mjs` 版本号断言。
+* **验收与红线**：`node --test tests/*.test.mjs` → **63 套全部通过、0 失败 0 跳过**；`full_md_books.json` SHA256 `CAC2A631…F957D00F` 未变、614 张 `.webp` 原图与 `src/core/merge.js` 零改动；刷新静态缓存 `chinese-study.css?v=40`。
 
 ### [2026-12-15 02:40] V2.3.13 撤回逻辑词纯字色改法 + 改明快珊瑚橘圆角底框（WorkBuddy）
 
