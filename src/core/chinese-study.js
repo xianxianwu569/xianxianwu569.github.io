@@ -30,6 +30,9 @@ import {
   normalizeClassicalDiagram,
   normalizeClassicalLayersV21,
   normalizeClassicalThesis,
+  normalizeClassicalHighlightCategory,
+  normalizeClassicalParagraphsV22,
+  normalizeClassicalGraphV22,
   CLASSICAL_CLICHE_BLACKLIST,
   CLASSICAL_GRAPH_RELATIONS,
 } from './classical.js';
@@ -41,6 +44,9 @@ export {
   normalizeClassicalDiagram,
   normalizeClassicalLayersV21,
   normalizeClassicalThesis,
+  normalizeClassicalHighlightCategory,
+  normalizeClassicalParagraphsV22,
+  normalizeClassicalGraphV22,
 };
 import { parseTolerantJson } from './safe-json.js';
 
@@ -1959,20 +1965,50 @@ function locateTolerantQuoteSpan(paraText, rawQuote) {
 }
 
 /**
- * V2.1 高容错原文子串高亮匹配引擎（根治中心论点未标中与抽骨透视整篇发灰）：
- * - 先精确匹配 `quote`，若因标点/引号/空白/注释号（①②）微差未命中，自动归一化并反映射回原文坐标；
- * - 若传入 `thesisQuote`，自动确保总论点句 100% 标绿且 `isSkeleton: true`；
+ * V2.2 五色高亮配色映射（统一标准语文身份 → 视觉色调）：
+ * - thesis / conclusion → green（总论点 / 归结警示）
+ * - subThesis           → amber（分论点）
+ * - evidence            → sand（论据·史例 / 事例 / 引证）
+ * - method              → violet（论证·对比 / 比喻 / 假设 / 道理）
+ * - logicWord           → blue（逻辑词·因果 / 转折 / 递进 / 设问 / 并列 / 假设）
+ */
+export function resolveHighlightColorClass(categoryOrRole) {
+  const cat = normalizeClassicalHighlightCategory(categoryOrRole);
+  if (cat === 'thesis' || cat === 'conclusion') return 'green';
+  if (cat === 'subThesis') return 'amber';
+  if (cat === 'evidence') return 'sand';
+  if (cat === 'method') return 'violet';
+  if (cat === 'logicWord') return 'blue';
+  return 'green';
+}
+
+/**
+ * V2.2 高容错原文子串高亮匹配引擎（支持 5 色身份高亮与忽略标点/空白/①②③注释号精确反映射）：
+ * - 先精确匹配 `quote`，若因标点/引号/空白/注释号（①②③）微差未命中，自动归一化并反映射回原文坐标；
+ * - 兼容 V2.2 `{ quote, category, badge }` 与旧 V2.1 `{ quote, role, tag }`；
+ * - 若传入 `thesisQuote`，自动确保总论点句 100% 标绿；
  * - 返回按原文顺序切分的非重叠片段流（拼接全部 `tok.text` 100% 还原原文，零丢字）。
  */
 export function matchHighlightSpans(paraText, highlights = [], { thesisQuote = '' } = {}) {
   const text = String(paraText || '');
   if (!text) return [];
 
-  const toColorRole = (role) => {
-    if (role === 'evidence') return 'evidence';
-    if (role === 'hinge') return 'hinge';
-    if (role === 'thesis' || role === 'subThesis' || role === 'conclusion') return 'thesis';
+  const toColorRole = (cat, rawRole) => {
+    if (cat === 'evidence' || rawRole === 'evidence') return 'evidence';
+    if (cat === 'logicWord' || rawRole === 'hinge') return 'hinge';
+    if (cat === 'thesis' || cat === 'subThesis' || cat === 'conclusion') return 'thesis';
+    if (cat === 'method') return 'method';
     return 'normal';
+  };
+
+  const defaultBadgeForCat = (cat) => {
+    if (cat === 'thesis') return '总论点';
+    if (cat === 'conclusion') return '归结警示';
+    if (cat === 'subThesis') return '分论点';
+    if (cat === 'evidence') return '论据';
+    if (cat === 'method') return '论证';
+    if (cat === 'logicWord') return '逻辑词';
+    return '';
   };
 
   const candidates = [];
@@ -1983,34 +2019,40 @@ export function matchHighlightSpans(paraText, highlights = [], { thesisQuote = '
     if (!quote) return;
     const span = locateTolerantQuoteSpan(text, quote);
     if (!span) return;
-    const role = String(hl.role || 'normal').trim();
-    const colorRole = toColorRole(role);
+    const category = normalizeClassicalHighlightCategory(hl.category || hl.role || 'thesis');
+    const role = String(hl.role || (category === 'logicWord' ? 'hinge' : category)).trim();
+    const colorClass = resolveHighlightColorClass(category);
+    const colorRole = toColorRole(category, role);
     const targetField = ['corePoint', 'method', 'hinge'].includes(hl.targetField)
       ? hl.targetField
-      : (colorRole === 'evidence' ? 'method' : colorRole === 'hinge' ? 'hinge' : 'corePoint');
+      : (colorRole === 'evidence' || colorRole === 'method' ? 'method' : colorRole === 'hinge' ? 'hinge' : 'corePoint');
     const isSkeleton = typeof hl.isSkeleton === 'boolean'
       ? hl.isSkeleton
       : typeof hl.isCoreSkeleton === 'boolean'
         ? hl.isCoreSkeleton
-        : colorRole === 'thesis';
+        : (category === 'thesis' || category === 'subThesis' || category === 'conclusion');
+    const badge = String(hl.badge || hl.tag || hl.linkCapsule || hl.label || defaultBadgeForCat(category)).trim();
     candidates.push({
       start: span.start,
       end: span.end,
       tier: span.tier,
-      priority: role === 'thesis' ? 3 : isSkeleton ? 2 : 1,
+      priority: category === 'thesis' ? 4 : category === 'conclusion' ? 3 : isSkeleton ? 2 : 1,
       highlight: {
         id: String(hl.id || `hl-${i + 1}`).trim(),
         quote,
+        category,
+        colorClass,
+        badge,
         role,
         colorRole,
-        tag: String(hl.tag || hl.linkCapsule || hl.label || '').trim(),
+        tag: badge,
         targetField,
         isSkeleton,
       },
     });
   });
 
-  // 确保总论点原句在本段内 100% 被标中为 thesis + isSkeleton: true
+  // 确保总论点原句在本段内 100% 被标中为 thesis + green
   const cleanThesis = String(thesisQuote || '').trim();
   if (cleanThesis) {
     const tSpan = locateTolerantQuoteSpan(text, cleanThesis);
@@ -2023,13 +2065,16 @@ export function matchHighlightSpans(paraText, highlights = [], { thesisQuote = '
           start: tSpan.start,
           end: tSpan.end,
           tier: tSpan.tier,
-          priority: 4,
+          priority: 5,
           highlight: {
             id: 'hl-thesis-main',
             quote: cleanThesis,
+            category: 'thesis',
+            colorClass: 'green',
+            badge: '总论点',
             role: 'thesis',
             colorRole: 'thesis',
-            tag: '总论点中心句',
+            tag: '总论点',
             targetField: 'corePoint',
             isSkeleton: true,
           },
@@ -2584,6 +2629,128 @@ export function renderClassicalDiagramHtml(rawDiagram, structureType = '', { act
   </div>`;
 }
 
+function buildKgVerticalConnSvg(prevCount, nextCount, labels = [], style = 'solid') {
+  const dashAttr = style === 'dashed' ? ' stroke-dasharray="5 4"' : '';
+  const uniqLabels = [...new Set((labels || []).map((s) => String(s || '').trim()).filter(Boolean))];
+  const pillsHtml = uniqLabels.length
+    ? `<div class="cn-kg-v-pills">${uniqLabels
+        .map((lb) => `<span class="cn-kg-rel-pill${style === 'dashed' ? ' is-dashed' : ''}" data-testid="cn-graph-rel-pill">${escapeHTML(lb)}</span>`)
+        .join('')}</div>`
+    : '';
+
+  let svgHtml = '';
+  if (prevCount === 1 && nextCount >= 2) {
+    const n = Math.min(3, nextCount);
+    const body =
+      n === 3
+        ? `<path d="M180 0 V15 M60 15 H300 M60 15 V30 M180 15 V30 M300 15 V30" fill="none" stroke="#6F8C7E" stroke-width="1.8"${dashAttr}/>
+           <path d="M55 25 L60 32 L65 25 M175 25 L180 32 L185 25 M295 25 L300 32 L305 25" fill="none" stroke="#6F8C7E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+        : `<path d="M180 0 V15 M90 15 H270 M90 15 V30 M270 15 V30" fill="none" stroke="#6F8C7E" stroke-width="1.8"${dashAttr}/>
+           <path d="M85 25 L90 32 L95 25 M265 25 L270 32 L275 25" fill="none" stroke="#6F8C7E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+    svgHtml = `<svg class="cn-kg-v-svg is-fork" viewBox="0 0 360 36" width="100%" height="36" preserveAspectRatio="none">${body}</svg>`;
+  } else if (prevCount >= 2 && nextCount === 1) {
+    const n = Math.min(3, prevCount);
+    const body =
+      n === 3
+        ? `<path d="M60 0 V15 M180 0 V15 M300 0 V15 M60 15 H300 M180 15 V30" fill="none" stroke="#6F8C7E" stroke-width="1.8"${dashAttr}/>
+           <path d="M175 25 L180 32 L185 25" fill="none" stroke="#6F8C7E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+        : `<path d="M90 0 V15 M270 0 V15 M90 15 H270 M180 15 V30" fill="none" stroke="#6F8C7E" stroke-width="1.8"${dashAttr}/>
+           <path d="M175 25 L180 32 L185 25" fill="none" stroke="#6F8C7E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+    svgHtml = `<svg class="cn-kg-v-svg is-converge" viewBox="0 0 360 36" width="100%" height="36" preserveAspectRatio="none">${body}</svg>`;
+  } else if (prevCount >= 2 && nextCount >= 2) {
+    svgHtml = `<svg class="cn-kg-v-svg is-dual" viewBox="0 0 360 34" width="100%" height="34" preserveAspectRatio="none">
+      <path d="M90 0 V28 M270 0 V28" fill="none" stroke="#6F8C7E" stroke-width="1.8"${dashAttr}/>
+      <path d="M85 23 L90 30 L95 23 M265 23 L270 30 L275 23" fill="none" stroke="#6F8C7E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+  } else {
+    svgHtml = `<svg class="cn-kg-v-svg is-straight" viewBox="0 0 120 34" width="120" height="34" preserveAspectRatio="xMidYMid meet">
+      <line x1="60" y1="0" x2="60" y2="27" stroke="#6F8C7E" stroke-width="1.8"${dashAttr}/>
+      <path d="M55 22 L60 30 L65 22" fill="none" stroke="#6F8C7E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+  }
+
+  return `<div class="cn-kg-v-conn" data-testid="cn-graph-v-conn" aria-hidden="true">${svgHtml}${pillsHtml}</div>`;
+}
+
+/**
+ * V2.2 全篇结构网图渲染器（单一联动逻辑知识网图）：
+ * - 完整支持全部 5 种论证结构拓扑（total_parallel / refute_establish / contrast / story_to_reason / progressive）；
+ * - 卡片节点展示【第X段 · 结构作用】+ 精炼标题 + 简略段意概括；
+ * - 同一行并列/对比节点横向并排展示，若存在同行关系边则在卡片间绘制虚线/实线横连 + 逻辑胶囊标签（如「并列」「对比」「破立对照」）；
+ * - 跨行分叉/汇聚/直线连线绘制折线箭头 + 居中关系胶囊（如「总分」「因果推演」「由事入理」「递进」「借古讽今」）。
+ */
+export function renderClassicalKnowledgeGraphHtml(rawGraph, structureType = '', { activeParaIndex = -1 } = {}) {
+  const graph = normalizeClassicalGraphV22(rawGraph, structureType);
+  if (!graph || !graph.nodes.length) return '';
+
+  const layout = graph.layout || normalizeClassicalStructureType(structureType) || 'total_parallel';
+  const rowsMap = new Map();
+  for (const nd of graph.nodes) {
+    const r = Number.isFinite(Number(nd.row)) ? Number(nd.row) : 0;
+    if (!rowsMap.has(r)) rowsMap.set(r, []);
+    rowsMap.get(r).push(nd);
+  }
+  const sortedRows = [...rowsMap.keys()].sort((a, b) => a - b);
+  for (const r of sortedRows) {
+    rowsMap.get(r).sort((a, b) => (Number(a.col) || 0) - (Number(b.col) || 0));
+  }
+
+  const findEdgeBetween = (idA, idB) =>
+    graph.edges.find((e) => (e.from === idA && e.to === idB) || (e.from === idB && e.to === idA)) || null;
+
+  const renderNodeBtn = (nd) => {
+    const pIdx = Number(nd.paraIndex) || 1;
+    const isAct = activeParaIndex > 0 && activeParaIndex === pIdx;
+    const tone = ['green', 'amber', 'neutral'].includes(nd.tone) ? nd.tone : 'neutral';
+    const metaLabel = nd.role ? `第${pIdx}段 · ${nd.role}` : `第${pIdx}段`;
+    return `<button type="button" class="cn-kg-node is-${escapeHTML(tone)}${isAct ? ' is-active' : ''}" data-testid="cn-graph-node" data-node-id="${escapeHTML(nd.id)}" data-para-index="${pIdx}" data-tree-layer="${Math.max(0, pIdx - 1)}">
+      <div class="cn-kg-node-meta">【${escapeHTML(metaLabel)}】</div>
+      <div class="cn-kg-node-title">${escapeHTML(nd.title)}</div>
+      ${nd.summary ? `<div class="cn-kg-node-summary">${escapeHTML(nd.summary)}</div>` : ''}
+    </button>`;
+  };
+
+  const parts = [];
+  for (let rIdx = 0; rIdx < sortedRows.length; rIdx += 1) {
+    const rowNodes = rowsMap.get(sortedRows[rIdx]);
+    if (rIdx > 0) {
+      const prevRow = rowsMap.get(sortedRows[rIdx - 1]);
+      const prevIds = new Set(prevRow.map((n) => n.id));
+      const curIds = new Set(rowNodes.map((n) => n.id));
+      const crossEdges = graph.edges.filter((e) => prevIds.has(e.from) && curIds.has(e.to));
+      const relLabels = crossEdges.map((e) => e.relation).filter(Boolean);
+      const connStyle = crossEdges.length && crossEdges.every((e) => e.style === 'dashed') ? 'dashed' : 'solid';
+      parts.push(buildKgVerticalConnSvg(prevRow.length, rowNodes.length, relLabels, connStyle));
+    }
+
+    if (rowNodes.length === 1) {
+      parts.push(`<div class="cn-kg-row is-single" data-row="${rIdx}">${renderNodeBtn(rowNodes[0])}</div>`);
+    } else {
+      const rowCells = [];
+      for (let c = 0; c < rowNodes.length; c += 1) {
+        if (c > 0) {
+          const siblingEdge = findEdgeBetween(rowNodes[c - 1].id, rowNodes[c].id);
+          if (siblingEdge) {
+            const st = siblingEdge.style === 'solid' ? 'solid' : 'dashed';
+            rowCells.push(`<div class="cn-kg-h-edge is-${st}" data-testid="cn-graph-h-edge" data-relation="${escapeHTML(siblingEdge.relation)}" aria-hidden="true">
+              <span class="cn-kg-h-line"></span>
+              ${siblingEdge.relation ? `<span class="cn-kg-rel-pill is-${st}" data-testid="cn-graph-rel-pill">${escapeHTML(siblingEdge.relation)}</span>` : ''}
+              <span class="cn-kg-h-line"></span>
+            </div>`);
+          }
+        }
+        rowCells.push(renderNodeBtn(rowNodes[c]));
+      }
+      const hasSiblingEdge = rowNodes.some((n, c) => c > 0 && findEdgeBetween(rowNodes[c - 1].id, n.id));
+      parts.push(
+        `<div class="cn-kg-row is-multi cols-${Math.min(3, rowNodes.length)}${hasSiblingEdge ? ' has-h-edge' : ''}" data-row="${rIdx}">${rowCells.join('')}</div>`
+      );
+    }
+  }
+
+  return `<div class="cn-kg-board" data-testid="cn-knowledge-graph" data-layout="${escapeHTML(layout)}">${parts.join('')}</div>`;
+}
+
 /**
  * 构建 V2.1 文言文「全篇论证结构图」（严格宁缺毋滥）：
  * - 优先读取 V2.1 `passage.diagram`（输出 5 种拓扑卡片结构图 + 右侧拆解竖栏）；
@@ -2594,7 +2761,9 @@ export function renderClassicalDiagramHtml(rawDiagram, structureType = '', { act
 export function buildClassicalArgumentFlow(passage = {}, layers = [], analysesMap = {}) {
   const model = inferClassicalStructureModel(passage);
   const list = Array.isArray(layers) ? layers : [];
-  const diagram = normalizeClassicalDiagram(passage?.diagram, model?.key || passage?.structureType || '');
+  const structKey = model?.key || passage?.structureType || '';
+  const diagram = normalizeClassicalDiagram(passage?.diagram, structKey);
+  const knowledgeGraph = normalizeClassicalGraphV22(passage?.graph || passage?.diagram, structKey);
   const realGraph = normalizeArgumentGraph(passage?.argumentGraph);
 
   const nodes = list
@@ -2625,11 +2794,34 @@ export function buildClassicalArgumentFlow(passage = {}, layers = [], analysesMa
     })
     .filter(Boolean);
 
+  if (knowledgeGraph) {
+    return {
+      hasStructure: true,
+      hasKnowledgeGraph: true,
+      hasDiagram: Boolean(diagram),
+      hasGraph: Boolean(realGraph),
+      graph: knowledgeGraph,
+      knowledgeGraphHtml: renderClassicalKnowledgeGraphHtml(knowledgeGraph, structKey || knowledgeGraph.layout),
+      diagram,
+      diagramHtml: diagram ? renderClassicalDiagramHtml(diagram, structKey || diagram.layout) : '',
+      argumentGraph: realGraph,
+      graphSvg: realGraph ? buildDirectedArgumentGraphSvg(realGraph) : '',
+      flowChain: Array.isArray(passage?.flowChain) ? passage.flowChain.filter(Boolean) : [],
+      model: model || getClassicalStructureMeta(knowledgeGraph.layout),
+      nodes,
+      tree: null,
+      archetypeSteps: [],
+    };
+  }
+
   if (diagram) {
     return {
       hasStructure: true,
+      hasKnowledgeGraph: false,
       hasDiagram: true,
       hasGraph: Boolean(realGraph),
+      graph: null,
+      knowledgeGraphHtml: '',
       diagram,
       diagramHtml: renderClassicalDiagramHtml(diagram, model?.key || diagram.layout),
       argumentGraph: realGraph,
@@ -2836,6 +3028,60 @@ export const DEMO_COMPARISON_PASSAGES = Object.freeze([
         { tag: '讽', text: '借古讽今：讽刺北宋苟安岁币' },
       ],
     },
+    paragraphs: [
+      {
+        paraIndex: 1,
+        highlights: [
+          { quote: '六国破灭，非兵不利，战不善，弊在赂秦。', category: 'thesis', badge: '总论点' },
+          { quote: '赂秦而力亏，破灭之道也。', category: 'subThesis', badge: '分论点一' },
+          { quote: '或曰', category: 'logicWord', badge: '逻辑词·设问' },
+          { quote: '不赂者以赂者丧，盖失强援，不能独完。', category: 'subThesis', badge: '分论点二' },
+          { quote: '故曰', category: 'logicWord', badge: '逻辑词·因果' },
+        ],
+      },
+      {
+        paraIndex: 2,
+        highlights: [
+          { quote: '较秦之所得，与战胜而得者，其实百倍；诸侯之所亡，与战败而亡者，其实亦百倍。', category: 'method', badge: '论证·对比' },
+          { quote: '然则', category: 'logicWord', badge: '逻辑词·转折' },
+          { quote: '故', category: 'logicWord', badge: '逻辑词·因果' },
+          { quote: '“以地事秦，犹抱薪救火，薪不尽，火不灭。”', category: 'method', badge: '论证·比喻' },
+        ],
+      },
+      {
+        paraIndex: 3,
+        highlights: [
+          { quote: '齐人未尝赂秦，终继五国迁灭，何哉？与嬴而不助五国也。', category: 'subThesis', badge: '分论点二' },
+          { quote: '燕赵之君，始有远略，能守其土，义不赂秦。', category: 'evidence', badge: '论据·史例' },
+          { quote: '是故', category: 'logicWord', badge: '逻辑词·因果' },
+          { quote: '洎牧以谗诛，邯郸为郡，惜其用武而不终也。', category: 'evidence', badge: '论据·史例' },
+        ],
+      },
+      {
+        paraIndex: 4,
+        highlights: [
+          { quote: '以赂秦之地封天下之谋臣，以事秦之心礼天下之奇才，并力西向，则吾恐秦人食之不得下咽也。', category: 'method', badge: '论证·假设' },
+          { quote: '为国者无使为积威之所劫哉！', category: 'conclusion', badge: '归结警示' },
+          { quote: '苟以天下之大，下而从六国破亡之故事，是又在六国下矣。', category: 'conclusion', badge: '借古讽今' },
+        ],
+      },
+    ],
+    graph: {
+      layout: 'total_parallel',
+      nodes: [
+        { id: 'lg-n1', paraIndex: 1, role: '提出总论点', title: '六国破灭，弊在赂秦', summary: '驳斥“兵不利、战不善”旧见，提出赂秦力亏与失援独亡两条分论。', tone: 'green', row: 0, col: 0 },
+        { id: 'lg-n2', paraIndex: 2, role: '分论点一', title: '赂秦而力亏', summary: '借秦得诸侯亡百倍对比与“抱薪救火”设喻，证割地自毁之道。', tone: 'amber', row: 1, col: 0 },
+        { id: 'lg-n3', paraIndex: 3, role: '分论点二', title: '不赂者以赂者丧', summary: '以齐附秦失援、燕用荆卿、赵诛李牧三例，证失强援而独亡。', tone: 'amber', row: 1, col: 1 },
+        { id: 'lg-n4', paraIndex: 4, role: '归结警示', title: '假设推演 · 借古讽今', summary: '假设六国并力西向足可制秦，警示北宋统治者切勿为积威所劫。', tone: 'green', row: 2, col: 0 },
+      ],
+      edges: [
+        { from: 'lg-n1', to: 'lg-n2', relation: '总分', style: 'solid' },
+        { from: 'lg-n1', to: 'lg-n3', relation: '总分', style: 'solid' },
+        { from: 'lg-n2', to: 'lg-n3', relation: '并列', style: 'dashed' },
+        { from: 'lg-n2', to: 'lg-n4', relation: '因果推演', style: 'solid' },
+        { from: 'lg-n3', to: 'lg-n4', relation: '借古讽今', style: 'solid' },
+      ],
+    },
     rawText: [
       '六国破灭，非兵不利，战不善，弊在赂秦。赂秦而力亏，破灭之道也。或曰：六国互丧，率赂秦耶？曰：不赂者以赂者丧，盖失强援，不能独完。故曰：弊在赂秦也。',
       '秦以攻取之外，小则获邑，大则得城。较秦之所得，与战胜而得者，其实百倍；诸侯之所亡，与战败而亡者，其实亦百倍。然则诸侯之地有限，暴秦之欲无厌，奉之弥繁，侵之愈急。故不战而强弱胜负已判矣。至于颠覆，理固宜然。古人云：“以地事秦，犹抱薪救火，薪不尽，火不灭。”此言得之。',
@@ -2923,6 +3169,45 @@ export const DEMO_COMPARISON_PASSAGES = Object.freeze([
         { tag: '断', text: '归因“仁义不施而攻守势异”' },
       ],
     },
+    paragraphs: [
+      {
+        paraIndex: 1,
+        highlights: [
+          { quote: '吞二周而亡诸侯，履至尊而制六合，执敲扑而鞭笞天下，威振四海。', category: 'evidence', badge: '论据·史例' },
+          { quote: '乃使', category: 'logicWord', badge: '逻辑词·递进' },
+        ],
+      },
+      {
+        paraIndex: 2,
+        highlights: [
+          { quote: '然而', category: 'logicWord', badge: '逻辑词·转折' },
+          { quote: '斩木为兵，揭竿为旗，天下云集响应，赢粮而景从。', category: 'evidence', badge: '论据·史例' },
+          { quote: '山东豪俊遂并起而亡秦族矣。', category: 'subThesis', badge: '反差结果' },
+        ],
+      },
+      {
+        paraIndex: 3,
+        highlights: [
+          { quote: '且夫', category: 'logicWord', badge: '逻辑词·递进' },
+          { quote: '陈涉之位，非尊于齐、楚、燕、赵、韩、魏、宋、卫、中山之君也；锄耰棘矜，非铦于钩戟长铩也', category: 'method', badge: '论证·对比' },
+          { quote: '然而成败异变，功业相反，何也？', category: 'logicWord', badge: '逻辑词·设问' },
+          { quote: '仁义不施而攻守之势异也。', category: 'thesis', badge: '总论点' },
+        ],
+      },
+    ],
+    graph: {
+      layout: 'contrast',
+      nodes: [
+        { id: 'gq-n1', paraIndex: 1, role: '盛极铺陈', title: '强秦一统六合之盛', summary: '铺写秦始皇扫平诸侯、南取北却之势，立下盛极坐标。', tone: 'neutral', row: 0, col: 0 },
+        { id: 'gq-n2', paraIndex: 2, role: '骤亡反差', title: '陈涉寒微揭竿亡秦', summary: '“然而”陡转，以数百疲卒揭竿响应推翻秦族制造悬殊反差。', tone: 'amber', row: 0, col: 1 },
+        { id: 'gq-n3', paraIndex: 3, role: '归结警示', title: '仁义不施而攻守之势异也', summary: '以四重“非……”对比排除地利兵甲外因，逼出不施仁义之根因。', tone: 'green', row: 1, col: 0 },
+      ],
+      edges: [
+        { from: 'gq-n1', to: 'gq-n2', relation: '对比', style: 'dashed' },
+        { from: 'gq-n1', to: 'gq-n3', relation: '因果推演', style: 'solid' },
+        { from: 'gq-n2', to: 'gq-n3', relation: '因果推演', style: 'solid' },
+      ],
+    },
     rawText: [
       '及至始皇，奋六世之余烈，振长策而御宇内，吞二周而亡诸侯，履至尊而制六合，执敲扑而鞭笞天下，威振四海。南取百越之地，以为桂林、象郡；百越之君，俯首系颈，委命下吏。乃使蒙恬北筑长城而守藩篱，却匈奴七百余里。',
       '然而陈涉瓮牖绳枢之子，氓隶之人，而迁徙之徒也；才能不及中人，非有仲尼、墨翟之贤，陶朱、猗顿之富；蹑足行伍之间，而倔起阡陌之中，率疲弊之卒，将数百之众，转而攻秦；斩木为兵，揭竿为旗，天下云集响应，赢粮而景从。山东豪俊遂并起而亡秦族矣。',
@@ -2952,6 +3237,7 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
   const structureType = normalizeClassicalStructureType(
     m.structureType ||
       structObj?.structureType ||
+      srcStruct.graph?.layout ||
       srcStruct.diagram?.layout ||
       m.structureModel ||
       m.archetypeKey ||
@@ -2965,6 +3251,8 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
   const hasExplicitStruct = Boolean(
     structObj ||
     structureType ||
+    (Array.isArray(m.paragraphs) && m.paragraphs.length) ||
+    (m.graph && typeof m.graph === 'object') ||
     (Array.isArray(m.layers) && m.layers.length) ||
     (m.diagram && typeof m.diagram === 'object') ||
     (m.argumentGraph && typeof m.argumentGraph === 'object')
@@ -2981,7 +3269,7 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
             ? false
             : hasExplicitStruct;
 
-  // 新协议显式标 isArgumentative:false 或 structure:null 时严格置空 structure；旧单篇 JSON 省略 isArgumentative 但自带 layers/argumentGraph 时向后兼容保留
+  // 新协议显式标 isArgumentative:false 或 structure:null 时严格置空 structure；旧单篇 JSON 省略 isArgumentative 但自带 paragraphs/graph/layers/argumentGraph 时向后兼容保留
   const preserveStruct = isArgumentative || (typeof m.isArgumentative !== 'boolean' && !explicitNullStruct && hasExplicitStruct);
 
   const thesisNorm = preserveStruct ? normalizeClassicalThesis(srcStruct.thesis, srcStruct.summary) : { quote: '', summary: '', text: '' };
@@ -2999,7 +3287,13 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
     : null;
 
   const layers = preserveStruct ? normalizeClassicalLayersV21(srcStruct.layers, structureType) : [];
+  const paragraphs = preserveStruct
+    ? normalizeClassicalParagraphsV22(srcStruct.paragraphs, layers)
+    : [];
   const diagram = preserveStruct ? normalizeClassicalDiagram(srcStruct.diagram, structureType) : null;
+  const graph = preserveStruct
+    ? normalizeClassicalGraphV22(srcStruct.graph || diagram, structureType)
+    : null;
   const argumentGraph = preserveStruct ? normalizeArgumentGraph(srcStruct.argumentGraph) : null;
 
   const rawPts = Array.isArray(m.points)
@@ -3026,6 +3320,7 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
     flowSummary,
     ...flowChain,
     ...layers.flatMap((l) => [l.heading, l.corePoint, l.method, l.hinge, l.hooks || '']),
+    ...(graph?.nodes || []).flatMap((n) => [n.role, n.title, n.summary]),
   ];
   for (const txt of checkTexts) {
     detectClassicalCliches(txt).forEach((w) => clicheSet.add(w));
@@ -3043,6 +3338,8 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
         thread,
         flowChain,
         boneProfile,
+        paragraphs,
+        graph,
         layers,
         layerTitles: layers.map((l) => l.heading || l.title),
         diagram,
@@ -3073,6 +3370,8 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
     thread,
     flowChain,
     boneProfile,
+    paragraphs,
+    graph,
     layers,
     layerTitles: layers.map((l) => l.heading || l.title),
     diagram,
@@ -3083,7 +3382,7 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
 }
 
 /**
- * 解析文言文 V2.1 AI / 免 API 诊断返回的 JSON（统一兼容 V2.1 扁平协议、多材料 materials[] 及旧 V2.0 格式）
+ * 解析文言文 V2.2 AI / 免 API 诊断返回的 JSON（统一兼容 V2.2 paragraphs/graph、多材料 materials[] 及旧 V2.1/V2.0 格式）
  */
 export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
   const res = parseTolerantJson(rawText, { expect: 'object', label: '文言文精读 JSON' });
@@ -3126,6 +3425,8 @@ export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
       thesisObj: primary.thesisObj,
       thread: primary.thread,
       boneProfile: primary.boneProfile,
+      paragraphs: primary.paragraphs,
+      graph: primary.graph,
       layers: primary.layers,
       layerTitles: primary.layerTitles,
       diagram: primary.diagram,

@@ -1,19 +1,18 @@
 /**
- * V1.6 语文精读室核心视图（#/read/study）
+ * V2.2 语文精读室核心视图（#/read/study）
  *
- * 1. 文言文精读库（默认入口 · 同结构归类与照骨对比）：
- *    - 顶部支持「按阅读时间 | 按论证结构归类」（默认按结构归类）；
- *    - 6+1 论证母模筛选胶囊：1.立靶驳谬·破立结合 / 2.史例证道 / 3.借事寓理 / 4.正反对照 / 5.层进归因 / 6.分维并列 + 叙事/写景；
- *    - 篇目列表带全篇脉络与左侧复选框，勾选 2~3 篇下方展开「同结构照骨对比（剥离古文直看行文骨架）」横向对照表（1.破题立靶 / 2.核心总论点 / 3.中段展开套路 / 4.结尾落脚点），支持「进入联结精读」。
+ * 1. 文言文精读库与结构对比阅读（5 大论证结构归类 + 同结构照骨对比）：
+ *    - 仅收议论文入精读库，非议论文只抽核心词句活用入快刷与次日 4 轮复习；
+ *    - 5 种论证结构：总分并列 / 破立结合 / 正反对比 / 借事寓理 / 层进推因。
  *
- * 2. 文言文单篇精读页（极简顶栏 + 双视图）：
- *    - 极简顶栏仅留「← 返回精读库」+ 简洁篇名 + 右侧「同结构篇目 (N) →」与「文言文精读 | 现代文精读」切换；
- *    - 全篇总纲右上角严格只保留 2 个选项卡：「联动点亮」与「抽骨透视」；
- *    - 联动点亮：左文右骨，无红线实词干扰，仅以浅松绿（中心句/分论点）、暖琥珀（论据）、浅天蓝（逻辑枢纽）三色高亮双向联动；右栏呈现「分论点 / 论证论据 / 逻辑枢纽」；
- *    - 抽骨透视：左侧淡化非核心铺陈仅透视逻辑骨架，右侧渲染「全篇论证结构图」流程图 + 「论证母模拆解」。
+ * 2. 文言文单篇精读页（单一联动结构网图屏 · 左右 50% / 50%）：
+ *    - 顶栏：真实篇名·作者 +「议论文」徽章 + 5 选 1 论证结构徽章 + AI 精读 / 免 API 助手 / 删除该篇 / 退出精读；
+ *    - 左栏「原文联动精读」：纯净古文从第1段起，五色句内高亮 + 极简身份小标（总论点/归结警示、分论点、论据、论证、逻辑词）；
+ *    - 右栏「全篇结构网图」：可视化逻辑知识网图（卡片节点 + 带逻辑标签的折线/虚线箭头，并列/对比横向分叉），点击双向高亮联动且严禁跳顶；
+ *    - 零冗余总纲框、零双模式切换、零数理黑话，字词考点仅归属词句卡与 4 轮复习。
  *
  * 3. 现代文全文精读室（左文 58% 右注 42%）：
- *    - 宣纸全文精读 + 琥珀底纹高亮 + 鼠标划句局部标注 + 平话还原/精读注解/语言反常归类 + 全显注解 | 盲读找句（彻底脱离 7 天复习队列）。
+ *    - 宣纸全文精读 + 极简 4~5 字纯中文反常标签 + 孙绍振三步还原（替换→对比→命名）+ 全显注解 | 盲读找句。
  */
 import { h, clear } from '../../core/dom.js';
 import { preserveScroll } from '../../core/scroll-guard.js';
@@ -39,28 +38,16 @@ import {
   inferClassicalStructureModel,
   buildClassicalBoneProfile,
   buildBoneComparisonMatrix,
-  annotateClassicalLayerSentences,
-  deriveClassicalParagraphTitle,
   computeClassicalParagraphNumbers,
   buildClassicalArgumentFlow,
-  deriveThesisBar,
-  deriveSkeletonNodes,
-  buildAlignedSegments,
-  linkStateFromText,
-  linkStateFromNode,
   highlightTermInSentence,
   formatCountdown,
   skipBlindSelfCheck,
   parseClassicalStudyDocument,
   buildLayeredClassicalBlocks,
   loadLayerCuts,
-  saveLayerCuts,
   loadLayerAnalyses,
-  saveLayerAnalysis,
-  shiftLayerAnalysesOnSplit,
-  shiftLayerAnalysesOnMerge,
   saveWhiteZoneSelection,
-  deriveLayerStructureAnalysis,
   enrollPassageDirectToFourRound,
   resetPassageEnrollment,
   ensureDefaultModernEssay,
@@ -80,16 +67,10 @@ import {
   parseClassicalDiagnosisJson,
   filterClassicalWhiteZoneCorePoints,
 } from '../../core/chinese-study.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=30';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=31';
 import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
-
-// V1.6/V2.0 单篇文言精读严格只保留 2 个模式选项卡（联动点亮 | 抽骨透视）
-const STUDY_MODES = Object.freeze([
-  { key: 'link', label: '联动点亮', testid: 'cn-mode-link' },
-  { key: 'skeleton', label: '抽骨透视', testid: 'cn-mode-skeleton' },
-]);
 
 function parseHashQuery() {
   const raw = String(location.hash || '');
@@ -106,7 +87,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
   const initLayer = query.layer || routeParams?.layer || '';
   let layer = initLayer === 'modern' ? 'modern' : initLayer === 'compare' ? 'compare' : 'classical';
   let classicalSubView = query.id || routeParams?.id ? 'detail' : 'library'; // 'library' | 'detail'
-  let studyMode = (query.mode || routeParams?.mode) === 'skeleton' ? 'skeleton' : 'link'; // 严格仅 'link' | 'skeleton'
   let disposed = false;
   let timer = null;
 
@@ -117,12 +97,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
   let libraryModelFilter = query.model || 'all';
   let compareIds = new Set();
   let linkedReadingIds = []; // 从照骨对比「进入联结精读」携带的篇目列表
-  let activeLayerIdx = -1;
-  let activeRole = '';
-  let activeSentKey = '';
-  let editingLayerIdx = null;
+  let activeParaIndex = -1;
   let layerCutsMap = loadLayerCuts();
   let layerAnalysesMap = loadLayerAnalyses();
+  let detailActions = { onAiRefine: null, onNoApiRefine: null };
   let quiz = null;
 
   // 现代文全文精读状态
@@ -223,6 +201,17 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     });
   }
 
+  function formatClassicalHeadTitle(passage) {
+    const rawTitle = cleanClassicalDisplayTitle(passage?.title || '文言文精读');
+    const wrapped = rawTitle.startsWith('《') ? rawTitle : `《${rawTitle}》`;
+    const cleanSrc = cleanClassicalDisplaySource(passage?.source || '');
+    const authorPart = cleanSrc ? cleanSrc.split(/[·・\s/]/).map((s) => s.trim()).filter(Boolean)[0] || '' : '';
+    if (authorPart && authorPart.length <= 6 && !wrapped.includes(authorPart)) {
+      return `${wrapped} · ${authorPart}`;
+    }
+    return wrapped;
+  }
+
   function renderStudyTopHeader() {
     clear(topHeaderHost);
     const passage = currentPassage();
@@ -235,7 +224,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         : layer === 'compare'
           ? '结构对比阅读'
           : isClassicalDetail
-            ? cleanClassicalDisplayTitle(passage?.title || '文言文精读')
+            ? formatClassicalHeadTitle(passage)
             : '文言文精读';
 
     // 轻量篇名右侧下拉箭头：替代原页面超大重复篇名下拉框
@@ -260,37 +249,24 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         passage?.id || '',
         (nextId) => {
           selectedPassageId = nextId;
-          activeLayerIdx = -1;
-          activeRole = '';
-          editingLayerIdx = null;
+          activeParaIndex = -1;
           renderClassicalDetailView();
         },
         '切换已存文言文篇目'
       );
     }
 
-    let sameStructureBtn = null;
-    if (isClassicalDetail) {
-      const myModel = inferClassicalStructureModel(passage);
-      const myKey = myModel?.key || '';
-      const peersCount = myKey
-        ? passages.filter((p) => inferClassicalStructureModel(p)?.key === myKey).length
-        : 0;
-      sameStructureBtn = h(
-        'button',
-        {
-          type: 'button',
-          className: 'btn btn-soft btn-sm cn-same-struct-btn',
-          'data-testid': 'cn-same-structure-btn',
-          onClick: () => {
-            layer = 'compare';
-            libraryModelFilter = myKey || 'all';
-            renderContent();
-          },
-        },
-        myKey ? `同结构篇目 (${peersCount}) →` : '结构对比阅读 →'
-      );
-    }
+    const detailStructMeta = isClassicalDetail ? inferClassicalStructureModel(passage) : null;
+    const detailMetaBadges = isClassicalDetail
+      ? h(
+          'div',
+          { className: 'cn-detail-meta-badges', 'data-testid': 'cn-detail-meta-badges' },
+          h('span', { className: 'cn-badge-arg', 'data-testid': 'cn-badge-arg' }, '议论文'),
+          detailStructMeta
+            ? h('span', { className: 'cn-badge-struct', 'data-testid': 'cn-badge-struct' }, detailStructMeta.name || detailStructMeta.shortLabel)
+            : h('span', { className: 'cn-badge-struct is-pending', 'data-testid': 'cn-badge-struct' }, '待判定结构')
+        )
+      : null;
 
     const promptDeleteClassicalPassage = (targetPassage, { fromDetail = false } = {}) => {
       if (!targetPassage) return;
@@ -350,19 +326,77 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       });
     };
 
-    let deleteCurrentBtn = null;
     if (isClassicalDetail && passage) {
-      deleteCurrentBtn = h(
-        'button',
-        {
-          type: 'button',
-          className: 'btn btn-ghost btn-sm cn-del-passage-btn',
-          'data-testid': 'cn-detail-delete-passage',
-          onClick: () => promptDeleteClassicalPassage(passage, { fromDetail: true }),
-        },
-        '删除该篇'
+      topHeaderHost.appendChild(
+        h(
+          'header',
+          { className: 'cn-editorial-head cn-detail-top-bar', 'data-testid': 'cn-editorial-head' },
+          h(
+            'div',
+            { className: 'cn-ed-left cn-detail-left' },
+            h(
+              'div',
+              { className: 'cn-ed-title-box' },
+              h('h1', { className: 'cn-ed-title' }, titleText),
+              titleSwitcher,
+              detailMetaBadges
+            )
+          ),
+          h(
+            'div',
+            { className: 'cn-ed-right-row cn-detail-actions' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-primary btn-sm',
+                'data-testid': 'cn-detail-ai-refine',
+                onClick: (e) => detailActions.onAiRefine?.(e.currentTarget),
+              },
+              'AI 精读'
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-outline btn-sm',
+                'data-testid': 'cn-detail-noapi-refine',
+                onClick: () => detailActions.onNoApiRefine?.(),
+              },
+              '免 API 助手'
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-ghost btn-sm cn-del-passage-btn',
+                'data-testid': 'cn-detail-delete-passage',
+                onClick: () => promptDeleteClassicalPassage(passage, { fromDetail: true }),
+              },
+              '删除该篇'
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-soft btn-sm',
+                'data-testid': 'cn-back-to-library',
+                onClick: () => {
+                  classicalSubView = 'library';
+                  linkedReadingIds = [];
+                  renderContent();
+                },
+              },
+              '退出精读'
+            )
+          )
+        )
       );
-    } else if (layer === 'modern' && essay) {
+      return;
+    }
+
+    let deleteCurrentBtn = null;
+    if (layer === 'modern' && essay) {
       deleteCurrentBtn = h(
         'button',
         {
@@ -388,28 +422,12 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         )
       : null;
 
-    const leftBack = isClassicalDetail
-      ? h(
-          'button',
-          {
-            type: 'button',
-            className: 'cn-ed-back cn-ed-back-btn',
-            'data-testid': 'cn-back-to-library',
-            onClick: () => {
-              classicalSubView = 'library';
-              linkedReadingIds = [];
-              renderContent();
-            },
-          },
-          h('span', { html: icon('arrowLeft'), style: { display: 'inline-flex' } }),
-          '返回精读库'
-        )
-      : h(
-          'a',
-          { href: '#/', className: 'cn-ed-back' },
-          h('span', { html: icon('arrowLeft'), style: { display: 'inline-flex' } }),
-          '返回首页'
-        );
+    const leftBack = h(
+      'a',
+      { href: '#/', className: 'cn-ed-back' },
+      h('span', { html: icon('arrowLeft'), style: { display: 'inline-flex' } }),
+      '返回首页'
+    );
 
     topHeaderHost.appendChild(
       h(
@@ -424,7 +442,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         h(
           'div',
           { className: 'cn-ed-right-row' },
-          sameStructureBtn,
           deleteCurrentBtn,
           entryBtn,
           h(
@@ -614,7 +631,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       h(
         'span',
         { className: 'muted', style: { fontSize: '12.5px' } },
-        `已收录 ${enriched.length} 篇 · 点击任一篇目进入联动点亮与抽骨透视精读`
+        `已收录 ${enriched.length} 篇 · 点击任一篇目进入原文联动与结构网图精读`
       )
     );
 
@@ -982,14 +999,13 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     }
   }
 
-  /* ==================== 3B. 文言文单篇精读页（双视图：联动点亮 | 抽骨透视） ==================== */
+  /* ==================== 3B. 文言文单篇精读页（V2.2 单一联动结构网图屏 · 左右 50% / 50%） ==================== */
   async function renderClassicalDetailView() {
     clear(content);
     clear(exercisesHost);
     clear(stickyBarHost);
     await loadClassicalData();
     if (!selectedPassageId && passages.length) selectedPassageId = passages[0].id;
-    renderStudyTopHeader();
 
     const passage = currentPassage();
     if (!passage) {
@@ -1005,269 +1021,11 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     // 多材料段落编号：材料二严格从「第 1 段」重新起算（不再接着材料一数成第 5 段）
     const paraNoMap = computeClassicalParagraphNumbers(renderBlocks);
     const paraNoOf = (layerIdx) => paraNoMap.get(layerIdx) || (layerIdx + 1);
-    const isLiuguo = String(passage.title || '').includes('六国论');
-    const bar = deriveThesisBar(passage, pts);
-    const nodes = deriveSkeletonNodes(passage, pts);
-    const segments = buildAlignedSegments(parsedDoc.cleanProse, nodes, pts);
-    const chainSteps = String(bar.thread || '')
-      .split(/\s*(?:→|->|—>|＞)\s*/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    // 若从照骨对比「进入联结精读」，顶部呈现轻量联结篇目切换条
-    if (linkedReadingIds.length >= 2) {
-      content.appendChild(
-        h(
-          'div',
-          { className: 'cn-linked-strip', 'data-testid': 'cn-linked-strip' },
-          h('span', { className: 'cn-linked-label' }, '联结精读对照：'),
-          ...linkedReadingIds.map((lid) => {
-            const lp = passages.find((x) => x.id === lid);
-            if (!lp) return null;
-            return h(
-              'button',
-              {
-                type: 'button',
-                className: `qc-pill${lp.id === passage.id ? ' is-on' : ''}`,
-                onClick: () => {
-                  selectedPassageId = lp.id;
-                  activeLayerIdx = -1;
-                  activeRole = '';
-                  editingLayerIdx = null;
-                  renderClassicalDetailView();
-                },
-              },
-              cleanClassicalDisplayTitle(lp.title)
-            );
-          })
-        )
-      );
-    }
-
-    // V2.1 双向高亮联动 DOM 状态同步（鼠标悬停/点击实时高亮左文精确片段与右栏对应字段，零重绘、严禁跳回页顶）
-    const aiLayersAll = Array.isArray(passage?.layers) ? passage.layers : [];
-    const thesisQuote = bar.thesisQuote || '';
     const structureMeta = inferClassicalStructureModel(passage);
+    const flow = buildClassicalArgumentFlow(passage, proseLayers, layerAnalysesMap);
+    const thesisQuote = String(passage?.thesisQuote || passage?.thesisObj?.quote || '').trim();
 
-    // 精确查找总论点原句落点段落（不再盲目跳第 0 段）
-    let thesisLayerIdx = 0;
-    if (thesisQuote && proseLayers.length) {
-      const hitLy = proseLayers.find((ly) => {
-        const aiLy = aiLayersAll[ly.layerIndex] || null;
-        const toks = matchHighlightSpans(ly.text, aiLy?.highlights || aiLy?.sentences || [], { thesisQuote });
-        return toks.some((t) => t.kind === 'highlight' && t.highlight.role === 'thesis');
-      });
-      if (hitLy) thesisLayerIdx = hitLy.layerIndex;
-    }
-
-    let hoverFocus = null; // { layerIdx, role, field, hlId } | null
-    let activeField = '';
-    let activeHighlightId = '';
-
-    const triggerFlashEl = (el) => {
-      if (!el?.classList) return;
-      el.classList.remove('is-flash-focus');
-      // 触发重排以重新播放闪烁动画
-      void el.offsetWidth;
-      el.classList.add('is-flash-focus');
-      setTimeout(() => el.classList?.remove('is-flash-focus'), 950);
-    };
-
-    const applyLinkFocusDom = () => {
-      const target =
-        hoverFocus ||
-        (activeLayerIdx >= 0 && (activeRole || activeField || activeHighlightId)
-          ? { layerIdx: activeLayerIdx, role: activeRole, field: activeField, hlId: activeHighlightId }
-          : null);
-      const cards = content.querySelectorAll('[data-testid="cn-para-card"]');
-      cards.forEach((card) => {
-        const cIdx = Number(card.dataset.layerIdx);
-        const isTargetCard = Boolean(target && cIdx === target.layerIdx);
-        card.classList.toggle('is-linked', isTargetCard);
-
-        const segs = card.querySelectorAll('[data-testid="cn-text-seg"]');
-        segs.forEach((seg) => {
-          const sRole = seg.dataset.role || '';
-          const sField = seg.dataset.field || '';
-          const sId = seg.dataset.hlId || '';
-          const match = Boolean(
-            isTargetCard &&
-            (
-              (target.hlId && sId === target.hlId) ||
-              (!target.hlId && target.field && sField === target.field) ||
-              (!target.hlId && !target.field && target.role && sRole === target.role)
-            )
-          );
-          const mute = Boolean(isTargetCard && (target.hlId || target.field || target.role) && !match);
-          seg.classList.toggle('is-role-focused', match);
-          seg.classList.toggle('is-active', match);
-          seg.classList.toggle('is-role-muted', mute);
-        });
-
-        const rows = card.querySelectorAll('[data-testid="cn-bone-node"]');
-        rows.forEach((row) => {
-          const rRole = row.dataset.role || '';
-          const rField = row.dataset.field || '';
-          const match = Boolean(
-            isTargetCard &&
-            ((target.field && rField === target.field) || (!target.field && target.role && rRole === target.role))
-          );
-          row.classList.toggle('is-active', match);
-        });
-      });
-
-      // 抽骨透视模式：同步高亮当前选中段落行与对应结构卡片
-      const skelRows = content.querySelectorAll('[data-testid="cn-skel-para"]');
-      skelRows.forEach((row) => {
-        const rIdx = Number(row.dataset.layerIdx);
-        row.classList.toggle('is-skel-active', activeLayerIdx >= 0 && rIdx === activeLayerIdx);
-      });
-      const treeNodes = content.querySelectorAll('[data-tree-layer]');
-      treeNodes.forEach((nd) => {
-        const nIdx = Number(nd.dataset.treeLayer);
-        nd.classList.toggle('is-active', activeLayerIdx >= 0 && nIdx === activeLayerIdx);
-      });
-    };
-
-    const focusParagraphLayer = (idx, role = '', { field = '', hlId = '', scrollToSeg = false } = {}) => {
-      activeLayerIdx = idx;
-      if (role) activeRole = role;
-      if (field) activeField = field;
-      activeHighlightId = hlId || '';
-      applyLinkFocusDom();
-      let targetEl = null;
-      if (scrollToSeg) {
-        targetEl =
-          (field && content.querySelector(`[data-testid="cn-text-seg"][data-layer-idx="${idx}"][data-field="${field}"]`)) ||
-          (role && content.querySelector(`[data-testid="cn-text-seg"][data-layer-idx="${idx}"][data-role="${role}"]`)) ||
-          content.querySelector(`[data-testid="cn-text-seg"][data-layer-idx="${idx}"]`);
-      }
-      if (!targetEl) {
-        targetEl =
-          content.querySelector(`[data-testid="cn-para-card"][data-layer-idx="${idx}"]`) ||
-          content.querySelector(`[data-testid="cn-skel-para"][data-layer-idx="${idx}"]`);
-      }
-      if (targetEl?.scrollIntoView) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      triggerFlashEl(targetEl);
-    };
-
-    // 全篇总纲白卡（像素级对齐《六国论》参考图顶部：左总论点定位条 + 右全篇论证脉络 + 右上角双视图切换）
-    const thesisCard = h(
-      'section',
-      { className: 'cn-thesis-card', 'data-testid': 'cn-thesis-bar' },
-      h(
-        'div',
-        { className: 'cn-thesis-top' },
-        h(
-          'div',
-          { className: 'cn-thesis-title-wrap' },
-          h('span', { className: 'cn-thesis-dot' }),
-          h('h2', { className: 'cn-thesis-heading' }, '全篇总纲'),
-          structureMeta
-            ? h('span', { className: 'cn-thesis-model-tag', 'data-testid': 'cn-thesis-structure-tag' }, `论证母模：${structureMeta.diagramName || structureMeta.label}`)
-            : null
-        ),
-        h(
-          'div',
-          { className: 'cn-thesis-top-actions' },
-          h(
-            'div',
-            { className: 'cn-mode-seg', role: 'tablist', 'aria-label': '精读双视图切换', 'data-testid': 'cn-mode-seg' },
-            ...STUDY_MODES.map((m) =>
-              h(
-                'button',
-                {
-                  type: 'button',
-                  role: 'tab',
-                  className: `cn-mode-btn${studyMode === m.key ? ' is-on' : ''}`,
-                  'aria-selected': String(studyMode === m.key),
-                  'data-testid': m.testid,
-                  onClick: () => {
-                    if (studyMode === m.key) return;
-                    studyMode = m.key;
-                    preserveScroll(() => renderClassicalDetailView());
-                  },
-                },
-                studyMode === m.key ? `${m.label}（已开启）` : m.label
-              )
-            )
-          )
-        )
-      ),
-      h(
-        'div',
-        { className: 'cn-thesis-cols' },
-        h(
-          'div',
-          { className: 'cn-thesis-col-l' },
-          h(
-            'div',
-            { className: 'cn-thesis-subhead' },
-            h('span', { className: 'cn-bar-label' }, '总论点'),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'cn-locate-btn',
-                'data-testid': 'cn-locate-thesis',
-                onClick: () => {
-                  const seg0 = segments[0];
-                  if (seg0) linkStateFromText(segments, seg0.index);
-                  focusParagraphLayer(thesisLayerIdx, 'thesis', { field: 'corePoint', scrollToSeg: true });
-                },
-              },
-              '[定位总论点句]'
-            )
-          ),
-          h(
-            'div',
-            {
-              className: 'cn-thesis-quote-box',
-              'data-testid': 'cn-thesis-quote-box',
-              role: 'button',
-              tabindex: '0',
-              onClick: () => focusParagraphLayer(thesisLayerIdx, 'thesis', { field: 'corePoint', scrollToSeg: true }),
-            },
-            h('span', { className: 'cn-thesis-main-text' }, bar.thesis),
-            h('span', { className: 'cn-mini-capsule is-thesis', 'data-testid': 'cn-thesis-capsule' }, '总论点')
-          ),
-          bar.thesisSummary && bar.thesisSummary !== bar.thesis
-            ? h('div', { className: 'cn-thesis-locator-line' }, bar.thesisSummary)
-            : null
-        ),
-        h(
-          'div',
-          { className: 'cn-thesis-col-r' },
-          h('div', { className: 'cn-thesis-subhead' }, h('span', { className: 'cn-bar-label' }, '全篇论证脉络')),
-          h(
-            'div',
-            { className: 'cn-thread-chain', 'data-testid': 'cn-thread-chain' },
-            ...(chainSteps.length > 1
-              ? chainSteps.flatMap((step, i) => [
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'cn-chain-node',
-                      onClick: () => {
-                        const pm = step.match(/第\s*(\d+)\s*段/);
-                        const targetIdx = pm ? Math.min(Math.max(0, Number(pm[1]) - 1), Math.max(0, proseLayers.length - 1)) : Math.min(i, Math.max(0, proseLayers.length - 1));
-                        focusParagraphLayer(targetIdx, 'thesis');
-                      },
-                    },
-                    step
-                  ),
-                  i < chainSteps.length - 1 ? h('span', { className: 'cn-chain-arrow', 'aria-hidden': 'true' }, '→') : null,
-                ])
-              : [h('span', { className: 'cn-chain-node' }, bar.thread)])
-          )
-        )
-      )
-    );
-
-    content.appendChild(thesisCard);
-
-    // 原地免 API / AI 精读回填助手（用于状态 A：刚载入纯净原文、尚未做精读分析的文言文）
+    // 原地 AI / 免 API 精读回填助手（用于顶栏按钮与空态引导）
     const applyClassicalRefineJson = async (rawJson) => {
       const res = parseClassicalDiagnosisJson(rawJson, parsedDoc.cleanProse || passage.rawText || '');
       if (!res.ok) {
@@ -1290,6 +1048,8 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         flowSummary: d.flowSummary || d.thread || passage.flowSummary || '',
         thread: d.flowSummary || d.thread || passage.thread || '',
         flowChain: d.flowChain?.length ? d.flowChain : (passage.flowChain || []),
+        paragraphs: d.paragraphs?.length ? d.paragraphs : (passage.paragraphs || []),
+        graph: d.graph || passage.graph || null,
         layers: d.layers?.length ? d.layers : (passage.layers || []),
         layerTitles: d.layerTitles?.length ? d.layerTitles : (passage.layerTitles || []),
         diagram: d.diagram || passage.diagram || null,
@@ -1299,7 +1059,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       };
       await db.put('passages', updatedPassage);
 
-      // 同步追加白区过滤后的新核心考点（按 term 去重）
+      // 同步追加白区过滤后的新核心考点（字词实词/活用/句式仅归属词句卡与 4 轮复习）
       const existingTerms = new Set(pts.map((x) => String(x.term || '').trim()));
       const filteredPts = filterClassicalWhiteZoneCorePoints(parsedDoc.cleanProse || passage.rawText || '', d.points || [], { maxCount: 8 });
       let addedPts = 0;
@@ -1311,26 +1071,28 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       }
       bus.emit('db:classical-changed', { passageId: passage.id });
       bus.emit('ledger:changed');
-      const diagHint = d.diagram
-        ? ` · 卡片结构图(${getClassicalStructureMeta(d.diagram.layout)?.name || d.diagram.layout})`
-        : d.argumentGraph
-          ? ` · 语义网图(${d.argumentGraph.nodes.length}节点/${d.argumentGraph.edges.length}边)`
+      const graphHint = d.graph
+        ? ` · 结构网图(${d.graph.nodes.length}节点/${d.graph.edges.length}边)`
+        : d.diagram
+          ? ` · 结构网图(${getClassicalStructureMeta(d.diagram.layout)?.name || d.diagram.layout})`
           : '';
-      toast(`已完成本篇精读回填${d.structureModelLabel ? `（${d.structureModelLabel}）` : ''}${diagHint}${addedPts ? ` · 新增 ${addedPts} 个考点` : ''}`, 'ok', 4200);
+      toast(`已完成本篇精读回填${d.structureModelLabel ? `（${d.structureModelLabel}）` : ''}${graphHint}${addedPts ? ` · 新增 ${addedPts} 张词句卡` : ''}`, 'ok', 4200);
       await renderClassicalDetailView();
       return true;
     };
 
     const openClassicalNoApiRefineModal = (reason = '') => {
-      const promptText = buildClassicalCapturePrompt(parsedDoc.cleanProse || passage.rawText || '');
+      const promptText = buildClassicalCapturePrompt(parsedDoc.cleanProse || passage.rawText || '', {
+        structureType: passage.structureType || '',
+      });
       const pasteTa = h('textarea', {
         className: 'textarea',
         rows: 7,
         'data-testid': 'cn-cl-noapi-paste',
-        placeholder: '将外部 AI（豆包 / Kimi / DeepSeek / ChatGPT）返回的文言文 V2.0 精读 JSON 粘贴到这里…',
+        placeholder: '将外部 AI（豆包 / Kimi / DeepSeek / ChatGPT）返回的文言文 V2.2 精读 JSON 粘贴到这里…',
       });
       const dlg = openModal({
-        title: `免 API 精读助手 · ${cleanClassicalDisplayTitle(passage.title)}`,
+        title: `免 API 助手 · ${cleanClassicalDisplayTitle(passage.title)}`,
         body: h(
           'div',
           { className: 'stack', style: { gap: '10px' } },
@@ -1338,7 +1100,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           h(
             'div',
             { className: 'row-between', style: { gap: '8px', flexWrap: 'wrap' } },
-            h('strong', { style: { fontSize: '13px' } }, '第 1 步：复制本篇三体裁反套路精读提示词发给外部 AI'),
+            h('strong', { style: { fontSize: '13px' } }, '第 1 步：复制本篇 5 大论证结构精读提示词发给外部 AI'),
             h(
               'button',
               {
@@ -1382,167 +1144,244 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       });
     };
 
-    const hasRefinedData = Boolean(
-      passage.structureType ||
-      passage.diagram ||
-      passage.genre ||
-      passage.structureModel ||
-      (Array.isArray(passage.layers) && passage.layers.length > 0) ||
-      passage.argumentGraph
-    );
-    if (!hasRefinedData) {
+    const runClassicalAiRefine = async (btnEl = null) => {
+      if (!settings.hasApiKey()) {
+        openClassicalNoApiRefineModal('未配置内置 API Key，已为你打开免 API 助手。');
+        return;
+      }
+      const prevText = btnEl ? btnEl.textContent : '';
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = 'AI 精读中…';
+      }
+      try {
+        const res = await callGemini({
+          contents: [{ role: 'user', parts: [{ text: buildClassicalCapturePrompt(parsedDoc.cleanProse || passage.rawText || '', { structureType: passage.structureType || '' }) }] }],
+          responseMimeType: 'application/json',
+          temperature: 0.2,
+        });
+        if (!res.ok) throw new Error(res.error || 'AI 请求失败');
+        const ok = await applyClassicalRefineJson(res.raw);
+        if (!ok) openClassicalNoApiRefineModal('AI 返回内容解析未通过，可手动粘贴或重试。');
+      } catch (err) {
+        toast(`AI 精读失败（${err?.message || err}），已切换至免 API 助手`, 'err', 3800);
+        openClassicalNoApiRefineModal(`AI 调用未成功（${err?.message || '请检查网络或配额'}）。`);
+      } finally {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = prevText || 'AI 精读';
+        }
+      }
+    };
+
+    // 将原地精读动作绑定到顶栏按钮，再渲染顶栏
+    detailActions = {
+      onAiRefine: runClassicalAiRefine,
+      onNoApiRefine: () => openClassicalNoApiRefineModal(),
+    };
+    renderStudyTopHeader();
+
+    // 若从照骨对比「进入联结精读」，顶部呈现轻量联结篇目切换条
+    if (linkedReadingIds.length >= 2) {
       content.appendChild(
         h(
           'div',
-          { className: 'cn-cl-unrefined-banner', 'data-testid': 'cn-cl-unrefined-banner' },
-          h(
-            'div',
-            { className: 'stack', style: { gap: '2px' } },
-            h('strong', { style: { fontSize: '13.5px', color: 'var(--pine)' } }, '当前为纯净原文状态 · 尚未生成 5 大论证结构精读与卡片结构图'),
-            h('span', { className: 'muted', style: { fontSize: '12.5px' } }, '系统坚持宁缺毋滥，绝不按段序伪造套话。可直接点右侧按钮原地跑 AI / 免 API 精读回填，或逐段手动编辑。')
-          ),
-          h(
-            'div',
-            { className: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
-            h(
+          { className: 'cn-linked-strip', 'data-testid': 'cn-linked-strip' },
+          h('span', { className: 'cn-linked-label' }, '联结精读对照：'),
+          ...linkedReadingIds.map((lid) => {
+            const lp = passages.find((x) => x.id === lid);
+            if (!lp) return null;
+            return h(
               'button',
               {
                 type: 'button',
-                className: 'btn btn-outline btn-sm',
-                'data-testid': 'cn-cl-open-noapi-refine',
-                onClick: () => openClassicalNoApiRefineModal(),
-              },
-              '免 API 原地精读 →'
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'btn btn-primary btn-sm',
-                'data-testid': 'cn-cl-run-ai-refine',
-                onClick: async (e) => {
-                  const btn = e.currentTarget;
-                  if (!settings.hasApiKey()) {
-                    openClassicalNoApiRefineModal('未配置内置 API Key，已为你打开免 API 原地精读助手。');
-                    return;
-                  }
-                  btn.disabled = true;
-                  btn.textContent = 'AI 精读中…';
-                  try {
-                    const res = await callGemini({
-                      contents: [{ role: 'user', parts: [{ text: buildClassicalCapturePrompt(parsedDoc.cleanProse || passage.rawText || '') }] }],
-                      responseMimeType: 'application/json',
-                      temperature: 0.2,
-                    });
-                    if (!res.ok) throw new Error(res.error || 'AI 请求失败');
-                    const ok = await applyClassicalRefineJson(res.raw);
-                    if (!ok) openClassicalNoApiRefineModal('AI 返回内容解析未通过，可手动粘贴或重试。');
-                  } catch (err) {
-                    toast(`AI 精读失败（${err?.message || err}），已切换至免 API 助手`, 'err', 3800);
-                    openClassicalNoApiRefineModal(`AI 调用未成功（${err?.message || '请检查网络或配额'}）。`);
-                  } finally {
-                    btn.disabled = false;
-                    btn.textContent = 'AI 一键精读本篇';
-                  }
+                className: `qc-pill${lp.id === passage.id ? ' is-on' : ''}`,
+                onClick: () => {
+                  selectedPassageId = lp.id;
+                  activeParaIndex = -1;
+                  renderClassicalDetailView();
                 },
               },
-              'AI 一键精读本篇'
-            )
+              cleanClassicalDisplayTitle(lp.title)
+            );
+          })
+        )
+      );
+    }
+
+    // 双向点击联动状态同步（零重绘、严禁跳回页顶）
+    const triggerFlashEl = (el) => {
+      if (!el?.classList) return;
+      el.classList.remove('is-flash-focus');
+      void el.offsetWidth;
+      el.classList.add('is-flash-focus');
+      setTimeout(() => el.classList?.remove('is-flash-focus'), 900);
+    };
+
+    const syncLinkedSelectionDom = () => {
+      const paraBlocks = content.querySelectorAll('[data-testid="cn-para-block"]');
+      paraBlocks.forEach((blkEl) => {
+        const pNo = Number(blkEl.dataset.paraIndex);
+        blkEl.classList.toggle('is-selected', activeParaIndex > 0 && pNo === activeParaIndex);
+      });
+      const graphNodes = content.querySelectorAll('[data-testid="cn-graph-node"], [data-testid="cn-dag-node"]');
+      graphNodes.forEach((ndEl) => {
+        const pNo = Number(ndEl.dataset.paraIndex || (Number(ndEl.dataset.layerIdx) + 1));
+        ndEl.classList.toggle('is-active', activeParaIndex > 0 && pNo === activeParaIndex);
+      });
+    };
+
+    const selectParagraph = (paraNo, { scrollProse = false, scrollGraph = false } = {}) => {
+      const targetNo = Number(paraNo);
+      if (!Number.isFinite(targetNo) || targetNo < 1) return;
+      activeParaIndex = targetNo;
+      syncLinkedSelectionDom();
+      if (scrollProse) {
+        const pEl = content.querySelector(`[data-testid="cn-para-block"][data-para-index="${targetNo}"]`);
+        if (pEl?.scrollIntoView) pEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        triggerFlashEl(pEl);
+      }
+      if (scrollGraph) {
+        const gEl =
+          content.querySelector(`[data-testid="cn-graph-node"][data-para-index="${targetNo}"]`) ||
+          content.querySelector(`[data-testid="cn-dag-node"][data-layer-idx="${targetNo - 1}"]`);
+        if (gEl?.scrollIntoView) gEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        triggerFlashEl(gEl);
+      }
+    };
+
+    // 查找某段的高亮标注列表：优先 V2.2 passage.paragraphs，向下兼容旧 V2.1 passage.layers
+    const rawParasV22 = Array.isArray(passage?.paragraphs) ? passage.paragraphs : [];
+    const rawLayersLegacy = Array.isArray(passage?.layers) ? passage.layers : [];
+    const resolveHighlightsForPara = (paraNo, lIdx) => {
+      const hitV22 = rawParasV22.find((p) => Number(p.paraIndex) === paraNo) || rawParasV22[lIdx] || null;
+      if (hitV22 && Array.isArray(hitV22.highlights) && hitV22.highlights.length) {
+        return hitV22.highlights;
+      }
+      const hitLegacy = rawLayersLegacy[lIdx] || null;
+      if (hitLegacy) {
+        if (Array.isArray(hitLegacy.highlights) && hitLegacy.highlights.length) return hitLegacy.highlights;
+        if (Array.isArray(hitLegacy.sentences) && hitLegacy.sentences.length) return hitLegacy.sentences;
+      }
+      return [];
+    };
+
+    // ==================== 左栏：原文联动精读（50% 宽） ====================
+    const legendBar = h(
+      'div',
+      { className: 'cn-hl-legend', 'data-testid': 'cn-hl-legend' },
+      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-green' }), '总论点 / 归结'),
+      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-amber' }), '分论点'),
+      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-sand' }), '论据'),
+      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-violet' }), '论证方法'),
+      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-blue' }), '逻辑词')
+    );
+
+    const proseBody = h('div', { className: 'cn-prose-list', 'data-testid': 'cn-prose-list' });
+    for (const blk of renderBlocks) {
+      if (blk.kind === 'banner') {
+        proseBody.appendChild(
+          h(
+            'div',
+            { className: `cn-material-banner${blk.subKind === 'source' ? ' is-source' : ''}`, 'data-testid': 'cn-material-banner' },
+            h('span', { className: 'cn-banner-bar-line' }),
+            h('span', { className: 'cn-banner-bar-text' }, blk.text),
+            h('span', { className: 'cn-banner-bar-line' })
+          )
+        );
+        continue;
+      }
+
+      const lIdx = blk.layerIndex;
+      const paraNo = paraNoOf(lIdx);
+      const paraHighlights = resolveHighlightsForPara(paraNo, lIdx);
+      const hlTokens = matchHighlightSpans(blk.text, paraHighlights, { thesisQuote });
+
+      proseBody.appendChild(
+        h(
+          'article',
+          {
+            className: `cn-kg-para-block${activeParaIndex === paraNo ? ' is-selected' : ''}`,
+            'data-testid': 'cn-para-block',
+            dataset: { paraIndex: String(paraNo), layerIdx: String(lIdx) },
+            onClick: () => selectParagraph(paraNo, { scrollGraph: true }),
+          },
+          h('div', { className: 'cn-para-num', 'data-testid': 'cn-para-num' }, `第${paraNo}段`),
+          h(
+            'p',
+            { className: 'cn-text-flow cn-kg-para-text' },
+            ...hlTokens.map((tok, tIdx) => {
+              if (tok.kind !== 'highlight') return tok.text;
+              const hl = tok.highlight;
+              const colorCls = hl.colorClass || 'green';
+              const badgeText = String(hl.badge || hl.tag || '').trim();
+              return h(
+                'span',
+                {
+                  className: `cn-hl-span cn-hl-${colorCls}`,
+                  'data-testid': 'cn-hl-span',
+                  dataset: {
+                    category: hl.category || 'thesis',
+                    color: colorCls,
+                    paraIndex: String(paraNo),
+                    hlIdx: String(tIdx),
+                  },
+                  onClick: (e) => {
+                    e.stopPropagation();
+                    selectParagraph(paraNo, { scrollGraph: true });
+                  },
+                },
+                tok.text,
+                badgeText
+                  ? h('span', { className: `cn-hl-badge cn-hl-${colorCls}`, 'data-testid': 'cn-hl-badge' }, badgeText)
+                  : null
+              );
+            })
           )
         )
       );
     }
 
-    /* ---------- 视图 B：抽骨透视（左原文抽骨透视高容错亮骨 + 右《六国论》5 大论证结构卡片图） ---------- */
-    if (studyMode === 'skeleton') {
-      const flow = buildClassicalArgumentFlow(passage, proseLayers, layerAnalysesMap);
-      const aiLayers = Array.isArray(passage?.layers) ? passage.layers : [];
-
-      // 左侧卡片：原文抽骨透视（走 matchHighlightSpans 高容错反映射，确保总论点/骨架句必亮起，绝不全灰）
-      const dimmedProse = h(
-        'section',
-        { className: 'cn-skel-card-panel cn-skel-prose', 'data-testid': 'cn-skel-prose' },
-        h(
-          'header',
-          { className: 'cn-skel-panel-head' },
-          h('h3', { className: 'cn-skel-panel-title' }, '原文抽骨透视'),
-          h('p', { className: 'cn-skel-panel-sub' }, '仅透视核心逻辑骨架，非核心论据与铺陈已淡化')
-        ),
-        h(
-          'div',
-          { className: 'cn-skel-para-list' },
-          ...proseLayers.map((ly) => {
-            const aiLy = aiLayers[ly.layerIndex] || null;
-            const rawHls = Array.isArray(aiLy?.highlights) && aiLy.highlights.length
-              ? aiLy.highlights
-              : (Array.isArray(aiLy?.sentences) ? aiLy.sentences : []);
-            const tokens = matchHighlightSpans(ly.text, rawHls, { thesisQuote });
-            return h(
-              'div',
-              {
-                className: `cn-skel-para-row${activeLayerIdx === ly.layerIndex ? ' is-skel-active' : ''}`,
-                'data-testid': 'cn-skel-para',
-                dataset: { layerIdx: String(ly.layerIndex) },
-                onClick: () => focusParagraphLayer(ly.layerIndex),
-              },
-              h('div', { className: 'cn-para-num', 'data-testid': 'cn-para-num' }, `第${paraNoOf(ly.layerIndex)}段`),
-              h(
-                'p',
-                { className: 'cn-text-flow cn-skel-para-text' },
-                ...tokens.map((tok) => {
-                  if (tok.kind === 'highlight' && tok.highlight?.isSkeleton) {
-                    const hl = tok.highlight;
-                    const toneCls = hl.colorRole === 'evidence' ? 'is-evidence' : 'is-thesis';
-                    const prefixLabel = hl.tag ? `【${hl.tag}】` : '';
-                    return h(
-                      'span',
-                      { className: `cn-skel-core-sent ${toneCls === 'is-evidence' ? 'cn-sent-evidence' : 'cn-sent-thesis'}`, 'data-testid': 'cn-skel-core-sent' },
-                      prefixLabel ? h('strong', { className: 'cn-skel-prefix' }, prefixLabel) : null,
-                      tok.text,
-                      hl.tag
-                        ? h('span', { className: `cn-inline-capsule ${toneCls}`, 'data-testid': 'cn-skel-capsule' }, hl.tag)
-                        : null
-                    );
-                  }
-                  return h('span', { className: 'cn-sent-dimmed', 'data-testid': 'cn-skel-dim-sent' }, tok.text);
-                })
-              )
-            );
-          })
-        )
+    if (parsedDoc.footnotes.length) {
+      proseBody.appendChild(
+        h('div', { className: 'cn-footnotes-box', 'data-testid': 'cn-footnotes' }, ...parsedDoc.footnotes.map((fn) => h('div', { className: 'cn-footnote-line' }, fn)))
       );
+    }
 
-      const modelTitleLabel = flow.model?.diagramName || flow.model?.shortLabel || '待判定结构';
+    const leftPane = h(
+      'section',
+      { className: 'cn-kg-pane cn-prose-pane', 'data-testid': 'cn-prose-pane' },
+      h(
+        'header',
+        { className: 'cn-kg-pane-head' },
+        h('h2', { className: 'cn-kg-pane-title' }, '原文联动精读'),
+        legendBar
+      ),
+      proseBody
+    );
 
-      // 右侧整卡：「全篇论证结构图」—— V2.1 优先渲染 5 拓扑卡片网格图 + 右侧拆解竖栏；向后兼容旧版 argumentGraph SVG
-      let flowChartCard;
-      if (flow.hasDiagram && flow.diagramHtml) {
-        const diagHost = h('div', {
-          className: 'cn-diag-host',
-          'data-testid': 'cn-diag-host',
-          html: flow.diagramHtml,
-          onClick: (e) => {
-            const cardEl = e.target?.closest?.('[data-testid="cn-diag-card"]');
-            if (!cardEl) return;
-            const pIdx = Number(cardEl.dataset.paraIndex);
-            if (Number.isFinite(pIdx) && pIdx >= 1) {
-              const targetIdx = Math.min(Math.max(0, pIdx - 1), Math.max(0, proseLayers.length - 1));
-              focusParagraphLayer(targetIdx);
-            }
-          },
-        });
-        flowChartCard = h(
-          'section',
-          { className: 'cn-skel-card-panel cn-skel-chart', 'data-testid': 'cn-skeleton-view' },
-          h(
-            'header',
-            { className: 'cn-skel-panel-head cn-skel-chart-head' },
-            h('h3', { className: 'cn-skel-panel-title' }, `全篇论证结构图 · ${modelTitleLabel}`)
-          ),
-          diagHost
-        );
-      } else if (flow.hasGraph && flow.graphSvg) {
-        const dagHost = h('div', {
+    // ==================== 右栏：全篇结构网图（50% 宽） ====================
+    let graphBody;
+    if (flow.hasKnowledgeGraph && flow.knowledgeGraphHtml) {
+      graphBody = h('div', {
+        className: 'cn-kg-graph-host',
+        'data-testid': 'cn-kg-graph-host',
+        html: flow.knowledgeGraphHtml,
+        onClick: (e) => {
+          const nodeEl = e.target?.closest?.('[data-testid="cn-graph-node"]');
+          if (!nodeEl) return;
+          const pNo = Number(nodeEl.dataset.paraIndex);
+          if (Number.isFinite(pNo) && pNo >= 1) {
+            selectParagraph(pNo, { scrollProse: true });
+          }
+        },
+      });
+    } else if (flow.hasGraph && flow.graphSvg) {
+      // 向后兼容旧 V2.0 存档（仅存 argumentGraph）
+      graphBody = h(
+        'div',
+        { className: 'cn-dag-legacy-wrap' },
+        h('div', {
           className: 'cn-dag-wrap',
           'data-testid': 'cn-dag-wrap',
           html: flow.graphSvg,
@@ -1550,447 +1389,68 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             const nodeEl = e.target?.closest?.('[data-testid="cn-dag-node"]');
             if (!nodeEl) return;
             const lIdx = Number(nodeEl.dataset.layerIdx);
-            if (Number.isFinite(lIdx)) focusParagraphLayer(lIdx);
+            if (Number.isFinite(lIdx)) selectParagraph(paraNoOf(lIdx), { scrollProse: true });
           },
-        });
-
-        const relLegend = h(
+        }),
+        h(
           'div',
           { className: 'cn-dag-legend' },
           h('span', { className: 'muted', style: { fontSize: '11.5px' } }, '点击节点可定位左文对应段落 · 语义边：'),
           ...CLASSICAL_GRAPH_RELATIONS.map((rel) => h('span', { className: 'cn-dag-rel-tag' }, rel))
-        );
-
-        const summarySidebar = h(
-          'aside',
-          { className: 'cn-archetype-card', 'data-testid': 'cn-archetype-breakdown' },
-          h('h4', { className: 'cn-archetype-card-title' }, `论证结构拆解 · ${modelTitleLabel}`),
-          passage.summary
-            ? h('p', { className: 'cn-archetype-desc', style: { marginBottom: '10px', fontWeight: '600', color: 'var(--ink)' } }, passage.summary)
-            : null,
-          flow.flowChain.length
-            ? h(
-                'div',
-                { className: 'cn-archetype-steps' },
-                ...flow.flowChain.map((step, i) =>
-                  h(
-                    'div',
-                    { className: 'cn-archetype-step', 'data-testid': 'cn-flow-step' },
-                    h('div', { className: 'cn-archetype-step-head' }, h('strong', { className: 'cn-archetype-mark' }, `【${i + 1}】`), h('span', { className: 'cn-archetype-lbl' }, step))
-                  )
-                )
-              )
-            : h('p', { className: 'muted', style: { fontSize: '12.5px', lineHeight: 1.65 } }, flow.model?.hint || '共包含真实语义节点与有向关系边。')
-        );
-
-        flowChartCard = h(
-          'section',
-          { className: 'cn-skel-card-panel cn-skel-chart', 'data-testid': 'cn-skeleton-view' },
-          h(
-            'header',
-            { className: 'cn-skel-panel-head cn-skel-chart-head' },
-            h('h3', { className: 'cn-skel-panel-title' }, `全篇论证结构图 · ${modelTitleLabel}`)
-          ),
-          h('div', { className: 'cn-skel-right-body' }, h('div', { className: 'cn-tree-main' }, dagHost, relLegend), summarySidebar)
-        );
-      } else {
-        flowChartCard = h(
-          'section',
-          { className: 'cn-skel-card-panel cn-skel-chart', 'data-testid': 'cn-skeleton-view' },
-          h(
-            'header',
-            { className: 'cn-skel-panel-head cn-skel-chart-head' },
-            h('h3', { className: 'cn-skel-panel-title' }, `全篇论证结构图 · ${modelTitleLabel}`)
-          ),
-          h(
-            'div',
-            { className: 'card empty-card', 'data-testid': 'cn-skel-empty-state', style: { margin: '12px', boxShadow: 'none' } },
-            h('h4', { style: { marginBottom: '6px' } }, '暂未生成论证结构卡片图'),
-            h('p', { className: 'muted', style: { fontSize: '13px', lineHeight: 1.7 } }, '系统坚持宁缺毋滥，绝不按段序伪造假树。点击下方按钮使用 AI / 免 API 精读助手生成 5 大论证结构卡片图后，将在此清晰绘制全篇拓扑与拆解摘要。'),
-            h(
-              'div',
-              { className: 'row', style: { gap: '8px', justifyContent: 'center', marginTop: '10px', flexWrap: 'wrap' } },
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'btn btn-outline btn-sm',
-                  onClick: () => {
-                    studyMode = 'link';
-                    preserveScroll(() => renderClassicalDetailView());
-                  },
-                },
-                '返回联动点亮'
-              ),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'btn btn-primary btn-sm',
-                  onClick: () => openClassicalNoApiRefineModal(),
-                },
-                '去跑 AI / 免 API 精读 →'
-              )
-            )
-          )
-        );
-      }
-
-      content.appendChild(h('div', { className: 'cn-skel-split', 'data-testid': 'cn-skel-split' }, dimmedProse, flowChartCard));
+        )
+      );
     } else {
-      /* ---------- 视图 A：联动点亮（逐段左右齐平 52%/48% + 三色语义底纹 + 右侧弹性结构卡） ---------- */
-      const readingWrap = h('div', { className: 'cn-para-stack cn-link-sheet cn-reading-grid-host', 'data-testid': 'cn-reading-grid' });
-      const currentLayerTexts = proseLayers.map((l) => l.text);
-      const aiLayers = Array.isArray(passage?.layers) ? passage.layers : [];
-
-      if (customLayers) {
-        readingWrap.appendChild(
-          h(
-            'div',
-            { className: 'cn-custom-cuts-bar' },
-            h('span', { className: 'muted', style: { fontSize: '12px' } }, '当前使用自定义拆层'),
-            h('button', { type: 'button', className: 'btn btn-ghost btn-sm', style: { minHeight: '28px' }, onClick: () => { layerCutsMap = saveLayerCuts(passage.id, null); toast('已恢复系统自动切层', 'info'); renderClassicalDetailView(); } }, '恢复自动切层')
-          )
-        );
-      }
-
-      for (const blk of renderBlocks) {
-        if (blk.kind === 'banner') {
-          readingWrap.appendChild(
-            h(
-              'div',
-              { className: `cn-material-banner${blk.subKind === 'source' ? ' is-source' : ''}`, 'data-testid': 'cn-material-banner' },
-              h('span', { className: 'cn-banner-bar-line' }),
-              h('span', { className: 'cn-banner-bar-text' }, blk.text),
-              h('span', { className: 'cn-banner-bar-line' })
-            )
-          );
-          continue;
-        }
-
-        const lIdx = blk.layerIndex;
-        const aiLayer = aiLayers[lIdx] || null;
-        const sents = annotateClassicalLayerSentences(blk.text, {
-          annotations: aiLayer?.sentences || null,
-        });
-        const rawHighlights = Array.isArray(aiLayer?.highlights) && aiLayer.highlights.length
-          ? aiLayer.highlights
-          : (Array.isArray(aiLayer?.sentences) ? aiLayer.sentences : []);
-        const hlTokens = matchHighlightSpans(blk.text, rawHighlights, { thesisQuote });
-        const savedAn = layerAnalysesMap[`${passage.id}#l${lIdx}`] || null;
-        const presetAn = aiLayer
-          ? {
-              core: aiLayer.corePoint || aiLayer.core || '',
-              method: aiLayer.hinge || aiLayer.sentenceLogic || '',
-              role: aiLayer.method || aiLayer.hooks || '',
-            }
-          : null;
-        const an = deriveLayerStructureAnalysis(blk.text, lIdx, proseLayers.length, presetAn, savedAn);
-        const paraNo = paraNoOf(lIdx);
-        const rawHeading = String(aiLayer?.heading || aiLayer?.title || '').trim();
-        const paraTitle = rawHeading
-          ? (/^第\s*\d+\s*段/.test(rawHeading) ? rawHeading : `第${paraNo}段 · ${rawHeading}`)
-          : deriveClassicalParagraphTitle(blk.text, lIdx, proseLayers.length, passage, paraNo);
-        const isLinked = activeLayerIdx === lIdx;
-
-        // 左栏（约 54%）：带「第N段」段号列 + 高容错三色语义高亮 + 行内微胶囊 + 双向联动点击
-        const leftCol = h(
+      graphBody = h(
+        'div',
+        { className: 'card empty-card cn-kg-empty', 'data-testid': 'cn-graph-empty-state' },
+        h('h3', { style: { marginBottom: '6px', fontSize: '15px' } }, '暂未生成全篇结构网图'),
+        h('p', { className: 'muted', style: { fontSize: '13px', lineHeight: 1.7 } }, '系统坚持宁缺毋滥，绝不按段序硬编假结构。点击下方按钮使用 AI 精读或免 API 助手分析后，将在此呈现完整论证网图并与左侧原文双向联动。'),
+        h(
           'div',
-          { className: 'cn-para-left cn-text-pane', 'data-testid': 'cn-text-pane' },
-          h('div', { className: 'cn-para-num', 'data-testid': 'cn-para-num' }, `第${paraNo}段`),
+          { className: 'row', style: { gap: '8px', justifyContent: 'center', marginTop: '12px', flexWrap: 'wrap' } },
           h(
-            'p',
-            { className: 'cn-text-flow' },
-            ...hlTokens.map((tok, tIdx) => {
-              if (tok.kind !== 'highlight') {
-                return tok.text;
-              }
-              const hl = tok.highlight;
-              const cRole = hl.colorRole;
-              const shadeCls =
-                cRole === 'thesis'
-                  ? 'is-thesis cn-sent-thesis cn-sent-core'
-                  : cRole === 'evidence'
-                    ? 'is-evidence cn-sent-evidence'
-                    : cRole === 'hinge'
-                      ? 'is-hinge cn-sent-hinge cn-sent-trans'
-                      : '';
-              const capsuleCls = cRole === 'thesis' ? 'is-thesis' : cRole === 'evidence' ? 'is-evidence' : cRole === 'hinge' ? 'is-hinge' : '';
-              const showCapsule = Boolean(hl.tag && capsuleCls);
-              const hlId = hl.id || `${lIdx}-t${tIdx}`;
-              const targetField = hl.targetField || (cRole === 'evidence' ? 'method' : cRole === 'hinge' ? 'hinge' : 'corePoint');
-              return h(
-                'span',
-                {
-                  className: `cn-text-seg ${shadeCls}${activeHighlightId === hlId ? ' is-active' : ''}`.trim(),
-                  role: cRole !== 'normal' ? 'button' : undefined,
-                  tabindex: cRole !== 'normal' ? '0' : undefined,
-                  'data-testid': 'cn-text-seg',
-                  dataset: {
-                    role: cRole,
-                    field: targetField,
-                    hlId,
-                    layerIdx: String(lIdx),
-                  },
-                  onMouseenter: () => {
-                    if (cRole === 'normal') return;
-                    hoverFocus = { layerIdx: lIdx, role: cRole, field: targetField, hlId };
-                    applyLinkFocusDom();
-                  },
-                  onMouseleave: () => {
-                    hoverFocus = null;
-                    applyLinkFocusDom();
-                  },
-                  onClick: () => {
-                    if (cRole === 'normal') return;
-                    const same = activeLayerIdx === lIdx && activeHighlightId === hlId;
-                    activeLayerIdx = same ? -1 : lIdx;
-                    activeRole = same ? '' : cRole;
-                    activeField = same ? '' : targetField;
-                    activeHighlightId = same ? '' : hlId;
-                    const linked = linkStateFromNode(segments, nodes[lIdx]?.id || '');
-                    if (linked) void linked;
-                    applyLinkFocusDom();
-                  },
-                  onKeydown: (e) => {
-                    if ((e.key === 'Enter' || e.key === ' ') && cRole !== 'normal') {
-                      e.preventDefault();
-                      e.currentTarget.click();
-                    }
-                  },
-                },
-                tok.text,
-                showCapsule ? h('span', { className: `cn-inline-capsule ${capsuleCls}`, 'data-testid': 'cn-inline-capsule' }, hl.tag) : null
-              );
-            })
-          )
-        );
-
-        // 右栏（约 46%）：顶部加粗段落标题 + 三行实打实分析条（点击反向滚动高亮左栏原句，严禁跳顶）
-        const isEditing = editingLayerIdx === lIdx;
-        let analysisBody;
-        if (isEditing) {
-          const coreIn = h('textarea', { className: 'textarea cn-an-input', rows: 2, 'data-testid': 'cn-edit-core' }, an.core);
-          const roleIn = h('input', { type: 'text', className: 'input cn-an-input', value: an.role, 'data-testid': 'cn-edit-role' });
-          const methodIn = h('input', { type: 'text', className: 'input cn-an-input', value: an.method, 'data-testid': 'cn-edit-method' });
-          analysisBody = h(
-            'div',
-            { className: 'cn-an-editor stack' },
-            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '分论点'), coreIn),
-            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '论证论据'), roleIn),
-            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '逻辑枢纽'), methodIn),
-            h(
-              'div',
-              { className: 'row', style: { justifyContent: 'flex-end', gap: '6px' } },
-              h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => { editingLayerIdx = null; preserveScroll(() => renderClassicalDetailView()); } }, '取消'),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'btn btn-primary btn-sm',
-                  'data-testid': 'cn-save-layer-analysis',
-                  onClick: () => {
-                    layerAnalysesMap = saveLayerAnalysis(passage.id, lIdx, {
-                      core: coreIn.value,
-                      role: roleIn.value,
-                      method: methodIn.value,
-                    });
-                    editingLayerIdx = null;
-                    toast(`已保存第 ${paraNo} 段结构分析`, 'ok');
-                    preserveScroll(() => renderClassicalDetailView());
-                  },
-                },
-                '保存分析'
-              )
-            )
-          );
-        } else {
-          const makeBoneRow = ({ roleKey, fieldKey, pillCls, pillText, ariaLabel, text }) =>
-            h(
-              'button',
-              {
-                type: 'button',
-                className: `cn-bone-row-btn cn-bone-node ${pillCls}${isLinked && (activeField === fieldKey || (!activeField && activeRole === roleKey)) ? ' is-active' : ''}`,
-                'data-testid': 'cn-bone-node',
-                'aria-label': ariaLabel || pillText,
-                dataset: { role: roleKey, field: fieldKey, layerIdx: String(lIdx) },
-                onMouseenter: () => {
-                  hoverFocus = { layerIdx: lIdx, role: roleKey, field: fieldKey, hlId: '' };
-                  applyLinkFocusDom();
-                },
-                onMouseleave: () => {
-                  hoverFocus = null;
-                  applyLinkFocusDom();
-                },
-                onClick: () => {
-                  const same = activeLayerIdx === lIdx && activeField === fieldKey && !activeHighlightId;
-                  if (same) {
-                    activeLayerIdx = -1;
-                    activeRole = '';
-                    activeField = '';
-                    activeHighlightId = '';
-                    applyLinkFocusDom();
-                    return;
-                  }
-                  focusParagraphLayer(lIdx, roleKey, { field: fieldKey, scrollToSeg: true });
-                },
-              },
-              h('span', { className: `cn-row-pill ${pillCls}` }, pillText),
-              h('span', { className: 'cn-row-text' }, text)
-            );
-
-          // V2.1 优先渲染结构化三栏（分论点/破立要点 + 论证/论据 + 逻辑枢纽），严禁空白占位；同时完全兼容 V2.0 旧档 hooks/pitfalls 弹性隐藏
-          if (aiLayer && !savedAn) {
-            const defaultLabels = structureMeta?.roleLabels || ['分论点', '论证', '逻辑枢纽'];
-            const isV21Layer = Boolean(aiLayer.corePoint || aiLayer.method || aiLayer.hinge);
-            const elasticRows = [];
-            if (isV21Layer) {
-              if (aiLayer.corePoint) {
-                elasticRows.push(makeBoneRow({
-                  roleKey: 'thesis',
-                  fieldKey: 'corePoint',
-                  pillCls: 'is-thesis',
-                  pillText: aiLayer.roleLabel1 || defaultLabels[0],
-                  ariaLabel: '分论点',
-                  text: aiLayer.corePoint,
-                }));
-              }
-              if (aiLayer.method) {
-                elasticRows.push(makeBoneRow({
-                  roleKey: 'evidence',
-                  fieldKey: 'method',
-                  pillCls: 'is-evidence',
-                  pillText: aiLayer.roleLabel2 || defaultLabels[1],
-                  ariaLabel: '论证论据',
-                  text: aiLayer.method,
-                }));
-              }
-              if (aiLayer.hinge) {
-                elasticRows.push(makeBoneRow({
-                  roleKey: 'hinge',
-                  fieldKey: 'hinge',
-                  pillCls: 'is-hinge',
-                  pillText: aiLayer.roleLabel3 || defaultLabels[2],
-                  ariaLabel: '逻辑枢纽',
-                  text: aiLayer.hinge,
-                }));
-              }
-            } else {
-              if (aiLayer.core) {
-                elasticRows.push(makeBoneRow({ roleKey: 'thesis', fieldKey: 'corePoint', pillCls: 'is-thesis', pillText: '本层核心', ariaLabel: '分论点', text: aiLayer.core }));
-              }
-              if (aiLayer.sentenceLogic) {
-                elasticRows.push(makeBoneRow({ roleKey: 'hinge', fieldKey: 'hinge', pillCls: 'is-hinge', pillText: '句间咬合', ariaLabel: '逻辑枢纽', text: aiLayer.sentenceLogic }));
-              }
-              if (aiLayer.hooks) {
-                elasticRows.push(makeBoneRow({ roleKey: 'evidence', fieldKey: 'method', pillCls: 'is-evidence', pillText: '前后钩子', ariaLabel: '论证论据', text: aiLayer.hooks }));
-              }
-            }
-            if (aiLayer.pitfalls) {
-              elasticRows.push(
-                h(
-                  'div',
-                  { className: 'cn-bone-row-btn cn-bone-pitfall', 'data-testid': 'cn-layer-pitfall' },
-                  h('span', { className: 'cn-row-pill is-pitfall' }, '排雷'),
-                  h('span', { className: 'cn-row-text' }, aiLayer.pitfalls)
-                )
-              );
-            }
-            analysisBody = h(
-              'div',
-              { className: 'cn-bone-rows', 'data-testid': 'cn-layer-analysis' },
-              ...(elasticRows.length
-                ? elasticRows
-                : [h('div', { className: 'muted', style: { fontSize: '12.5px' } }, '暂未标注（点右上角「编辑」补充）')])
-            );
-          } else {
-            analysisBody = h(
-              'div',
-              { className: 'cn-bone-rows', 'data-testid': 'cn-layer-analysis' },
-              makeBoneRow({ roleKey: 'thesis', fieldKey: 'corePoint', pillCls: 'is-thesis', pillText: '分论点', text: an.core || '点右上角「编辑」或上方 AI 精读补全' }),
-              makeBoneRow({ roleKey: 'evidence', fieldKey: 'method', pillCls: 'is-evidence', pillText: '论证 / 论据', ariaLabel: '论证论据', text: an.role || '点右上角「编辑」补充论据' }),
-              makeBoneRow({ roleKey: 'hinge', fieldKey: 'hinge', pillCls: 'is-hinge', pillText: '逻辑枢纽', text: an.method || '点右上角「编辑」补充逻辑枢纽' })
-            );
-          }
-        }
-
-        const layerTools = h(
-          'div',
-          { className: 'cn-layer-tools' },
-          h('button', { type: 'button', className: 'cn-mini-action', 'data-testid': 'cn-edit-layer-btn', onClick: () => { editingLayerIdx = isEditing ? null : lIdx; renderClassicalDetailView(); } }, isEditing ? '收起' : '编辑'),
-          sents.length >= 2
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'cn-mini-action',
-                  'data-testid': 'cn-split-layer-btn',
-                  onClick: () => {
-                    const mid = Math.ceil(sents.length / 2);
-                    const p1 = sents.slice(0, mid).map((s) => s.text).join('');
-                    const p2 = sents.slice(mid).map((s) => s.text).join('');
-                    const nextLayers = [...currentLayerTexts];
-                    nextLayers.splice(lIdx, 1, p1, p2);
-                    layerCutsMap = saveLayerCuts(passage.id, nextLayers);
-                    layerAnalysesMap = shiftLayerAnalysesOnSplit(passage.id, lIdx, currentLayerTexts.length);
-                    toast(`已将第 ${paraNo} 段拆为两段`, 'ok');
-                    renderClassicalDetailView();
-                  },
-                },
-                '拆段'
-              )
-            : null,
-          lIdx > 0
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'cn-mini-action',
-                  'data-testid': 'cn-merge-layer-btn',
-                  onClick: () => {
-                    const nextLayers = [...currentLayerTexts];
-                    nextLayers[lIdx - 1] = `${nextLayers[lIdx - 1]}${nextLayers[lIdx]}`;
-                    nextLayers.splice(lIdx, 1);
-                    layerCutsMap = saveLayerCuts(passage.id, nextLayers);
-                    layerAnalysesMap = shiftLayerAnalysesOnMerge(passage.id, lIdx, currentLayerTexts.length);
-                    toast(`已将第 ${paraNo} 段合并到上一段`, 'ok');
-                    renderClassicalDetailView();
-                  },
-                },
-                '合并上段'
-              )
-            : null
-        );
-
-        const rightCol = h(
-          'div',
-          { className: 'cn-para-right cn-bone-pane', 'data-testid': 'cn-bone-pane' },
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-primary btn-sm',
+              'data-testid': 'cn-cl-run-ai-refine',
+              onClick: (e) => runClassicalAiRefine(e.currentTarget),
+            },
+            'AI 一键精读'
+          ),
           h(
-            'div',
-            { className: 'cn-bone-card-shell' },
-            h('div', { className: 'cn-bone-head-row' }, h('h3', { className: 'cn-para-bone-title' }, paraTitle), layerTools),
-            analysisBody
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-outline btn-sm',
+              'data-testid': 'cn-cl-open-noapi-refine',
+              onClick: () => openClassicalNoApiRefineModal(),
+            },
+            '免 API 助手精读 →'
           )
-        );
-
-        readingWrap.appendChild(
-          h(
-            'article',
-            { className: `cn-para-card cn-reading-grid${isLinked ? ' is-linked' : ''}`, 'data-testid': 'cn-para-card', dataset: { layerIdx: String(lIdx) } },
-            leftCol,
-            rightCol
-          )
-        );
-      }
-
-      if (parsedDoc.footnotes.length) {
-        readingWrap.appendChild(
-          h('div', { className: 'cn-footnotes-box', 'data-testid': 'cn-footnotes' }, ...parsedDoc.footnotes.map((fn) => h('div', { className: 'cn-footnote-line' }, fn)))
-        );
-      }
-      content.appendChild(readingWrap);
+        )
+      );
     }
-    applyLinkFocusDom();
+
+    const rightPane = h(
+      'section',
+      { className: 'cn-kg-pane cn-graph-pane', 'data-testid': 'cn-graph-pane' },
+      h(
+        'header',
+        { className: 'cn-kg-pane-head' },
+        h(
+          'div',
+          { className: 'row', style: { gap: '8px', alignItems: 'center' } },
+          h('h2', { className: 'cn-kg-pane-title' }, '全篇结构网图'),
+          structureMeta ? h('span', { className: 'cn-kg-struct-pill' }, structureMeta.name || structureMeta.shortLabel) : null
+        ),
+        h('span', { className: 'muted', style: { fontSize: '12px' } }, '点击节点与左侧段落双向联动')
+      ),
+      graphBody
+    );
+
+    content.appendChild(h('div', { className: 'cn-kg-split', 'data-testid': 'cn-kg-split' }, leftPane, rightPane));
+    syncLinkedSelectionDom();
 
     // 底部默认折叠「随篇真题演练」
     if (parsedDoc.exercises.length || parsedDoc.translations.length) {
@@ -2013,11 +1473,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       );
     }
 
-    // 底部吸底操作栏（保留当天快刷自由抽背 & 直接入 4 轮 / 重置状态）
+    // 底部吸底操作栏（字词考点快刷与 4 轮记忆轨，与结构精读分离）
     const pendingPts = pts.filter((p) => !p.day0Done);
     const enrolledPts = pts.filter((p) => p.day0Done);
     const isAllEnrolled = pts.length > 0 && pendingPts.length === 0;
-    // 兼容第三方测试检查 saveWhiteZoneSelection 引用存在性
     void saveWhiteZoneSelection;
 
     stickyBarHost.appendChild(
@@ -2027,8 +1486,8 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         h(
           'div',
           { className: 'cn-sticky-meta' },
-          h('strong', null, isAllEnrolled ? `本篇 ${enrolledPts.length} 个核心考点已排入 4 轮记忆轨` : `本篇收录 ${pts.length} 个核心考点`),
-          h('span', { className: 'cn-sticky-sub' }, '字词考点均已自动沉淀至认知自测本与今日训练台')
+          h('strong', null, isAllEnrolled ? `本篇 ${enrolledPts.length} 个词句考点已排入 4 轮记忆轨` : `本篇收录 ${pts.length} 个词句考点`),
+          h('span', { className: 'cn-sticky-sub' }, '实词/活用/句式归属词句卡与次日 4 轮复习，不混入结构精读')
         ),
         h(
           'div',
@@ -2042,7 +1501,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
               onClick: () => {
                 if (pendingPts.length) openBlindModal(pendingPts, { practiceOnly: false });
                 else if (pts.length) openBlindModal(pts, { practiceOnly: true });
-                else toast('本篇暂未收录核心考点，请通过「录入篇目」使用 AI / 免 API 助手或手动补充考点', 'info', 3600);
+                else toast('本篇暂未收录词句考点，可通过 AI 精读或免 API 助手提取', 'info', 3600);
               },
             },
             '当天快刷'
@@ -2073,7 +1532,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                   onClick: async () => {
                     const res = await enrollPassageDirectToFourRound(passage, pts);
                     if (!res.ok) {
-                      toast('本篇尚无真实收录的核心考点，请先通过 AI / 免 API 助手或手动录入考点', 'info', 3600);
+                      toast('本篇尚无真实收录的词句考点，请先通过 AI / 免 API 助手录入考点', 'info', 3600);
                       return;
                     }
                     bus.emit('db:classical-changed');
@@ -2482,7 +1941,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             'div',
             { className: 'row', style: { gap: '6px' } },
             h('button', { type: 'button', className: 'btn btn-primary btn-sm', onClick: () => addAnnotationFromSelection(pendingSelectionQuote, 'anomaly') }, '+ 记为语言反常句'),
-            h('button', { type: 'button', className: 'btn btn-soft btn-sm', onClick: () => addAnnotationFromSelection(pendingSelectionQuote, 'gem') }, '+ 记为高价值妙句'),
+            h('button', { type: 'button', className: 'btn btn-soft btn-sm', onClick: () => addAnnotationFromSelection(pendingSelectionQuote, 'gem') }, '+ 记为细读批注'),
             h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => { pendingSelectionQuote = ''; renderSelActionBar(); } }, '取消')
           )
         )
@@ -2818,7 +2277,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       ),
       ...hasAnnotations
         ? (essay.annotations || []).map((ann) => buildModernAnnCard(ann))
-        : [h('div', { className: 'cn-mod-empty' }, h('p', null, '暂未标注语言反常或高价值妙句。建议先在左侧原文独立拖选划句，再点上方「AI 筛选 / 免 API 精读助手」对照核验。'))]
+        : [h('div', { className: 'cn-mod-empty' }, h('p', null, '暂未标注语言反常细读句。建议先在左侧原文独立拖选划句，再点上方「AI 筛选 / 免 API 精读助手」对照核验。'))]
     );
 
     // 现代文阅读十类错题归因 A~J（做题后复盘统计，不提前灌输答题模板）
@@ -3010,11 +2469,11 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
 
   let liveRefreshTimer = null;
   const scheduleRoomRefresh = () => {
-    if (disposed || quiz || editingLayerIdx !== null || editingAnnId) return;
+    if (disposed || quiz || editingAnnId) return;
     if (liveRefreshTimer) clearTimeout(liveRefreshTimer);
     liveRefreshTimer = setTimeout(() => {
       liveRefreshTimer = null;
-      if (disposed || quiz || editingLayerIdx !== null || editingAnnId) return;
+      if (disposed || quiz || editingAnnId) return;
       layerCutsMap = loadLayerCuts();
       layerAnalysesMap = loadLayerAnalyses();
       modernEssays = ensureDefaultModernEssay();

@@ -635,13 +635,13 @@ await t('文言文-1：真实书库 P155 文档选取（绝不串入上篇第 14
   assert.ok(html.length > 500, '状态 A 文言文精读页绝不可空白');
   assert.ok(html.includes('颜氏家训·勉学'), '应展示篇目标题');
   assert.ok(html.includes('自古明王圣帝'), '应展示纯净文言正文');
-  assert.ok(html.includes('cn-cl-unrefined-banner'), '状态 A 应展示 AI/免 API 精读引导条');
+  assert.ok(html.includes('cn-graph-empty-state'), '状态 A 应展示 AI/免 API 精读引导空态');
   cleanup?.();
 });
 
-await t('文言文-2：免 API V2.0 JSON（含代码围栏+说明废话+中文引号+三体裁+有向图+points）→ 落库 → 状态 B 双视图渲染', async () => {
+await t('文言文-2：免 API V2.0 JSON（含代码围栏+说明废话+中文引号+有向图+points）→ 落库 → 单一联动结构网图屏渲染', async () => {
   const prompt = buildClassicalCapturePrompt('六国破灭，非兵不利，战不善，弊在赂秦。');
-  assert.ok(prompt.includes('structureType') && prompt.includes('diagram') && prompt.includes('套话黑名单'));
+  assert.ok(prompt.includes('structureType') && prompt.includes('graph') && prompt.includes('paragraphs') && prompt.includes('套话黑名单'));
   const noisyClJson = `以下是《六国论（节选）》V2.0 结构精读 JSON：
 \`\`\`json
 {
@@ -702,21 +702,16 @@ await t('文言文-2：免 API V2.0 JSON（含代码围栏+说明废话+中文�
   const rawText = '六国破灭，非兵不利，战不善，弊在赂秦。\n\n然则诸侯之地有限，暴秦之欲无厌。以地事秦，犹抱薪救火，薪不尽，火不灭。';
   const passage = await saveClassicalPassage(parsed.data, { rawText });
 
-  // 渲染默认对照视图（link）+ 骨架视图（skeleton，含动态 SVG 语义有向图）
+  // 渲染 V2.2 单一联动结构网图屏（向下兼容旧 V2.0 argumentGraph 动态 SVG 有向图，零白屏）
   const hostLink = new FakeElement('div');
-  const cleanup1 = await renderChineseStudyRoomView(hostLink, { id: passage.id, mode: 'link' });
+  const cleanup1 = await renderChineseStudyRoomView(hostLink, { id: passage.id });
   const htmlLink = hostLink.toHtml();
   assert.ok(htmlLink.includes('六国论（节选）'));
-  assert.ok(htmlLink.includes('开篇直断赂秦致亡'));
-  assert.equal(htmlLink.includes('cn-cl-unrefined-banner'), false, '状态 B 不应再显示未精读引导条');
+  assert.ok(htmlLink.includes('cn-kg-split') && htmlLink.includes('cn-prose-pane') && htmlLink.includes('cn-graph-pane'));
+  assert.equal(htmlLink.includes('cn-graph-empty-state'), false, '状态 B 不应再显示未精读空态');
+  assert.ok(htmlLink.includes('cn-argument-graph-svg'), '向下兼容旧 V2.0 存档应渲染真实 SVG 语义有向图');
+  assert.ok(htmlLink.includes('因果') && htmlLink.includes('递进'), 'SVG 应标注真实语义关系标签');
   cleanup1?.();
-
-  const hostSkel = new FakeElement('div');
-  const cleanup2 = await renderChineseStudyRoomView(hostSkel, { id: passage.id, mode: 'skeleton' });
-  const htmlSkel = hostSkel.toHtml();
-  assert.ok(htmlSkel.includes('cn-argument-graph-svg'), '状态 B 骨架模式应渲染真实 SVG 语义有向图');
-  assert.ok(htmlSkel.includes('因果') && htmlSkel.includes('递进'), 'SVG 应标注真实语义关系标签');
-  cleanup2?.();
 });
 
 await t('文言文-3：拍照传图 + Mock API 自动诊断 → 落库 → 精读室渲染', async () => {
@@ -754,7 +749,8 @@ await t('文言文-3：拍照传图 + Mock API 自动诊断 → 落库 → 精�
   const cleanup = await renderChineseStudyRoomView(host, { id: passage.id });
   const html = host.toHtml();
   assert.ok(html.includes('曹玮守秦州（节选）'));
-  assert.ok(html.includes('曹玮立关设险'));
+  assert.ok(html.includes('曹玮之守秦州也'));
+  assert.ok(html.includes('立关设险') || html.includes('cn-argument-graph-svg'));
   cleanup?.();
 });
 

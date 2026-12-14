@@ -44,36 +44,29 @@ t('精读标题栏已做减法：仅保留返回、简洁篇名与文言/现代�
   assert.equal(viewSrc.includes('可在篇目 JSON 补 thesis 字段'), false);
 });
 
-t('全篇总纲卡片具备宣纸绿框与 V1.6 严格双模式切换（联动点亮 / 抽骨透视，移除盲读找句与核心考点筛选）', () => {
-  assert.ok(viewSrc.includes('cn-thesis-card'));
-  assert.ok(viewSrc.includes('全篇总纲'));
-  assert.ok(viewSrc.includes("label: '联动点亮'"));
-  assert.ok(viewSrc.includes("label: '抽骨透视'"));
-  assert.equal(viewSrc.includes("testid: 'cn-mode-blind'"), false, 'V1.6 文言单篇不再保留盲读找句选项卡');
-  assert.equal(viewSrc.includes('cn-core-points-btn'), false, 'V1.6 文言单篇已移除核心考点筛选按钮');
-  assert.ok(viewSrc.includes('[定位总论点句]'));
-  assert.ok(viewSrc.includes('cn-thread-chain'));
+t('V2.2 精读页彻底做减法：移除全篇总纲与双模式切换，改用单一联动结构网图屏与顶部论证徽章', () => {
+  assert.equal(viewSrc.includes('cn-thesis-card'), false, 'V2.2 已删除顶部全篇总纲横幅');
+  assert.equal(viewSrc.includes('全篇总纲'), false, 'V2.2 已删除全篇总纲文案');
+  assert.equal(viewSrc.includes("testid: 'cn-mode-blind'"), false, '文言单篇不保留盲读找句选项卡');
+  assert.equal(viewSrc.includes('cn-mode-link') || viewSrc.includes('cn-mode-skeleton'), false, 'V2.2 文言精读已删除双视图切换按钮');
+  assert.equal(viewSrc.includes('cn-core-points-btn'), false, '文言单篇已移除核心考点筛选按钮');
+  assert.ok(viewSrc.includes('cn-badge-arg') && viewSrc.includes('cn-badge-struct'));
   assert.ok(cssSrc.includes('#F3F7F4') && cssSrc.includes('#D8E3DC'));
 });
 
-console.log('\n[2] 逐层左右并排卡片、三色语义高亮与抽骨透视流程图');
+console.log('\n[2] 50%/50% 原文联动精读 + 全篇结构网图、五色句内高亮与现代文 58%/42% 全文精读');
 
-t('核心阅读区采用逐层左右并排卡片（54% 宣纸底 / 46% 素白底）与右栏三项可编辑结构分析（分论点 / 论证论据 / 逻辑枢纽）', () => {
-  assert.ok(viewSrc.includes('cn-para-card'));
-  assert.ok(viewSrc.includes('cn-para-left'));
-  assert.ok(viewSrc.includes('cn-para-right'));
-  assert.ok(viewSrc.includes('分论点'));
-  assert.ok(viewSrc.includes('论证论据'));
-  assert.ok(viewSrc.includes('逻辑枢纽'));
-  assert.ok(cssSrc.includes('grid-template-columns: 54% 46%'));
+t('文言精读采用左右 50%/50% 单一联动结构网图屏（左栏原文联动精读 / 右栏全篇结构网图）', () => {
+  assert.ok(viewSrc.includes('cn-kg-split'));
+  assert.ok(viewSrc.includes('原文联动精读'));
+  assert.ok(viewSrc.includes('全篇结构网图'));
+  assert.ok(cssSrc.includes('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)'));
   assert.ok(cssSrc.includes('#FDFBF7'));
 });
 
-t('原文三色语义高亮（浅松绿中心句 / 暖琥珀论据 / 浅天蓝逻辑枢纽）、全篇论证结构图与现代文 58%/42% 全文精读', () => {
-  assert.ok(viewSrc.includes('cn-sent-thesis'));
-  assert.ok(viewSrc.includes('cn-sent-evidence'));
-  assert.ok(viewSrc.includes('cn-sent-hinge'));
-  assert.ok(viewSrc.includes('全篇论证结构图'));
+t('原文五色身份高亮（绿/琥珀/沙/紫/蓝）与现代文 58%/42% 全文精读', () => {
+  assert.ok(viewSrc.includes('cn-hl-span') && viewSrc.includes('cn-hl-badge'));
+  assert.ok(cssSrc.includes('.cn-hl-green') && cssSrc.includes('.cn-hl-amber') && cssSrc.includes('.cn-hl-sand') && cssSrc.includes('.cn-hl-violet') && cssSrc.includes('.cn-hl-blue'));
   assert.ok(viewSrc.includes('cn-mod-grid'));
   assert.ok(cssSrc.includes('grid-template-columns: 58% 42%'));
 });

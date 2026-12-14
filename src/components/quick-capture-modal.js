@@ -1534,6 +1534,8 @@ export function openQuickCaptureModal({
     let parsedFlowChain = [];
     let parsedLayers = [];
     let parsedLayerTitles = [];
+    let parsedParagraphs = [];
+    let parsedGraph = null;
     let parsedDiagram = null;
     let parsedArgumentGraph = null;
     let materialPlans = []; // Array<{ label, title, source, text, structureType, genre, genreLabel, isArgumentative, includeInLibrary, structure, points, checkedIdx }>
@@ -1666,10 +1668,13 @@ export function openQuickCaptureModal({
       parsedFlowChain = Array.isArray(d.flowChain) ? d.flowChain : [];
       parsedLayers = Array.isArray(d.layers) ? d.layers : [];
       parsedLayerTitles = Array.isArray(d.layerTitles) ? d.layerTitles : [];
+      parsedParagraphs = Array.isArray(d.paragraphs) ? d.paragraphs : [];
+      parsedGraph = d.graph || null;
       parsedDiagram = d.diagram || null;
       parsedArgumentGraph = d.argumentGraph || null;
 
       if (!rawTextarea.value.trim()) {
+        const fromParas = (d.paragraphs || []).map((p) => p.text).filter(Boolean);
         const fromPts = (d.points || []).map((p) => p.sentence).filter(Boolean);
         const fromLayerQuotes = (d.layers || [])
           .flatMap((ly) => {
@@ -1678,7 +1683,8 @@ export function openQuickCaptureModal({
           })
           .filter(Boolean);
         const fromLayerCores = (d.layers || []).map((ly) => ly.corePoint || ly.core).filter(Boolean);
-        rawTextarea.value = fromPts.join('\n\n')
+        rawTextarea.value = fromParas.join('\n\n')
+          || fromPts.join('\n\n')
           || fromLayerQuotes.join('\n\n')
           || fromLayerCores.join('\n\n')
           || d.summary
@@ -1694,7 +1700,7 @@ export function openQuickCaptureModal({
         const filteredPts = filterClassicalWhiteZoneCorePoints(matText, m.points || [], { maxCount: 8 });
         const cSet = new Set();
         filteredPts.forEach((_, i) => cSet.add(i));
-        const stMeta = getClassicalStructureMeta(m.structureType || m.diagram?.layout || m.structureModel || selectedStructureKey);
+        const stMeta = getClassicalStructureMeta(m.structureType || m.graph?.layout || m.diagram?.layout || m.structureModel || selectedStructureKey);
         const isArg = Boolean(m.isArgumentative);
         return {
           label: m.label || rawMats[idx]?.label || (aiMats.length > 1 ? `材料${idx + 1}` : '全文'),
@@ -1717,6 +1723,8 @@ export function openQuickCaptureModal({
             thread: m.flowSummary || m.thread || '',
             flowChain: m.flowChain || [],
             boneProfile: m.boneProfile || null,
+            paragraphs: m.paragraphs || [],
+            graph: m.graph || null,
             layers: m.layers || [],
             layerTitles: m.layerTitles || [],
             diagram: m.diagram || null,
@@ -1733,11 +1741,13 @@ export function openQuickCaptureModal({
       const multiHint = materialPlans.length > 1
         ? `共 ${materialPlans.length} 份材料（${argCount} 份议论入精读库 / ${nonArgCount} 份非议论仅收词句卡）· `
         : (argCount ? '议论文入精读库 · ' : '非议论文仅收词句卡（不入精读库）· ');
-      const graphHint = parsedDiagram
-        ? ` + 卡片结构图(${getClassicalStructureMeta(parsedDiagram.layout)?.name || parsedDiagram.layout})`
-        : parsedArgumentGraph
-          ? ` + 语义图(${parsedArgumentGraph.nodes.length}节点/${parsedArgumentGraph.edges.length}边)`
-          : '';
+      const graphHint = parsedGraph
+        ? ` + 全篇结构网图(${parsedGraph.nodes.length}节点/${parsedGraph.edges.length}边)`
+        : parsedDiagram
+          ? ` + 卡片结构图(${getClassicalStructureMeta(parsedDiagram.layout)?.name || parsedDiagram.layout})`
+          : parsedArgumentGraph
+            ? ` + 语义图(${parsedArgumentGraph.nodes.length}节点/${parsedArgumentGraph.edges.length}边)`
+            : '';
       const clicheHint = d.clicheWarnings?.length ? ` · 检测到空套话「${d.clicheWarnings.slice(0, 2).join('、')}」，建议手动精修` : '';
       toast(`已自动回填：${multiHint}${candidatePoints.length} 个核心考点${graphHint}${clicheHint}`, 'ok', 4500);
     }
@@ -1803,11 +1813,13 @@ export function openQuickCaptureModal({
           { className: 'qc-preview-meta' },
           h('span', { className: 'qc-meta-pill' }, `篇名：${titleInput.value.trim() || '待填写'}`),
           h('span', { className: 'qc-meta-pill is-green' }, `纯净正文切分为 ${layers.length} 段`),
-          parsedDiagram
-            ? h('span', { className: 'qc-meta-pill is-green' }, `结构卡片图：${getClassicalStructureMeta(parsedDiagram.layout)?.name || parsedDiagram.layout}`)
-            : parsedArgumentGraph
-              ? h('span', { className: 'qc-meta-pill is-green' }, `语义结构图：${parsedArgumentGraph.nodes.length} 节点 / ${parsedArgumentGraph.edges.length} 边`)
-              : null,
+          parsedGraph
+            ? h('span', { className: 'qc-meta-pill is-green' }, `结构网图：${parsedGraph.nodes.length} 节点 / ${parsedGraph.edges.length} 边`)
+            : parsedDiagram
+              ? h('span', { className: 'qc-meta-pill is-green' }, `结构卡片图：${getClassicalStructureMeta(parsedDiagram.layout)?.name || parsedDiagram.layout}`)
+              : parsedArgumentGraph
+                ? h('span', { className: 'qc-meta-pill is-green' }, `语义结构图：${parsedArgumentGraph.nodes.length} 节点 / ${parsedArgumentGraph.edges.length} 边`)
+                : null,
           analyzedDoc.exercises.length
             ? h('span', { className: 'qc-meta-pill' }, `已剥离 ${analyzedDoc.exercises.length} 道随篇习题`)
             : null
@@ -2063,6 +2075,8 @@ export function openQuickCaptureModal({
                 thread: isSingle ? (threadInput.value.trim() || parsedFlowSummary) : (mat.structure?.flowSummary || mat.structure?.thread || ''),
                 summary: isSingle ? (parsedSummary || thesisInput.value.trim()) : (mat.structure?.summary || ''),
                 flowChain: isSingle ? (parsedFlowChain.length ? parsedFlowChain : undefined) : mat.structure?.flowChain,
+                paragraphs: isSingle ? (parsedParagraphs.length ? parsedParagraphs : undefined) : mat.structure?.paragraphs,
+                graph: isSingle ? (parsedGraph || null) : (mat.structure?.graph || null),
                 layers: isSingle ? (parsedLayers.length ? parsedLayers : undefined) : mat.structure?.layers,
                 layerTitles: isSingle ? (parsedLayerTitles.length ? parsedLayerTitles : undefined) : mat.structure?.layerTitles,
                 diagram: isSingle ? (parsedDiagram || null) : (mat.structure?.diagram || null),
@@ -2090,6 +2104,8 @@ export function openQuickCaptureModal({
                 boneProfile: parsedBoneProfile || undefined,
                 summary: parsedSummary || thesisInput.value.trim() || '',
                 flowChain: parsedFlowChain.length ? parsedFlowChain : undefined,
+                paragraphs: parsedParagraphs.length ? parsedParagraphs : undefined,
+                graph: parsedGraph || null,
                 layers: parsedLayers.length ? parsedLayers : undefined,
                 layerTitles: parsedLayerTitles.length ? parsedLayerTitles : undefined,
                 diagram: parsedDiagram || null,

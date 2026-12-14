@@ -124,65 +124,60 @@ await test('buildClassicalArgumentFlow 宁缺毋滥：无结构数据时返回�
   assert.equal(JSON.stringify(filledFlow).includes('六国'), false, '绝不混入硬编码《六国论》文案');
 });
 
-await test('抽骨透视视图与样式：左卡副标/段号/淡灰 + 右卡 68% 动态语义有向图 SVG + 32% 暖米底体裁拆解 + 窄屏堆叠', () => {
+await test('V2.2 单一联动结构网图屏视图与样式：左栏原文联动精读 + 右栏全篇结构网图 + 旧版语义图兼容 + 窄屏堆叠', () => {
   for (const s of [
-    '原文抽骨透视',
-    '仅透视核心逻辑骨架，非核心论据与铺陈已淡化',
-    '全篇论证结构图 · ${modelTitleLabel}',
-    '论证结构拆解 · ${modelTitleLabel}',
+    '原文联动精读',
+    '全篇结构网图',
+    'cn-kg-split',
     'cn-dag-wrap',
     'flow.graphSvg',
     'cn-dag-legend',
-    'cn-archetype-card',
-    'cn-skel-empty-state',
+    'cn-graph-empty-state',
   ]) {
-    assert.ok(studySrc.includes(s), `study-room.js 抽骨透视缺少关键结构：${s}`);
+    assert.ok(studySrc.includes(s), `study-room.js 缺少关键结构：${s}`);
   }
   assert.equal(studySrc.includes('buildTreeForkSvg'), false, '已淘汰写死分叉 SVG buildTreeForkSvg');
   assert.equal(studySrc.includes('buildTreeConvergeSvg'), false, '已淘汰写死汇聚 SVG buildTreeConvergeSvg');
   for (const c of [
-    'grid-template-columns: minmax(0, 68fr) minmax(0, 32fr)',
+    'grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)',
+    '.cn-kg-split',
+    '.cn-kg-node',
+    '.cn-kg-h-edge',
     '.cn-dag-wrap',
     '.cn-dag-svg',
-    '.cn-archetype-card',
-    '#FAF5EB',
-    '.cn-skel-split',
-    '@media (max-width: 720px)',
+    '@media (max-width: 960px)',
   ]) {
-    assert.ok(cssSrc.includes(c), `chinese-study.css 抽骨透视缺少关键样式：${c}`);
+    assert.ok(cssSrc.includes(c), `chinese-study.css 缺少关键样式：${c}`);
   }
 });
 
-console.log('[2] 改造 2：文言文「联动点亮」逐段齐平 + 三色高亮无红线 + 右侧三栏结构卡与双向联动');
+console.log('[2] 改造 2：文言文五色句内高亮无红线 + 无总纲/双视图冗余 + 双向点击联动');
 
-await test('联动点亮结构、零红线约束、总纲白卡与三行彩色胶囊条完整就位', () => {
+await test('五色高亮、零红线约束、无冗余总纲与双模式按钮、段号独立编号与双向联动完整就位', () => {
   assert.equal(deriveClassicalParagraphTitle('六国破灭，非兵不利，战不善，弊在赂秦。', 0, 4, { title: '《六国论》' }), '第1段');
   assert.equal(deriveClassicalParagraphTitle('六国破灭。', 0, 4, { layerTitles: ['破谬立论'] }), '第1段 · 破谬立论');
 
   // 严禁在文言文精读页渲染任何红色实词下划线
-  assert.equal(studySrc.includes('cn-cinnabar-term'), false, '联动点亮左文严禁出现任何红色实词下划线');
+  assert.equal(studySrc.includes('cn-cinnabar-term'), false, '左文严禁出现任何红色实词下划线');
 
-  // 总纲白卡与右上角严格只保留「联动点亮 | 抽骨透视」
-  assert.ok(studySrc.includes('cn-thesis-capsule') && studySrc.includes("'总论点'"));
-  assert.ok(studySrc.includes('[定位总论点句]'));
-  assert.ok(studySrc.includes("label: '联动点亮'") && studySrc.includes("label: '抽骨透视'"));
-  assert.equal(studySrc.includes("testid: 'cn-mode-blind'"), false, '总纲右上角严禁带回盲读找句');
+  // V2.2 彻底做减法：无顶部总纲框、无双视图切换、无旧版冗余按钮
+  assert.equal(studySrc.includes('cn-thesis-bar'), false, 'V2.2 已删除顶部全篇总纲横幅');
+  assert.equal(studySrc.includes('cn-mode-link') || studySrc.includes('cn-mode-skeleton'), false, 'V2.2 文言精读已删除双视图切换按钮');
+  assert.equal(studySrc.includes("testid: 'cn-mode-blind'"), false, '严禁带回盲读找句');
   assert.equal(studySrc.includes('盲测自检并入库'), false, '严禁带回旧版底部盲测自检并入库栏');
   assert.equal(studySrc.includes('A4 打印'), false, '顶栏严禁带回旧版 A4 打印');
   assert.equal(studySrc.includes('导出离线 HTML'), false, '顶栏严禁带回旧版导出离线 HTML');
   assert.equal(studySrc.includes('重做本篇自检'), false, '顶栏严禁带回旧版重做本篇自检');
 
-  // 逐段左右齐平 52%/48% + 段号 + 三色胶囊 + 悬停与点击双向联动
+  // 段号独立编号 + 五色高亮样式 + 双向点击联动
   assert.ok(studySrc.includes('第${paraNo}段'), '左文应带「第1段 / 第2段…」左栏段号');
   assert.ok(studySrc.includes('computeClassicalParagraphNumbers'), '段号须按材料独立编号（材料二重新从第 1 段起算）');
-  assert.ok(studySrc.includes("pillText: '分论点'"));
-  assert.ok(studySrc.includes("pillText: '论证 / 论据'"));
-  assert.ok(studySrc.includes("pillText: '逻辑枢纽'"));
-  assert.ok(studySrc.includes('onMouseenter') && studySrc.includes('onMouseleave') && studySrc.includes('applyLinkFocusDom'));
-  assert.ok(cssSrc.includes('grid-template-columns: minmax(0, 52fr) minmax(0, 48fr)'));
-  assert.ok(cssSrc.includes('.cn-text-seg.is-role-focused.cn-sent-thesis'));
-  assert.ok(cssSrc.includes('.cn-text-seg.is-role-focused.cn-sent-evidence'));
-  assert.ok(cssSrc.includes('.cn-text-seg.is-role-focused.cn-sent-hinge'));
+  assert.ok(studySrc.includes('selectParagraph') && studySrc.includes('syncLinkedSelectionDom'));
+  assert.ok(cssSrc.includes('.cn-hl-span.cn-hl-green'));
+  assert.ok(cssSrc.includes('.cn-hl-span.cn-hl-amber'));
+  assert.ok(cssSrc.includes('.cn-hl-span.cn-hl-sand'));
+  assert.ok(cssSrc.includes('.cn-hl-span.cn-hl-violet'));
+  assert.ok(cssSrc.includes('.cn-hl-span.cn-hl-blue'));
 });
 
 console.log('[3] 改造 3：现代文彻底取消 7 天复习机制 + 顶栏/首页/训练台统计解耦 + 旧数据静默兼容');

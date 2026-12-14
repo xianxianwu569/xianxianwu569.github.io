@@ -458,28 +458,19 @@ await test('V2.1《六国论》完整 JSON 解析落库 → 双视图精准渲�
 
   const saved = await saveClassicalPassage(diag.data, { rawText: demoLiuguo.rawText });
 
-  // 模式一：联动点亮
-  const hostLink = new FakeElement('div');
-  const clean1 = await renderChineseStudyRoomView(hostLink, { id: saved.id, mode: 'link' });
-  const htmlLink = hostLink.toHtml();
-  assert.ok(htmlLink.includes('cn-thesis-bar'), '应渲染全篇总纲卡');
-  assert.ok(htmlLink.includes('总论点中心句'), '应精确标中总论点行内微胶囊');
-  assert.ok(htmlLink.includes('is-thesis') && htmlLink.includes('is-evidence') && htmlLink.includes('is-hinge'), '应渲染绿/琥珀/蓝三色高亮');
-  assert.ok(htmlLink.includes('破题直指核心：弊在赂秦'), '右栏应呈现真实分论点分析');
-  assert.equal(htmlLink.includes('暂未标注'), false, 'V2.1 精读完成篇目右栏严禁出现「暂未标注」空壳');
-  assert.equal(htmlLink.includes('cn-cl-unrefined-banner'), false);
+  // V2.2 单一联动结构网图屏：向下兼容旧 V2.1 JSON（自动将 diagram 转为 V2.2 逻辑网图，且五色高亮精确命中）
+  const host = new FakeElement('div');
+  const clean1 = await renderChineseStudyRoomView(host, { id: saved.id });
+  const html = host.toHtml();
+  assert.equal(html.includes('cn-thesis-bar'), false, 'V2.2 严禁渲染顶部全篇总纲横幅');
+  assert.equal(html.includes('cn-mode-seg'), false, 'V2.2 严禁渲染双视图切换按钮');
+  assert.ok(html.includes('data-testid="cn-kg-split"'), '应渲染左右 50%/50% 单一联动结构网图屏');
+  assert.ok(html.includes('总论点中心句'), '应精确标中总论点行内小标');
+  assert.ok(html.includes('cn-hl-green') && html.includes('cn-hl-sand') && html.includes('cn-hl-blue'), '应渲染分色高亮与小标');
+  assert.ok(html.includes('data-testid="cn-knowledge-graph"'), '旧 V2.1 diagram 应自动平滑适配渲染为 V2.2 结构网图');
+  assert.ok(html.includes('为国者无使为积威之所劫哉'), '底卡应展示归结警示核心句');
+  assert.equal(html.includes('cn-graph-empty-state'), false);
   clean1?.();
-
-  // 模式二：抽骨透视
-  const hostSkel = new FakeElement('div');
-  const clean2 = await renderChineseStudyRoomView(hostSkel, { id: saved.id, mode: 'skeleton' });
-  const htmlSkel = hostSkel.toHtml();
-  assert.ok(htmlSkel.includes('cn-skel-core-sent'), '抽骨透视左栏必须亮起核心骨架句（绝不全灰）');
-  assert.ok(htmlSkel.includes('cn-sent-dimmed'), '非核心铺陈应淡化为浅灰');
-  assert.ok(htmlSkel.includes('data-testid="cn-argument-diagram"'), '抽骨透视右栏必须渲染《六国论》卡片结构图');
-  assert.ok(htmlSkel.includes('data-testid="cn-diag-side-rail"') && htmlSkel.includes('论证母模拆解'), '必须渲染右侧论证母模拆解竖栏');
-  assert.ok(htmlSkel.includes('为国者无使为积威之所劫哉'), '底卡应展示卒章显志核心句');
-  clean2?.();
 });
 
 await test('红线核验：full_md_books.json SHA256 与 614 张原图零改动', () => {

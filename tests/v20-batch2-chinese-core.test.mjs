@@ -79,10 +79,10 @@ await test('文言文 Prompt 彻底收编统一：5 大论证结构 + 套话黑�
   }
   assert.deepEqual(detectClassicalCliches('此段开篇定调，承上启下，凸显形象'), ['开篇定调', '承上启下', '凸显形象']);
 
-  // 专名禁抽 + 语境义 + 核心 V2.1 JSON 字段
+  // 专名禁抽 + 语境义 + 核心 V2.2 JSON 字段
   assert.ok(p1.includes('人名') && p1.includes('地名') && p1.includes('年号') && p1.includes('官职'));
   assert.ok(p1.includes('语境义'));
-  for (const key of ['"structureType"', '"thesis"', '"flowSummary"', '"layers"', '"highlights"', '"diagram"', '"sideOutline"', '"points"']) {
+  for (const key of ['"structureType"', '"paragraphs"', '"highlights"', '"graph"', '"nodes"', '"edges"', '"points"']) {
     assert.ok(p1.includes(key), `文言 Prompt JSON Schema 应包含 ${key}`);
   }
   for (const rel of ['因果', '转折', '递进', '对比', '并列', '映衬', '伏笔']) {
@@ -188,14 +188,16 @@ await test('文言文动态语义有向图：真实 SVG 有向边 + 关系标签
   assert.ok(withFlow.graphSvg.includes('cn-argument-graph-svg'));
 });
 
-await test('文言文 UI 改造核验：彻底移除写死三图函数，改为动态语义图与弹性隐藏空 hooks/pitfalls', () => {
+await test('文言文 UI 改造核验：彻底移除写死三图函数与生造黑话，改为单一联动结构网图并向后兼容动态语义图', () => {
   const studySrc = read('src/views/read/study-room.js');
   assert.equal(studySrc.includes('buildTreeForkSvg'), false);
   assert.equal(studySrc.includes('buildTreeConvergeSvg'), false);
   assert.equal(studySrc.includes('buildTreeDownSvg'), false);
-  assert.ok(studySrc.includes('flow.graphSvg'), '抽骨透视必须渲染动态 flow.graphSvg');
+  assert.ok(studySrc.includes('flow.knowledgeGraphHtml') && studySrc.includes('flow.graphSvg'), '须渲染 V2.2 知识网图并向后兼容旧版 flow.graphSvg');
   assert.ok(studySrc.includes('cn-dag-wrap') && studySrc.includes('cn-dag-legend'));
-  assert.ok(studySrc.includes('if (aiLayer.hooks)') && studySrc.includes('if (aiLayer.pitfalls)'), 'hooks/pitfalls 为空时必须弹性隐藏');
+  assert.equal(studySrc.includes('排雷'), false, 'V2.2 精读页彻底清除生造词「排雷」');
+  assert.equal(studySrc.includes('前后钩子'), false, 'V2.2 精读页彻底清除生造词「前后钩子」');
+  assert.equal(studySrc.includes('句间咬合'), false, 'V2.2 精读页彻底清除生造词「句间咬合」');
 });
 
 console.log('[2] 现代文：九类反常 + 孙绍振三步 + 好反常三判据 + 9 母题情感色谱 + A~J 十类错因');
