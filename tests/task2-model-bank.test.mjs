@@ -266,7 +266,12 @@ t('detail.js 保留深度审题入口、逐格盲测与出处行；model-bank.cs
   assert.ok(detailSrc.includes('reset-answer-mistakes'), '必须保留重置作答与错因');
   assert.ok(detailSrc.includes('undo-last-checkin'), '必须保留撤销上次打卡');
   assert.ok(detailSrc.includes('relay-next-btn'), '必须具备逐行遮罩接力按钮');
-  assert.ok(detailSrc.includes('全部揭晓（已开') && detailSrc.includes('全部遮盖 · 进入盲测'), '顶部总控须按已开格数双向联动');
+  // 默认直接展开：初始 relay 为 browse 全开态，顶部按钮默认显示「进入盲测」，盲测会话内三态联动
+  assert.ok(detailSrc.includes("createRelayMaskState(card.relaySteps, { mode: 'browse' })"), '进入详情页四格默认全部展开');
+  assert.ok(detailSrc.includes('blindSession'), '须以独立会话标志区分默认展开与盲测中全开两种全开态');
+  assert.ok(detailSrc.includes("'进入盲测'") && detailSrc.includes("'退出盲测'") && detailSrc.includes('全部揭晓（已开'), '顶部总控须按会话状态三态联动');
+  assert.ok(detailSrc.includes('relay.maskAllCells()') && detailSrc.includes('relay.resetSteps()'), '点击进入盲测须 4 格全遮并复位逐行接力');
+  assert.equal(detailSrc.includes('全部遮盖 · 进入盲测'), false, '旧「全部遮盖 · 进入盲测」文案应被「进入盲测」取代');
   assert.ok(detailSrc.includes('点击揭晓本格') && detailSrc.includes('fg-remask-btn'), '遮罩须可点击且单格可重新遮盖');
   assert.ok(detailSrc.includes('fg-stem-source'), '出处行须以独立浅灰小字渲染');
 
@@ -276,6 +281,29 @@ t('detail.js 保留深度审题入口、逐格盲测与出处行；model-bank.cs
   assert.ok(css.includes('@media (max-width: 640px)'));
   assert.ok(css.includes('.fg-blind-mask') && css.includes('cursor: pointer') && css.includes('.fg-blind-mask:hover'), '遮罩须有 hover 柔和态');
   assert.ok(css.includes('.fg-remask-btn') && css.includes('.fg-stem-source'));
+});
+
+console.log('\n[6c] 四格默认展开 + 通用性自检复选框移除');
+t('详情页不再渲染「通用性自检」复选框；红绿双链与绿框标题保留', () => {
+  const detailSrc = fs.readFileSync('./src/views/library/detail.js', 'utf8');
+  assert.equal(detailSrc.includes('fg-generalizable-cb'), false, '通用性自检复选框必须彻底移除');
+  assert.equal(detailSrc.includes('通用性自检'), false, '「通用性自检」文案必须彻底移除');
+  assert.equal(detailSrc.includes('fg-gen-check'), false, '自检复选框样式类引用必须清理');
+  assert.ok(detailSrc.includes('✓ 正确触发路径（通用念头）'), '绿框轻量提醒标题必须保留');
+  assert.ok(detailSrc.includes('✗ 我当时想错了（惯性错路）'), '红框标题必须保留');
+
+  // 旧本地数据静默兼容：normalizeMistakeCard 仍读取 generalizable，历史错题不报错不丢失
+  const legacy = normalizeMistakeCard({
+    id: 'legacy-1',
+    title: '旧数据题',
+    subject: 'physics',
+    mistakeCardExt: { generalizable: true, wrongChain: '错在漏算摩擦力', rightChain: '先判摩擦方向' },
+  });
+  assert.equal(legacy.generalizable, true, '旧 generalizable 字段须静默兼容读取');
+  assert.equal(legacy.wrongChain, '错在漏算摩擦力');
+
+  const libCss = fs.readFileSync('./assets/css/library.css', 'utf8');
+  assert.ok(/\.lib-page\s*\{[^}]*safe-area-inset-bottom/.test(libCss), '详情页底部留白须含 safe-area 避让五宫格导航');
 });
 
 console.log('\n[6b] 列表卡片瘦身：标签精简零剧透 + 标题单行截断');

@@ -108,7 +108,8 @@ export async function renderProblemDetailView(rootEl, { id }) {
 
   let card = normalizeMistakeCard(rec);
   let editMode = false;
-  let relay = createRelayMaskState(card.relaySteps, { mode: 'browse' });
+  let relay = createRelayMaskState(card.relaySteps, { mode: 'browse' }); // 默认四格全部展开，点击「进入盲测」才遮盖
+  let blindSession = false; // 是否处于盲测会话：区分「默认展开」与「盲测中全部揭晓」两种全开态
   let activeDetailTab = 'card'; // 'card' (Tab 1) | 'similar' (Tab 2)
 
   // 屡错雷达预警横幅（点击直达平铺 Tab 2，不再弹出旧窗口）
@@ -446,6 +447,7 @@ export async function renderProblemDetailView(rootEl, { id }) {
                     rec = updated;
                     card = normalizeMistakeCard(rec);
                     relay = createRelayMaskState(card.relaySteps, { mode: 'browse' });
+                    blindSession = false;
                     editMode = false;
                     bus.emit('ledger:changed');
                     toast('四格决策卡已保存，主配角索引与复习队列已实时同步', 'ok');
@@ -465,7 +467,6 @@ export async function renderProblemDetailView(rootEl, { id }) {
       return;
     }
 
-    const blindMode = !relay.allCellsRevealed;
     const openedCells = relay.revealedCellCount;
     const allCellsOpen = relay.allCellsRevealed;
 
@@ -487,19 +488,26 @@ export async function renderProblemDetailView(rootEl, { id }) {
           'button',
           {
             type: 'button',
-            className: `btn btn-sm ${blindMode ? 'btn-primary' : 'btn-outline'}`,
+            className: `btn btn-sm ${blindSession ? 'btn-primary' : 'btn-outline'}`,
             'data-testid': 'fg-blind-toggle',
             onClick: () => {
-              if (allCellsOpen) {
+              if (!blindSession) {
+                // 默认展开态 → 进入盲测：4 格全部遮盖，逐行接力步骤同步复位
                 relay.maskAllCells();
                 relay.resetSteps();
+                blindSession = true;
+              } else if (allCellsOpen) {
+                // 盲测中 4 格全开 → 退出盲测，恢复常规浏览
+                relay.revealAllCells();
+                blindSession = false;
               } else {
+                // 盲测中未全开 → 一键揭晓剩余格
                 relay.revealAllCells();
               }
               renderFourGrid();
             },
           },
-          allCellsOpen ? '全部遮盖 · 进入盲测' : `全部揭晓（已开 ${openedCells}/4）`
+          !blindSession ? '进入盲测' : allCellsOpen ? '退出盲测' : `全部揭晓（已开 ${openedCells}/4）`
         ),
         h(
           'button',
@@ -534,7 +542,7 @@ export async function renderProblemDetailView(rootEl, { id }) {
         `${hint} · 点击揭晓本格`
       );
     const cellRemask = (key) =>
-      blindMode && relay.isCellRevealed(key)
+      blindSession && relay.isCellRevealed(key)
         ? h(
             'button',
             {
@@ -628,18 +636,7 @@ export async function renderProblemDetailView(rootEl, { id }) {
     );
 
     // 格 ③：红绿核心对比（柔粉底「我当时想错了（惯性错路）」vs 浅松绿底「正确触发路径（通用念头）」）
-    const genCb = h('input', {
-      type: 'checkbox',
-      checked: card.generalizable,
-      'data-testid': 'fg-generalizable-cb',
-      onChange: async () => {
-        const updated = applyMistakeCardPatch(rec, { generalizable: genCb.checked });
-        await db.put('problems', updated);
-        rec = updated;
-        toast(genCb.checked ? '已确认通用性：换一道题依然可用' : '已取消通用性标记', 'info');
-      },
-    });
-
+    // 旧数据 generalizable 字段静默兼容：normalizeMistakeCard 照常读取，仅不再渲染自检复选框
     const chainsRevealed = relay.isCellRevealed('chains');
     const cell3 = h(
       'div',
@@ -669,8 +666,7 @@ export async function renderProblemDetailView(rootEl, { id }) {
                 h('div', { className: 'fg-chain-label' }, '✓ 正确触发路径（通用念头）'),
                 h('div', { className: 'fg-chain-text', html: card.rightChain ? renderFormulaHtml(card.rightChain) : '<span class="muted">尚未填写（点击编辑补充）</span>' })
               )
-            ),
-            h('label', { className: 'fg-gen-check' }, genCb, h('span', null, '通用性自检：这条触发路径换一道同模型题还能直接用'))
+            )
           )
         : cellMask('chains', '盲测中：先说出你的第一刀，再核对红绿双链')
     );

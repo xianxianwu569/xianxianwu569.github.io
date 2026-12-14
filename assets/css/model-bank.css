@@ -265,10 +265,6 @@
 .fg-chain-box.is-wrong .fg-chain-label { color: #B5493A; }
 .fg-chain-box.is-right .fg-chain-label { color: #2B6E5B; }
 .fg-chain-text { font-size: 13.5px; line-height: 1.7; color: var(--ink); }
-.fg-gen-check {
-  display: inline-flex; align-items: center; gap: 8px; margin-top: 10px;
-  font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: pointer;
-}
 
 /* 格 ④ 逐行遮罩接力 */
 .fg-relay-stat { font-size: 11.5px; color: var(--ink-3); font-weight: 600; }

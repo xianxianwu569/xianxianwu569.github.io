@@ -45,7 +45,7 @@
 
 /* ---------- 帮我梳理 · 外壳 ---------- */
 .badge-warm { background: var(--crit-bar); }
-.lib-page { padding-bottom: 90px; }
+.lib-page { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .lib-title h1 { font-size: clamp(26px, 3.4vw, 34px); font-weight: 900; }
 .lib-title p { margin-top: 6px; color: var(--ink-2); font-size: 14px; }
 .lib-tabs { display: flex; gap: 4px; margin: 18px 0 18px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
