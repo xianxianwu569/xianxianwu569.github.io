@@ -8,7 +8,7 @@ import { blobToDataURL } from './image-utils.js';
 import { downloadBlob } from './download.js';
 
 const CSS_FILES = [
-  'assets/css/tokens.css',
+  'src/styles/tokens.css',
   'assets/css/base.css',
   'assets/css/layout.css',
   'assets/css/engine-calc.css',
@@ -397,14 +397,14 @@ export async function buildOfflineHtmlString(problemData) {
 
   const katexCss = stripRelativeFontFaces(katexCssRaw);
   const allCss = `${katexCss}\n${cssParts.join('\n')}\n@media print { #offline-app { display:block !important; } .offline-top { display:none !important; } .learn-grid { display:block !important; } .learn-left { position:static !important; max-height:none !important; overflow:visible !important; margin-bottom:14px; } }`;
-  const title = problemData?.meta?.title || '剥茧物理离线讲义';
+  const title = problemData?.meta?.title || '思彦自学离线讲义';
 
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${title.replace(/</g, '&lt;')} · 剥茧离线讲义</title>
+  <title>${title.replace(/</g, '&lt;')} · 思彦自学离线讲义</title>
   <style>${allCss}</style>
 </head>
 <body>

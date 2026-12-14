@@ -1,0 +1,2054 @@
+/**
+ * V1.6 全站唯一「智能录入台」居中悬浮弹窗
+ *
+ * 1. 顶部单行学科切换：物理 | 数学 | 文言文 | 现代文（英语灰标筹备中）
+ * 2. 双来源切换（全学科统一支持）：
+ *    - 拍照 / 传图 / 贴文字（理数支持原题 + 原始手写作答过程一并拍入）
+ *    - 从已有题库 / 文档库直接选取（理数搜索 full_md_books.json 储备题库含原题图与书页出处；语文选文档库/已有篇目）
+ * 3. 三选一处理引擎：AI 自动诊断 | 免 API 助手（一键复制提示词 + 粘贴解析回填） | 跳过 AI，手动直录
+ * 4. 物理 / 数学诊断区：
+ *    - 并排三张等宽错因卡：A · 概念公式 / B · 模型思路 / C · 动作失误
+ *    - 选 B 时明面展示 ★1~★5 紧凑胶囊 + 实时复习车道预览 + 识别薄弱点/单点动作 + 默认折叠详细归档项
+ * 5. 语文录入：文言文（白区过滤核心考点 + 论证母模 + 结构层）/ 现代文（反常识与妙句 + 平话还原 + 精读注解）
+ */
+import { h, clear } from '../core/dom.js';
+import { bus } from '../core/bus.js';
+import { settings } from '../core/settings.js';
+import { CALC_FAULT_TYPES } from '../core/schema.js';
+import {
+  PATHOLOGIES,
+  getSubjectDictionary,
+} from '../core/taxonomy-dictionary.js';
+import {
+  saveQuickConceptCard,
+  saveQuickActionMistake,
+  saveQuickMistakeCard,
+  buildAiPreDiagPrompt,
+  parseScienceDiagnosisJson,
+} from '../core/quick-capture.js';
+import { STAR_REVIEW_LANES, getStarReviewLane } from '../core/dual-track-review.js';
+import { getReservePool } from '../core/reserve-bank.js';
+import { collectReserveStemImages } from '../core/image-resolver.js';
+import { loadUnifiedLedger } from '../core/weakness-stats.js';
+import { compressImage, blobToDataURL } from '../core/image-utils.js';
+import { callGemini } from '../core/gemini.js';
+import { getAllMdBooks, queryMdBookSlice, seedDemoClassicalBook } from '../core/md-books.js';
+import { saveClassicalPassage } from '../core/classical.js';
+import {
+  CLASSICAL_STRUCTURE_MODELS,
+  inferClassicalStructureModel,
+  parseClassicalStudyDocument,
+  buildLayeredClassicalBlocks,
+  filterClassicalWhiteZoneCorePoints,
+  buildClassicalCapturePrompt,
+  parseClassicalDiagnosisJson,
+  deriveLayerStructureAnalysis,
+  createModernEssay,
+  upsertModernEssay,
+  suggestModernHighlightsLocal,
+  buildModernPreScreenPrompt,
+} from '../core/chinese-study.js';
+import { icon } from './icons.js';
+import { toast } from './toast.js';
+
+let activeClose = null;
+
+export const CAPTURE_SUBJECT_TABS = Object.freeze([
+  { key: 'physics', label: '物理' },
+  { key: 'math', label: '数学' },
+  { key: 'classical', label: '文言文' },
+  { key: 'modern', label: '现代文' },
+  { key: 'english', label: '英语', disabled: true, badge: '筹备中' },
+]);
+
+export const DIAGNOSIS_CARDS_META = Object.freeze([
+  {
+    key: 'A',
+    title: 'A · 概念公式',
+    routeDesc: '认知自测本 + 当天快刷 + 4 轮记忆复习',
+  },
+  {
+    key: 'B',
+    title: 'B · 模型思路',
+    routeDesc: '模型错题库 + 裸题快辨 3 轮 + 动作特训',
+  },
+  {
+    key: 'C',
+    title: 'C · 动作失误',
+    routeDesc: '复盘统计 → 失误统计（仅计次不占水位）',
+  },
+]);
+
+export function resolveInitialCaptureConfig({ initialMode = '', initialTab = '', initialSubject = 'physics' } = {}) {
+  let mode = ['science', 'classical', 'modern'].includes(initialMode) ? initialMode : '';
+  let subject = initialSubject === 'math' ? 'math' : 'physics';
+  if (!mode) {
+    if (initialSubject === 'classical' || initialSubject === 'chinese') mode = 'classical';
+    else if (initialSubject === 'modern') mode = 'modern';
+    else mode = 'science';
+  }
+  const subTab = ['A', 'C', 'B'].includes(initialTab) ? initialTab : 'B';
+  return { mode, subTab, subject };
+}
+
+export function buildNoApiPromptForTab(activeSubjectTab, rawText = '') {
+  if (activeSubjectTab === 'physics' || activeSubjectTab === 'math') {
+    return buildAiPreDiagPrompt(activeSubjectTab, rawText);
+  }
+  if (activeSubjectTab === 'classical') {
+    return buildClassicalCapturePrompt(rawText);
+  }
+  return buildModernPreScreenPrompt(rawText);
+}
+
+export function openQuickCaptureModal({
+  initialMode = '',
+  initialTab = 'B',
+  initialSubject = 'physics',
+  initialSourceMode = 'upload',
+  initialEngineMode = 'none',
+  lockSubject = false,
+  prefill = null,
+} = {}) {
+  if (activeClose) {
+    activeClose();
+    activeClose = null;
+  }
+
+  const root = document.getElementById('overlay-root') || document.body;
+  const init = resolveInitialCaptureConfig({ initialMode, initialTab, initialSubject });
+
+  let activeSubjectTab = init.mode === 'classical' ? 'classical' : init.mode === 'modern' ? 'modern' : init.subject;
+  let sourceMode = initialSourceMode === 'bank' ? 'bank' : 'upload'; // 'upload' | 'bank'
+  let engineMode = ['noapi', 'manual'].includes(initialEngineMode) ? initialEngineMode : 'none'; // 'none' | 'noapi' | 'manual'
+  let diagCategory = init.subTab; // 'A' | 'B' | 'C'
+
+  // 共享上传图片（最多 2 张：原题 + 原始手写作答过程）
+  let uploadedImages = []; // Array<{ blob, name, url, role }>
+  let selectedBankThumb = '';
+  let selectedBankSource = '';
+
+  const scrim = h('div', { className: 'scrim' });
+  const wrap = h('div', { className: 'modal-wrap qc-modal-wrap' });
+  const subjectBar = h('div', { className: 'qc-subject-strip', role: 'tablist', 'aria-label': '录入学科切换', 'data-testid': 'qc-subject-strip' });
+  const bodyHost = h('div', { className: 'qc-body', 'data-testid': 'qc-body' });
+
+  function revokeAllImages() {
+    for (const im of uploadedImages) {
+      if (im.url) URL.revokeObjectURL(im.url);
+    }
+    uploadedImages = [];
+  }
+
+  async function addUploadedFiles(files) {
+    for (const f of Array.from(files || [])) {
+      if (!f || !String(f.type || '').startsWith('image/')) continue;
+      if (uploadedImages.length >= 2) {
+        toast('最多可拍入 2 张图片（原题 + 原始手写作答过程）', 'info');
+        break;
+      }
+      let blob = f;
+      try {
+        const comp = await compressImage(f);
+        blob = comp.blob;
+      } catch { /* fallback raw */ }
+      const url = URL.createObjectURL(blob);
+      const role = uploadedImages.length === 0 ? '原题图' : '手写作答图';
+      uploadedImages.push({ blob, name: f.name || `${role}.jpg`, url, role });
+    }
+  }
+
+  function renderSubjectBar() {
+    clear(subjectBar);
+    // 从精读页「录入篇目」进入时锁定当前语文学科，避免出现第二个录入学科入口
+    const visibleTabs = lockSubject
+      ? CAPTURE_SUBJECT_TABS.filter((t) => t.key === activeSubjectTab)
+      : CAPTURE_SUBJECT_TABS;
+    for (const tab of visibleTabs) {
+      const on = activeSubjectTab === tab.key;
+      if (tab.disabled) {
+        subjectBar.appendChild(
+          h(
+            'span',
+            { className: 'qc-subj-tab is-disabled', 'aria-disabled': 'true' },
+            tab.label,
+            h('span', { className: 'qc-subj-plan' }, tab.badge || '筹备中')
+          )
+        );
+        continue;
+      }
+      subjectBar.appendChild(
+        h(
+          'button',
+          {
+            type: 'button',
+            role: 'tab',
+            className: `qc-subj-tab${on ? ' is-on' : ''}`,
+            'aria-selected': String(on),
+            'data-testid': `qc-subj-tab-${tab.key}`,
+            onClick: () => {
+              if (activeSubjectTab === tab.key) return;
+              activeSubjectTab = tab.key;
+              sourceMode = 'upload';
+              engineMode = 'none';
+              selectedBankThumb = '';
+              selectedBankSource = '';
+              renderSubjectBar();
+              renderBody();
+            },
+          },
+          tab.label
+        )
+      );
+    }
+    if (lockSubject) {
+      subjectBar.appendChild(h('span', { className: 'qc-lock-note', 'data-testid': 'qc-subject-lock' }, '学科已锁定'));
+    }
+  }
+
+  /* ==================== 共用组件：双来源切换栏 ==================== */
+  function createSourceTabs(onSwitch) {
+    return h(
+      'div',
+      { className: 'qc-source-tabs', role: 'tablist', 'data-testid': 'qc-source-tabs' },
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          className: `qc-source-tab${sourceMode === 'upload' ? ' is-on' : ''}`,
+          'aria-selected': String(sourceMode === 'upload'),
+          'data-testid': 'qc-src-upload',
+          onClick: () => {
+            sourceMode = 'upload';
+            onSwitch();
+          },
+        },
+        h('span', { html: icon('image'), style: { display: 'inline-flex', width: '15px', height: '15px' } }),
+        '拍照 / 传图 / 贴文字'
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          className: `qc-source-tab${sourceMode === 'bank' ? ' is-on' : ''}`,
+          'aria-selected': String(sourceMode === 'bank'),
+          'data-testid': 'qc-src-bank',
+          onClick: () => {
+            sourceMode = 'bank';
+            onSwitch();
+          },
+        },
+        h('span', { html: icon('book'), style: { display: 'inline-flex', width: '15px', height: '15px' } }),
+        activeSubjectTab === 'physics' || activeSubjectTab === 'math'
+          ? '从已有题库直接选取'
+          : '从已有文档库直接选取'
+      )
+    );
+  }
+
+  /* ==================== 共用组件：统一大上传区（拍照/传图/粘贴） ==================== */
+  function createUploadDropBox({ placeholder, onImagesChanged, textareaEl }) {
+    const fileInput = h('input', {
+      type: 'file',
+      accept: 'image/*',
+      multiple: true,
+      style: { display: 'none' },
+      'data-testid': 'qc-file-input',
+      onChange: async () => {
+        await addUploadedFiles(fileInput.files);
+        fileInput.value = '';
+        renderThumbs();
+        onImagesChanged?.();
+      },
+    });
+
+    // 手机端直调后置摄像头拍照控件（兼容 iOS Safari / Android Chrome）
+    const cameraInput = h('input', {
+      type: 'file',
+      accept: 'image/*',
+      capture: 'environment',
+      style: { display: 'none' },
+      'data-testid': 'qc-camera-input',
+      onChange: async () => {
+        await addUploadedFiles(cameraInput.files);
+        cameraInput.value = '';
+        renderThumbs();
+        onImagesChanged?.();
+      },
+    });
+
+    const thumbsHost = h('div', { className: 'qc-thumbs-row' });
+
+    function renderThumbs() {
+      clear(thumbsHost);
+      if (!uploadedImages.length && !selectedBankThumb) return;
+      for (let i = 0; i < uploadedImages.length; i++) {
+        const im = uploadedImages[i];
+        thumbsHost.appendChild(
+          h(
+            'div',
+            { className: 'qc-img-ready' },
+            h('img', { src: im.url, alt: im.name }),
+            h(
+              'div',
+              { className: 'qc-img-meta' },
+              h('div', { className: 'qc-img-name' }, h('strong', null, im.role), h('span', null, im.name)),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn-ghost btn-sm',
+                  onClick: () => {
+                    URL.revokeObjectURL(im.url);
+                    uploadedImages.splice(i, 1);
+                    renderThumbs();
+                    onImagesChanged?.();
+                  },
+                },
+                '移除'
+              )
+            )
+          )
+        );
+      }
+      if (selectedBankThumb) {
+        thumbsHost.appendChild(
+          h(
+            'div',
+            { className: 'qc-img-ready' },
+            h('img', { src: selectedBankThumb, alt: '题库原题图' }),
+            h(
+              'div',
+              { className: 'qc-img-meta' },
+              h('div', { className: 'qc-img-name' }, h('strong', null, '题库原图'), h('span', null, selectedBankSource || '已关联')),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn-ghost btn-sm',
+                  onClick: () => {
+                    selectedBankThumb = '';
+                    renderThumbs();
+                  },
+                },
+                '清除'
+              )
+            )
+          )
+        );
+      }
+    }
+    renderThumbs();
+
+    const cameraBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'qc-camera-btn',
+        'data-testid': 'qc-camera-btn',
+        onClick: () => cameraInput.click(),
+      },
+      h('span', { html: icon('camera'), style: { display: 'inline-flex', width: '17px', height: '17px' } }),
+      h('span', null, '拍照直传')
+    );
+
+    const dropBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'qc-drop-btn',
+        'data-testid': 'qc-upload-drop',
+        onClick: () => fileInput.click(),
+      },
+      h('span', { html: icon('image'), style: { display: 'inline-flex', width: '18px', height: '18px' } }),
+      h(
+        'span',
+        { className: 'qc-drop-text' },
+        activeSubjectTab === 'physics' || activeSubjectTab === 'math'
+          ? '相册传图 / Ctrl+V 粘贴（支持原题 + 手写作答一并上传）'
+          : '相册传图 / Ctrl+V 粘贴（支持原篇照片或截图）'
+      )
+    );
+
+    const uploadRow = h('div', { className: 'qc-upload-actions' }, cameraBtn, dropBtn);
+    const box = h('div', { className: 'qc-upload-zone stack' }, cameraInput, fileInput, uploadRow, thumbsHost, textareaEl);
+    box._refreshThumbs = renderThumbs;
+    return box;
+  }
+
+  /* ==================== 理科题库直选器（full_md_books.json 储备题库） ==================== */
+  function createScienceBankPicker({ subj, onPicked }) {
+    const picker = h('div', { className: 'qc-bank-picker stack', 'data-testid': 'qc-science-bank-picker' });
+    const searchIn = h('input', {
+      type: 'search',
+      className: 'input',
+      'data-testid': 'qc-bank-search',
+      placeholder: `搜索${subj === 'math' ? '数学' : '物理'}题库关键词、模型名或书名页码（如：传送带 / 导数 / P12）`,
+    });
+    const listHost = h('div', { className: 'qc-bank-list' }, h('div', { className: 'qc-hint' }, '正在载入本地储备题库…'));
+    picker.appendChild(searchIn);
+    picker.appendChild(listHost);
+
+    let pool = [];
+    const renderList = () => {
+      clear(listHost);
+      const kw = searchIn.value.trim().toLowerCase();
+      const filtered = pool
+        .filter((item) => {
+          if (!kw) return true;
+          const hay = `${item.bookName || ''} P${item.printedPage || ''} ${item.qKey || ''} ${item.stem || ''} ${item.fingerprint?.leadModel || ''}`.toLowerCase();
+          return hay.includes(kw);
+        })
+        .slice(0, 12);
+
+      if (!filtered.length) {
+        listHost.appendChild(h('div', { className: 'qc-hint' }, '未检索到匹配题目，换个关键词或切回「拍照 / 传图 / 贴文字」。'));
+        return;
+      }
+
+      for (const item of filtered) {
+        const fp = item.fingerprint || {};
+        const srcLabel = [item.bookName || '', item.printedPage ? `P${item.printedPage}` : '', item.qKey ? `第${item.qKey}题` : ''].filter(Boolean).join(' · ');
+        const firstImg = item.stemImages?.[0]?.src || item.images?.[0]?.src || '';
+        listHost.appendChild(
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'qc-bank-row',
+              'data-testid': 'qc-bank-item',
+              onClick: () => {
+                onPicked({
+                  bankId: item.id || '',
+                  title: item.title || `${fp.leadModel || (subj === 'math' ? '数学' : '物理')} · ${srcLabel}`,
+                  source: srcLabel,
+                  stem: item.stem || '',
+                  originalAnalysis: [item.analysis, item.answer].filter((x) => String(x || '').trim()).join('\n\n'),
+                  analysisImages: Array.isArray(item.analysisImages) ? item.analysisImages : [],
+                  stemImages: collectReserveStemImages(item),
+                  leadModel: fp.leadModel || '',
+                  supportModels: Array.isArray(fp.supportModels) ? fp.supportModels : [],
+                  difficulty: Number(fp.difficulty) || 3,
+                  rightChain: fp.skeleton || '',
+                  triggerSignals: Array.isArray(fp.triggerSignals) ? fp.triggerSignals : [],
+                  thumbSrc: firstImg,
+                });
+                toast(`已载入题库原题与原书解析：${srcLabel || '储备题'}`, 'ok');
+              },
+            },
+            firstImg ? h('img', { src: firstImg, alt: '题图', className: 'qc-bank-thumb' }) : null,
+            h(
+              'div',
+              { className: 'qc-bank-info' },
+              h(
+                'div',
+                { className: 'qc-bank-top' },
+                h('strong', { className: 'qc-bank-src' }, srcLabel || '储备题库'),
+                fp.leadModel ? h('span', { className: 'qc-meta-pill is-green' }, fp.leadModel) : null,
+                h('span', { className: 'qc-meta-pill is-amber' }, `★${Number(fp.difficulty) || 3}`)
+              ),
+              h('div', { className: 'qc-bank-stem' }, String(item.stem || '').slice(0, 74) + (String(item.stem || '').length > 74 ? '…' : ''))
+            )
+          )
+        );
+      }
+    };
+
+    searchIn.addEventListener('input', renderList);
+
+    (async () => {
+      const all = await getReservePool().catch(() => []);
+      pool = (Array.isArray(all) ? all : []).filter((x) => (x.subject || x.fingerprint?.subject || 'physics') === subj);
+      renderList();
+    })();
+
+    return picker;
+  }
+
+  /* ==================== 语文文档库直选器 ==================== */
+  function createDocLibraryPicker({ onPicked }) {
+    const pickerWrap = h('div', { className: 'qc-doc-picker stack', 'data-testid': 'qc-doc-picker' });
+    pickerWrap.appendChild(h('div', { className: 'qc-hint' }, '正在加载本地文档库…'));
+
+    (async () => {
+      let books = await getAllMdBooks();
+      if (!books.length) {
+        await seedDemoClassicalBook();
+        books = await getAllMdBooks();
+      }
+      clear(pickerWrap);
+      if (!books.length) {
+        pickerWrap.appendChild(
+          h('div', { className: 'qc-hint' }, '当前本地文档库暂无电子书，请直接切换「拍照 / 传图 / 贴文字」粘贴原文。')
+        );
+        return;
+      }
+
+      const bookSel = h(
+        'select',
+        { className: 'select', 'data-testid': 'qc-doc-book-select' },
+        ...books.map((b) => h('option', { value: b.id }, `${b.bookName}（共 ${b.pages?.length || 0} 页）`))
+      );
+      const pageInput = h('input', {
+        type: 'text',
+        className: 'input',
+        'data-testid': 'qc-doc-page-input',
+        placeholder: '输入页码或范围，如 156 或 156-157（留空默认首篇）',
+      });
+      const quickPagesHost = h('div', { className: 'qc-chip-grid qc-chip-compact' });
+
+      const refreshQuickPages = () => {
+        clear(quickPagesHost);
+        const curBook = books.find((b) => b.id === bookSel.value) || books[0];
+        for (const pg of (curBook?.pages || []).slice(0, 8)) {
+          quickPagesHost.appendChild(
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'qc-chip',
+                onClick: () => {
+                  pageInput.value = String(pg.printedPage);
+                },
+              },
+              `第 ${pg.printedPage} 页 · ${String(pg.title || '').slice(0, 10)}`
+            )
+          );
+        }
+      };
+      bookSel.addEventListener('change', refreshQuickPages);
+      refreshQuickPages();
+
+      const extractBtn = h(
+        'button',
+        {
+          type: 'button',
+          className: 'btn btn-soft btn-sm',
+          'data-testid': 'qc-doc-extract-btn',
+          onClick: () => {
+            const curBook = books.find((b) => b.id === bookSel.value) || books[0];
+            const res = queryMdBookSlice(curBook, { pageExpr: pageInput.value.trim() });
+            if (!res.ok) {
+              toast(res.error || '未能提取该页内容', 'err');
+              return;
+            }
+            onPicked({
+              title: res.title || `${res.bookName} 第${(res.printedPages || []).join('-')}页`,
+              source: `${res.bookName} 第${(res.printedPages || []).join('-')}页`,
+              rawText: res.text || '',
+              presetExtraction: res.presetExtraction || null,
+            });
+            toast(`已从《${res.bookName}》载入正文`, 'ok');
+          },
+        },
+        '提取全文并载入'
+      );
+
+      pickerWrap.appendChild(
+        h(
+          'div',
+          { className: 'qc-row-2' },
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '选择已有文档'), bookSel),
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '页码范围'), pageInput)
+        )
+      );
+      if (quickPagesHost.childNodes.length) pickerWrap.appendChild(quickPagesHost);
+      pickerWrap.appendChild(h('div', { className: 'qc-foot-actions' }, extractBtn));
+    })();
+
+    return pickerWrap;
+  }
+
+  /* ==================== 共用组件：三选一处理引擎（AI 自动诊断 | 免 API 助手 | 跳过 AI 手动直录） ==================== */
+  function createEngineBar({ onRunAi, getRawText, onApplyNoApiJson, onManualFocus }) {
+    const engineWrap = h('div', { className: 'qc-engine-wrap stack', 'data-testid': 'qc-engine-bar' });
+    const noApiPanel = h('div', { className: `qc-noapi-panel stack${engineMode === 'noapi' ? '' : ' hidden'}`, 'data-testid': 'qc-noapi-panel' });
+    const pasteBox = h('textarea', {
+      className: 'textarea qc-textarea qc-noapi-paste',
+      rows: 3,
+      'data-testid': 'qc-noapi-input',
+      placeholder: '把外部 AI（如网页版 Gemini / DeepSeek / ChatGPT）返回的 JSON 粘贴到这里，点下方「解析并自动回填」…',
+    });
+
+    const copyBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-outline btn-sm',
+        'data-testid': 'qc-noapi-copy',
+        onClick: async () => {
+          const promptText = buildNoApiPromptForTab(activeSubjectTab, getRawText());
+          try {
+            await navigator.clipboard.writeText(promptText);
+            toast('已复制当前学科专属诊断提示词！发给任意外部 AI 后把 JSON 贴回下方即可', 'ok', 3600);
+          } catch {
+            toast('复制失败，请检查浏览器剪贴板权限', 'err');
+          }
+        },
+      },
+      '① 一键复制本学科诊断提示词'
+    );
+
+    const applyBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-primary btn-sm',
+        'data-testid': 'qc-noapi-apply',
+        onClick: () => {
+          const raw = pasteBox.value.trim();
+          if (!raw) {
+            toast('请先粘贴外部 AI 返回的 JSON 结果', 'err');
+            return;
+          }
+          onApplyNoApiJson(raw);
+        },
+      },
+      '② 解析并自动回填'
+    );
+
+    noApiPanel.appendChild(
+      h(
+        'div',
+        { className: 'qc-noapi-head' },
+        h('span', { className: 'qc-hint' }, '免 API 助手闭环：复制专属提示词 + 附图发给外部 AI → 粘贴返回的 JSON 自动回填表单'),
+        copyBtn
+      )
+    );
+    noApiPanel.appendChild(pasteBox);
+    noApiPanel.appendChild(h('div', { className: 'qc-foot-actions' }, applyBtn));
+
+    const aiBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-primary btn-sm',
+        'data-testid': 'qc-engine-ai',
+        onClick: async () => {
+          if (!settings.hasApiKey()) {
+            engineMode = 'noapi';
+            noApiPanel.classList.remove('hidden');
+            toast('尚未配置 API Key，已为你展开「免 API 助手」，也可在右上角设置中填入 Key', 'info', 3400);
+            return;
+          }
+          aiBtn.disabled = true;
+          const prevLabel = aiBtn.textContent;
+          aiBtn.textContent = 'AI 自动诊断中…';
+          try {
+            await onRunAi();
+          } finally {
+            aiBtn.disabled = false;
+            aiBtn.textContent = prevLabel;
+          }
+        },
+      },
+      'AI 自动诊断'
+    );
+
+    const noApiToggleBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: `btn btn-outline btn-sm${engineMode === 'noapi' ? ' is-on' : ''}`,
+        'data-testid': 'qc-engine-noapi',
+        onClick: () => {
+          engineMode = engineMode === 'noapi' ? 'none' : 'noapi';
+          noApiPanel.classList.toggle('hidden', engineMode !== 'noapi');
+          noApiToggleBtn.classList.toggle('is-on', engineMode === 'noapi');
+        },
+      },
+      '免 API 助手'
+    );
+
+    const manualLink = h(
+      'button',
+      {
+        type: 'button',
+        className: 'link-btn qc-manual-link',
+        'data-testid': 'qc-engine-manual',
+        onClick: () => {
+          engineMode = 'manual';
+          noApiPanel.classList.add('hidden');
+          noApiToggleBtn.classList.remove('is-on');
+          onManualFocus?.();
+        },
+      },
+      '跳过 AI，手动直录'
+    );
+
+    engineWrap.appendChild(
+      h('div', { className: 'qc-engine-row' }, aiBtn, noApiToggleBtn, manualLink)
+    );
+    engineWrap.appendChild(noApiPanel);
+    return engineWrap;
+  }
+
+  /* ==================== 物理 / 数学 智能录入工作台 ==================== */
+  function renderScienceWorkbench() {
+    const subj = activeSubjectTab === 'math' ? 'math' : 'physics';
+    const dict = getSubjectDictionary(subj);
+    const leads = dict?.leadModels || [];
+    const supports = dict?.supportModels || [];
+
+    let selectedDiff = Number(prefill?.difficulty || 3);
+    let selectedActionC = '';
+    let selectedPathologyC = 'C_execution';
+    const chosenSupports = new Set(Array.isArray(prefill?.supportModels) ? prefill.supportModels : []);
+
+    // 共享输入控件（切换诊断卡 A/B/C 或来源时保持已填内容不丢失）
+    const stemInput = h(
+      'textarea',
+      {
+        className: 'textarea qc-textarea',
+        rows: 3,
+        'data-testid': 'qc-b-stem',
+        placeholder: `粘贴${subj === 'math' ? '数学' : '物理'}题干或你的手写作答卡点（支持拍照/传图与文字混合输入）`,
+      },
+      prefill?.stem || ''
+    );
+
+    const titleInput = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-b-title',
+      placeholder: '一句话题名（如：匀速传送带上的子弹打木块）',
+      value: prefill?.title || '',
+    });
+
+    const leadSel = h(
+      'select',
+      { className: 'select', 'data-testid': 'qc-b-lead' },
+      h('option', { value: '' }, '选择主角模型 / 识别薄弱点'),
+      ...leads.map((m) => h('option', { value: m, selected: prefill?.leadModel === m }, m))
+    );
+
+    const weakActionSel = h(
+      'select',
+      { className: 'select', 'data-testid': 'qc-b-weak-action' },
+      h('option', { value: '' }, '选择对应单点动作（选填）'),
+      ...supports.map((s) => h('option', { value: s, selected: prefill?.supportModels?.[0] === s }, s))
+    );
+
+    const pathologySel = h(
+      'select',
+      { className: 'select', 'data-testid': 'qc-b-pathology' },
+      ...PATHOLOGIES.map((p) =>
+        h('option', { value: p.code, selected: (prefill?.pathology || 'B_retrieval') === p.code }, p.label)
+      )
+    );
+
+    const masterCheck = h('input', {
+      type: 'checkbox',
+      checked: Boolean(prefill?.isClassicMaster),
+      'data-testid': 'qc-b-master',
+    });
+
+    const archiveOnlyCheck = h('input', {
+      type: 'checkbox',
+      checked: Boolean(prefill?.archiveOnly),
+      'data-testid': 'qc-archive-only-cb',
+      onChange: () => renderDiagDetail(),
+    });
+
+    const wrongInput = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-b-wrong',
+      placeholder: '我当时想错了（惯性错路）：为什么卡壳或踩坑？',
+      value: prefill?.wrongChain || '',
+    });
+    const rightInput = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-b-right',
+      placeholder: '正确触发路径（破题第一刀）：看到触发词后的通用念头',
+      value: prefill?.rightChain || '',
+    });
+    const sigInput = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-b-signals',
+      placeholder: '题干触发词（逗号分隔）：如「匀速传送带, 恰好不滑出」',
+      value: Array.isArray(prefill?.triggerSignals) ? prefill.triggerSignals.join('，') : '',
+    });
+    const stepsInput = h(
+      'textarea',
+      {
+        className: 'textarea qc-textarea',
+        rows: 2,
+        'data-testid': 'qc-b-steps',
+        placeholder: '逐行遮罩接力线索（每行 1 步，选填）',
+      },
+      Array.isArray(prefill?.relaySteps) ? prefill.relaySteps.join('\n') : ''
+    );
+    const origAnswerInput = h(
+      'textarea',
+      {
+        className: 'textarea qc-textarea',
+        rows: 3,
+        'data-testid': 'qc-original-answer',
+        placeholder: '原书完整解析 / 原始参考答案（支持 $...$ 公式，从题库直选时自动带入，默认折叠防剧透）',
+      },
+      prefill?.originalAnalysis || ''
+    );
+    let selectedBankId = prefill?.sourceBankId || '';
+    let selectedBankAnalysisImages = Array.isArray(prefill?.originalAnalysisImages) ? [...prefill.originalAnalysisImages] : [];
+    let selectedBankStemImages = Array.isArray(prefill?.stemImages) ? [...prefill.stemImages] : [];
+    let uploadedAnswerImage = null; // { blob, name }
+    const answerImgStatus = h('span', { className: 'muted', style: { fontSize: '12px' } }, '选填：可附原始答案拍照 / 截图');
+    const answerImgInput = h('input', {
+      type: 'file',
+      accept: 'image/*',
+      className: 'hidden',
+      'data-testid': 'qc-answer-img-input',
+      onChange: async () => {
+        const f = answerImgInput.files?.[0];
+        if (!f) return;
+        try {
+          const c = await compressImage(f);
+          uploadedAnswerImage = { blob: c.blob || f, name: f.name || `answer-${Date.now()}.jpg` };
+        } catch {
+          uploadedAnswerImage = { blob: f, name: f.name || `answer-${Date.now()}.jpg` };
+        }
+        answerImgStatus.textContent = `已附答案图：${uploadedAnswerImage.name}`;
+      },
+    });
+
+    // A 类概念公式专属输入
+    const uniqueModels = [...new Set([...leads, ...supports])];
+    const modelSelA = h(
+      'select',
+      { className: 'select', 'data-testid': 'qc-a-model' },
+      h('option', { value: '' }, '关联模型 / 知识点标签'),
+      ...uniqueModels.map((m) => h('option', { value: m }, m))
+    );
+    const qInputA = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-a-question',
+      placeholder: '1 句问：例如「理想变压器原副线圈电压比与匝数比的关系？」',
+    });
+    const aInputA = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-a-answer',
+      placeholder: '1 句答：例如「U1/U2 = n1/n2，由法拉第电磁感应定律决定」',
+    });
+
+    // C 类动作失误专属输入
+    const noteInputC = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-c-note',
+      placeholder: '选填：一句话写清具体动作失误（禁用“粗心 / 马虎”）',
+    });
+
+    const sourceAreaHost = h('div', { className: 'qc-source-area' });
+    const diagCardsHost = h('div', { className: 'qc-diag-cards', role: 'radiogroup', 'aria-label': '错因归口', 'data-testid': 'qc-diag-cards' });
+    const diagDetailHost = h('div', { className: 'qc-diag-detail stack' });
+
+    function applyParsedScience(parsed) {
+      if (parsed.category) diagCategory = parsed.category;
+      if (parsed.title) titleInput.value = parsed.title;
+      if (parsed.leadModel && leads.includes(parsed.leadModel)) {
+        leadSel.value = parsed.leadModel;
+        modelSelA.value = parsed.leadModel;
+      }
+      if (parsed.weakAction && supports.includes(parsed.weakAction)) {
+        weakActionSel.value = parsed.weakAction;
+        chosenSupports.add(parsed.weakAction);
+        selectedActionC = parsed.weakAction;
+      }
+      if (Array.isArray(parsed.supportModels)) {
+        chosenSupports.clear();
+        for (const sm of parsed.supportModels) {
+          if (supports.includes(sm)) chosenSupports.add(sm);
+        }
+        if (!weakActionSel.value && chosenSupports.size) {
+          weakActionSel.value = [...chosenSupports][0];
+        }
+      }
+      if (parsed.pathology) pathologySel.value = parsed.pathology;
+      if (parsed.difficulty) selectedDiff = parsed.difficulty;
+      if (parsed.wrongChain) wrongInput.value = parsed.wrongChain;
+      if (parsed.rightChain) rightInput.value = parsed.rightChain;
+      if (Array.isArray(parsed.triggerSignals) && parsed.triggerSignals.length) {
+        sigInput.value = parsed.triggerSignals.join('，');
+      }
+      if (Array.isArray(parsed.relaySteps) && parsed.relaySteps.length) {
+        stepsInput.value = parsed.relaySteps.join('\n');
+      }
+      if (parsed.question) qInputA.value = parsed.question;
+      if (parsed.answer) aInputA.value = parsed.answer;
+      renderDiagCards();
+      renderDiagDetail();
+    }
+
+    function renderSourceArea() {
+      clear(sourceAreaHost);
+      if (sourceMode === 'bank') {
+        sourceAreaHost.appendChild(
+          createScienceBankPicker({
+            subj,
+            onPicked: (picked) => {
+              titleInput.value = picked.title;
+              stemInput.value = picked.stem;
+              selectedBankSource = picked.source;
+              selectedBankThumb = picked.thumbSrc || '';
+              selectedBankId = picked.bankId || '';
+              if (picked.originalAnalysis) origAnswerInput.value = picked.originalAnalysis;
+              selectedBankAnalysisImages = Array.isArray(picked.analysisImages) ? [...picked.analysisImages] : [];
+              selectedBankStemImages = Array.isArray(picked.stemImages) ? [...picked.stemImages] : [];
+              if (selectedBankAnalysisImages.length) {
+                answerImgStatus.textContent = `已自动带入 ${selectedBankAnalysisImages.length} 张原书解析图`;
+              }
+              if (picked.leadModel && leads.includes(picked.leadModel)) {
+                leadSel.value = picked.leadModel;
+                modelSelA.value = picked.leadModel;
+              }
+              if (picked.difficulty) selectedDiff = picked.difficulty;
+              if (picked.rightChain) rightInput.value = picked.rightChain;
+              if (picked.triggerSignals?.length) sigInput.value = picked.triggerSignals.join('，');
+              chosenSupports.clear();
+              for (const sm of picked.supportModels || []) {
+                if (supports.includes(sm)) chosenSupports.add(sm);
+              }
+              if (chosenSupports.size) weakActionSel.value = [...chosenSupports][0];
+              sourceMode = 'upload';
+              renderSourceArea();
+              renderDiagDetail();
+            },
+          })
+        );
+      } else {
+        sourceAreaHost.appendChild(
+          createUploadDropBox({
+            textareaEl: stemInput,
+          })
+        );
+      }
+    }
+
+    function renderDiagCards() {
+      clear(diagCardsHost);
+      for (const item of DIAGNOSIS_CARDS_META) {
+        const on = diagCategory === item.key;
+        diagCardsHost.appendChild(
+          h(
+            'button',
+            {
+              type: 'button',
+              role: 'radio',
+              'aria-checked': String(on),
+              className: `qc-diag-card${on ? ' is-on' : ''}`,
+              'data-testid': `qc-tab-${item.key}`,
+              onClick: () => {
+                diagCategory = item.key;
+                renderDiagCards();
+                renderDiagDetail();
+              },
+            },
+            h('span', { className: 'qc-diag-title' }, item.title),
+            h('span', { className: 'qc-diag-route' }, item.routeDesc)
+          )
+        );
+      }
+    }
+
+    function renderDiagDetail() {
+      clear(diagDetailHost);
+
+      if (diagCategory === 'A') {
+        const submitA = async () => {
+          try {
+            const card = await saveQuickConceptCard({
+              subject: subj,
+              model: modelSelA.value || leadSel.value,
+              question: qInputA.value || stemInput.value.trim().slice(0, 80),
+              answer: aInputA.value,
+            });
+            toast(`已存入认知自测本（${card.topic}），同步进入当天快刷与 4 轮记忆复习`, 'ok');
+            bus.emit('db:cards-changed');
+            bus.emit('ledger:changed');
+            qInputA.value = '';
+            aInputA.value = '';
+            close();
+          } catch (err) {
+            toast(err?.message || '录入失败', 'err');
+          }
+        };
+
+        diagDetailHost.appendChild(
+          h(
+            'div',
+            { className: 'qc-subpanel stack' },
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '识别薄弱点 / 关联模型'), modelSelA),
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '1 句问（概念或公式卡点）'), qInputA),
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '1 句答（准确公式与边界条件）'), aInputA),
+            h(
+              'div',
+              { className: 'qc-foot-actions' },
+              h('button', { type: 'button', className: 'btn btn-primary', 'data-testid': 'qc-a-submit', onClick: submitA }, '存入认知自测本 + 4 轮记忆')
+            )
+          )
+        );
+        return;
+      }
+
+      if (diagCategory === 'C') {
+        const feedbackBox = h('div', { className: 'qc-c-feedback' });
+        const actionChipsHost = h('div', { className: 'qc-chip-grid' });
+        const calcChipsHost = h('div', { className: 'qc-chip-grid' });
+
+        function refreshCChips() {
+          clear(actionChipsHost);
+          for (const act of supports) {
+            const on = selectedActionC === act && selectedPathologyC === 'C_execution';
+            actionChipsHost.appendChild(
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: `qc-chip${on ? ' is-on' : ''}`,
+                  onClick: () => {
+                    selectedActionC = act;
+                    selectedPathologyC = 'C_execution';
+                    refreshCChips();
+                  },
+                },
+                act
+              )
+            );
+          }
+          clear(calcChipsHost);
+          for (const cf of CALC_FAULT_TYPES) {
+            const on = selectedActionC === cf && selectedPathologyC === 'P4_calc';
+            calcChipsHost.appendChild(
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: `qc-chip is-calc${on ? ' is-on' : ''}`,
+                  onClick: () => {
+                    selectedActionC = cf;
+                    selectedPathologyC = 'P4_calc';
+                    refreshCChips();
+                  },
+                },
+                cf
+              )
+            );
+          }
+        }
+        refreshCChips();
+
+        const submitC = async () => {
+          if (!selectedActionC) {
+            toast('请先点选一个具体动作或计算失误胶囊', 'err');
+            return;
+          }
+          try {
+            saveQuickActionMistake({
+              subject: subj,
+              model: selectedActionC,
+              action: selectedActionC,
+              pathology: selectedPathologyC,
+              note: noteInputC.value,
+            });
+            const ledger = await loadUnifiedLedger();
+            const hit = ledger.byTag.get(selectedActionC);
+            const total = hit?.totalCount || 1;
+            noteInputC.value = '';
+            bus.emit('ledger:changed');
+            clear(feedbackBox);
+            if (hit?.triggered) {
+              feedbackBox.appendChild(
+                h(
+                  'div',
+                  { className: 'qc-warn-box' },
+                  h('strong', null, `【${selectedActionC}】已累计失误 ${total} 次，触发二次暴露预警`),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'btn btn-primary btn-sm',
+                      onClick: () => {
+                        close();
+                        location.hash = `#/train?mode=action&action=${encodeURIComponent(selectedActionC)}&subject=${subj}`;
+                      },
+                    },
+                    '去动作特训 →'
+                  )
+                )
+              );
+            } else {
+              toast(`已计入失误统计：【${selectedActionC}】+1（当前累计 ${total} 次，不占错题水位）`, 'ok');
+              close();
+            }
+          } catch (err) {
+            toast(err?.message || '计次失败', 'err');
+          }
+        };
+
+        diagDetailHost.appendChild(
+          h(
+            'div',
+            { className: 'qc-subpanel stack' },
+            h('div', { className: 'qc-section-cap' }, '关键步骤 / 漏画受力动作'),
+            actionChipsHost,
+            h('div', { className: 'qc-section-cap' }, '计算与符号失误（严禁归因“粗心”）'),
+            calcChipsHost,
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '具体失误备注（选填）'), noteInputC),
+            feedbackBox,
+            h(
+              'div',
+              { className: 'qc-foot-actions' },
+              h('button', { type: 'button', className: 'btn btn-primary', 'data-testid': 'qc-c-submit', onClick: submitC }, '+1 计入失误统计')
+            )
+          )
+        );
+        return;
+      }
+
+      // B · 模型思路：明面展示 ★1~★5 紧凑星级胶囊 + 实时复习车道预览 + 识别薄弱点/对应单点动作 + 折叠详细归档项
+      const laneInfo = getStarReviewLane(selectedDiff);
+      const starRow = h(
+        'div',
+        { className: 'qc-star-pills', role: 'radiogroup', 'aria-label': '结构拼装星级（定复习车道）', 'data-testid': 'qc-star-pills' },
+        ...[1, 2, 3, 4, 5].map((lvl) => {
+          const info = STAR_REVIEW_LANES[lvl];
+          const on = selectedDiff === lvl;
+          const isBoss = lvl >= 4;
+          return h(
+            'button',
+            {
+              type: 'button',
+              role: 'radio',
+              'aria-checked': String(on),
+              className: `qc-star-pill${on ? ' is-on' : ''}${isBoss ? ' is-boss' : ''}`,
+              'data-testid': `qc-star-${lvl}`,
+              onClick: () => {
+                selectedDiff = lvl;
+                renderDiagDetail();
+              },
+            },
+            `${info.star} ${info.shortName}`
+          );
+        })
+      );
+
+      const lanePreview = h(
+        'div',
+        { className: `qc-lane-preview${selectedDiff >= 4 ? ' is-amber' : ''}`, 'data-testid': 'qc-lane-preview' },
+        h('strong', null, `${laneInfo.star} ${laneInfo.laneLabel}：`),
+        h('span', null, laneInfo.preview)
+      );
+
+      const supHost = h('div', { className: 'qc-chip-grid qc-chip-compact' });
+      function renderSupChips() {
+        clear(supHost);
+        for (const s of supports) {
+          const on = chosenSupports.has(s);
+          supHost.appendChild(
+            h(
+              'button',
+              {
+                type: 'button',
+                className: `qc-chip${on ? ' is-on' : ''}`,
+                onClick: () => {
+                  if (chosenSupports.has(s)) chosenSupports.delete(s);
+                  else chosenSupports.add(s);
+                  renderSupChips();
+                },
+              },
+              s
+            )
+          );
+        }
+      }
+      renderSupChips();
+
+      const submitB = async (statusOverride = null) => {
+        try {
+          const isArchiveOnly = Boolean(archiveOnlyCheck.checked);
+          const finalSupports = [...new Set([weakActionSel.value, ...chosenSupports].filter(Boolean))];
+          const rec = await saveQuickMistakeCard({
+            subject: subj,
+            title: titleInput.value,
+            stem: stemInput.value,
+            leadModel: leadSel.value,
+            supportModels: finalSupports,
+            pathology: pathologySel.value,
+            difficulty: selectedDiff,
+            wrongChain: wrongInput.value,
+            rightChain: rightInput.value,
+            triggerSignals: sigInput.value,
+            relaySteps: stepsInput.value,
+            isClassicMaster: isArchiveOnly ? false : masterCheck.checked,
+            archiveOnly: isArchiveOnly,
+            source: selectedBankSource || '智能录入台',
+            sourceBankId: selectedBankId,
+            originalAnalysis: origAnswerInput.value,
+            originalAnalysisImages: selectedBankAnalysisImages,
+            stemImages: selectedBankStemImages,
+            cardStatus: isArchiveOnly ? 'archive' : (statusOverride || (wrongInput.value.trim() && rightInput.value.trim() ? 'active' : 'inbox')),
+            imageBlob: uploadedImages[0]?.blob || null,
+            imageName: uploadedImages[0]?.name || '',
+            answerImageBlob: uploadedAnswerImage?.blob || null,
+            answerImageName: uploadedAnswerImage?.name || '',
+          });
+          toast(
+            isArchiveOnly
+              ? `已仅存入${subj === 'math' ? '数学' : '物理'}原题与答案库（不占错题攻克水位）`
+              : masterCheck.checked
+                ? `已入模型错题库并置顶为「${rec.mistakeCardExt.leadModel || '当前模型'}」经典母题（${laneInfo.star} ${laneInfo.laneLabel}）`
+                : `已存入模型错题库（${laneInfo.star} ${laneInfo.laneLabel} · ${rec.mistakeCardExt.cardStatus === 'active' ? '攻克中' : '待整理'}）`,
+            'ok'
+          );
+          bus.emit('ledger:changed');
+          bus.emit('db:problems-changed');
+          close();
+        } catch (err) {
+          toast(err?.message || '建档失败', 'err');
+        }
+      };
+
+      const advancedFold = h(
+        'details',
+        { className: 'fold qc-advanced-fold', 'data-testid': 'qc-advanced-fold' },
+        h('summary', null, '展开详细归档项 ▾（配角接口 · 双链对照 · 触发词 · 经典母题）'),
+        h(
+          'div',
+          { className: 'fold-body stack', style: { gap: '10px', paddingLeft: '0' } },
+          h(
+            'div',
+            { className: 'qc-row-2' },
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '题名'), titleInput),
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '精准病灶枚举'), pathologySel)
+          ),
+          h(
+            'label',
+            { className: 'qc-master-toggle' },
+            masterCheck,
+            h('span', { className: 'qc-master-star' }, '★'),
+            h('span', null, h('strong', null, '设为本模型经典母题'), h('span', { className: 'qc-master-sub' }, '（置顶开启标准五步拆解法深度剖析）'))
+          ),
+          h('div', { className: 'field' }, h('span', { className: 'field-label' }, '配角关联接口（自动建轻量索引，不重复占水位）'), supHost),
+          h('label', { className: 'field' }, h('span', { className: 'field-label qc-err-label' }, '我当时想错了（惯性错路）'), wrongInput),
+          h('label', { className: 'field' }, h('span', { className: 'field-label qc-ok-label' }, '正确触发路径（破题第一刀）'), rightInput),
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '题干硬触发词（自动汇入触发词总表）'), sigInput),
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '逐行遮罩步骤（每行 1 步）'), stepsInput)
+        )
+      );
+
+      diagDetailHost.appendChild(
+        h(
+          'div',
+          { className: 'qc-subpanel stack' },
+          h('div', { className: 'field' }, h('span', { className: 'field-label' }, '结构拼装星级（定复习车道）'), starRow, lanePreview),
+          h(
+            'div',
+            { className: 'qc-row-2' },
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '识别薄弱点（主角模型）'), leadSel),
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '对应单点动作'), weakActionSel)
+          ),
+          h(
+            'div',
+            { className: 'field' },
+            h('span', { className: 'field-label' }, '原书完整解析 / 原始答案（选填 · 题库选题自动带入）'),
+            origAnswerInput,
+            h(
+              'div',
+              { className: 'row', style: { gap: '8px', marginTop: '6px', flexWrap: 'wrap' } },
+              answerImgInput,
+              h('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: () => answerImgInput.click() }, '+ 附原始答案图片'),
+              answerImgStatus
+            )
+          ),
+          h(
+            'label',
+            { className: 'qc-archive-only-toggle', 'data-testid': 'qc-archive-only-row' },
+            archiveOnlyCheck,
+            h('span', null, h('strong', null, '仅存入原题与答案库（暂不记错题）'), h('span', { className: 'qc-master-sub' }, ' · 收藏好题留档，不占错题攻克水位'))
+          ),
+          advancedFold,
+          h(
+            'div',
+            { className: 'qc-foot-actions' },
+            h('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: () => submitB('inbox') }, '暂存待整理'),
+            h('button', { type: 'button', className: 'btn btn-primary', 'data-testid': 'qc-b-submit', onClick: () => submitB() }, archiveOnlyCheck.checked ? '仅存入原题与答案库' : '存入模型错题库')
+          )
+        )
+      );
+    }
+
+    const engineBar = createEngineBar({
+      getRawText: () => stemInput.value.trim(),
+      onRunAi: async () => {
+        if (!stemInput.value.trim() && !uploadedImages.length) {
+          toast('请先拍照/传图或粘贴题干，再启动 AI 自动诊断', 'err');
+          return;
+        }
+        try {
+          const parts = [{ text: buildAiPreDiagPrompt(subj, stemInput.value.trim()) }];
+          for (const im of uploadedImages) {
+            const dataUrl = await blobToDataURL(im.blob);
+            const b64 = String(dataUrl).split(',')[1] || '';
+            parts.push({ inlineData: { mimeType: im.blob.type || 'image/jpeg', data: b64 } });
+          }
+          const res = await callGemini({
+            contents: [{ role: 'user', parts }],
+            responseMimeType: 'application/json',
+            temperature: 0.2,
+          });
+          if (!res.ok) throw new Error(res.error || 'AI 请求失败');
+          const parsed = parseScienceDiagnosisJson(res.raw);
+          if (!parsed.ok) throw new Error(parsed.error);
+          applyParsedScience(parsed.data);
+          toast(`AI 已预判归口「${parsed.data.category}」与 ★${parsed.data.difficulty} 车道，确认后即可入库`, 'ok');
+        } catch (err) {
+          toast(`AI 诊断失败：${err?.message || err}`, 'err');
+        }
+      },
+      onApplyNoApiJson: (raw) => {
+        const parsed = parseScienceDiagnosisJson(raw);
+        if (!parsed.ok) {
+          toast(parsed.error, 'err');
+          return;
+        }
+        applyParsedScience(parsed.data);
+        toast(`已自动回填诊断结果（归口 ${parsed.data.category} · ★${parsed.data.difficulty}）`, 'ok');
+      },
+      onManualFocus: () => {
+        if (diagCategory === 'A') qInputA.focus();
+        else if (diagCategory === 'B') leadSel.focus();
+        else noteInputC.focus();
+      },
+    });
+
+    const sourceTabs = createSourceTabs(() => {
+      renderSourceArea();
+    });
+
+    renderSourceArea();
+    renderDiagCards();
+    renderDiagDetail();
+
+    bodyHost.appendChild(
+      h(
+        'div',
+        { className: 'qc-pane stack' },
+        sourceTabs,
+        sourceAreaHost,
+        engineBar,
+        h('div', { className: 'qc-section-cap' }, '精准诊断归口（AI 自动预判，随时可手动点改）'),
+        diagCardsHost,
+        diagDetailHost
+      )
+    );
+  }
+
+  /* ==================== 文言文智能录入工作台 ==================== */
+  function renderClassicalWorkbench() {
+    let analyzedDoc = null;
+    let candidatePoints = [];
+    let selectedStructureKey = ''; // 未诊断前默认空值，显示「待 AI 自动判定（亦可手动选择）」
+    let parsedBoneProfile = null;
+    const checkedIdx = new Set();
+
+    const titleInput = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-cl-title',
+      placeholder: '篇目标题（AI 自动判定，亦可手动修改）',
+    });
+    const sourceInput = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-cl-source',
+      placeholder: '出处 / 试卷来源（选填）',
+    });
+    const rawTextarea = h('textarea', {
+      className: 'textarea qc-textarea',
+      rows: 4,
+      'data-testid': 'qc-cl-raw',
+      placeholder: '粘贴文言文原文（支持含页码注释、材料一二或随篇选择题，运行时自动清洗）',
+    });
+    const thesisInput = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-cl-thesis',
+      placeholder: '全篇总论点（AI 自动提炼，可微调）',
+    });
+    const threadInput = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-cl-thread',
+      placeholder: '全篇行文脉络（起笔 → 中段 → 结尾，可微调）',
+    });
+
+    const structureSel = h(
+      'select',
+      {
+        className: 'select',
+        'data-testid': 'qc-cl-structure-model',
+        onChange: () => {
+          selectedStructureKey = structureSel.value;
+          if (analyzedDoc) renderPreview();
+        },
+      },
+      h('option', { value: '', selected: true }, '待 AI 自动判定（亦可手动选择）'),
+      ...CLASSICAL_STRUCTURE_MODELS.map((m) => h('option', { value: m.key }, m.label))
+    );
+
+    const sourceAreaHost = h('div', { className: 'qc-source-area' });
+    const previewHost = h('div', { className: 'qc-cl-preview', 'data-testid': 'qc-cl-preview' });
+
+    function runCleanAndFilter(presetPoints = [], overrideModelKey = '') {
+      const raw = rawTextarea.value.trim();
+      if (!raw) {
+        toast('请先粘贴文言原文或从文档库选取一篇', 'err');
+        return;
+      }
+      analyzedDoc = parseClassicalStudyDocument(raw, presetPoints);
+      if (!titleInput.value.trim()) {
+        titleInput.value = analyzedDoc.sourceLine || analyzedDoc.paragraphs[0]?.slice(0, 14) || '文言文精读篇目';
+      }
+      if (!sourceInput.value.trim() && analyzedDoc.sourceLine) {
+        sourceInput.value = analyzedDoc.sourceLine;
+      }
+      const inferredModel = inferClassicalStructureModel({
+        title: titleInput.value,
+        thesis: thesisInput.value,
+        rawText: raw,
+        structureModel: overrideModelKey || selectedStructureKey,
+      });
+      selectedStructureKey = inferredModel.key;
+      structureSel.value = selectedStructureKey;
+
+      const blocks = buildLayeredClassicalBlocks(analyzedDoc);
+      const layers = blocks.filter((b) => b.kind === 'layer');
+      if (!thesisInput.value.trim() && layers.length) {
+        const firstSent = (layers[0].text.split(/[。！？]/)[0] || '').trim();
+        thesisInput.value = firstSent ? `${firstSent}。` : `${inferredModel.shortLabel}主旨`;
+      }
+      if (!threadInput.value.trim() && layers.length) {
+        threadInput.value = layers
+          .slice(0, 4)
+          .map((ly, i) => `第${i + 1}层·${(ly.text.split(/[，。！？]/)[0] || '').slice(0, 10)}`)
+          .join(' → ');
+      }
+
+      candidatePoints = filterClassicalWhiteZoneCorePoints(raw, presetPoints, { minCount: 5, maxCount: 8 });
+      checkedIdx.clear();
+      candidatePoints.forEach((_, idx) => checkedIdx.add(idx));
+      renderPreview();
+    }
+
+    function applyClassicalJson(raw) {
+      const res = parseClassicalDiagnosisJson(raw, rawTextarea.value.trim());
+      if (!res.ok) {
+        toast(res.error, 'err');
+        return;
+      }
+      const d = res.data;
+      if (d.title) titleInput.value = d.title;
+      if (d.source) sourceInput.value = d.source;
+      if (d.thesis) thesisInput.value = d.thesis;
+      if (d.thread) threadInput.value = d.thread;
+      if (d.boneProfile) parsedBoneProfile = d.boneProfile;
+      if (!rawTextarea.value.trim() && d.points.length) {
+        rawTextarea.value = d.points.map((p) => p.sentence).filter(Boolean).join('\n\n') || d.thesis || d.title;
+      }
+      runCleanAndFilter(d.points, d.structureModel);
+      toast(`已自动回填：论证母模「${d.structureModelLabel}」+ ${candidatePoints.length} 个白区核心考点`, 'ok');
+    }
+
+    const CAT_LABELS = { shici: '实词', huoyong: '活用', syntax: '句式', xuci: '虚词' };
+
+    function renderPreview() {
+      clear(previewHost);
+      if (!analyzedDoc) return;
+      const blocks = buildLayeredClassicalBlocks(analyzedDoc);
+      const layers = blocks.filter((b) => b.kind === 'layer');
+      const curModel = CLASSICAL_STRUCTURE_MODELS.find((m) => m.key === selectedStructureKey) || inferClassicalStructureModel({ title: titleInput.value, rawText: rawTextarea.value });
+
+      // 补录一个核心考点的轻量化行内表单
+      const addTermIn = h('input', { type: 'text', className: 'input', placeholder: '新增考点字词（如：率）', 'data-testid': 'qc-cl-add-term' });
+      const addMeanIn = h('input', { type: 'text', className: 'input', placeholder: '释义（如：全都）', 'data-testid': 'qc-cl-add-mean' });
+      const addPointRow = h(
+        'div',
+        { className: 'qc-cl-add-point-row' },
+        addTermIn,
+        addMeanIn,
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'btn btn-soft btn-sm',
+            'data-testid': 'qc-cl-add-point-btn',
+            onClick: () => {
+              const t = addTermIn.value.trim();
+              const m = addMeanIn.value.trim();
+              if (!t || !m) {
+                toast('请填写字词与释义后再添加', 'info');
+                return;
+              }
+              const nextIdx = candidatePoints.length;
+              candidatePoints.push({
+                term: t,
+                category: 'shici',
+                sentence: analyzedDoc.paragraphs[0] || '',
+                meaning: m,
+                misconception: '',
+              });
+              checkedIdx.add(nextIdx);
+              renderPreview();
+            },
+          },
+          '+ 增补'
+        )
+      );
+
+      // 预览块 ①：AI 自动判定的篇目标题 / 论证母模 / 全篇总论点与各层结构预览（可手动微调）
+      const structPreviewBlock = h(
+        'div',
+        { className: 'qc-cl-preview-block is-structure stack', 'data-testid': 'qc-cl-structure-preview' },
+        h(
+          'div',
+          { className: 'row-between', style: { flexWrap: 'wrap', gap: '6px' } },
+          h('strong', { style: { color: 'var(--pine)' } }, '① 行文结构诊断预览（入文言文精读库 · 同结构归类）'),
+          h('span', { className: 'qc-meta-pill is-green', 'data-testid': 'qc-cl-model-badge' }, curModel.label)
+        ),
+        h(
+          'div',
+          { className: 'qc-preview-meta' },
+          h('span', { className: 'qc-meta-pill' }, `篇名：${titleInput.value.trim() || '待填写'}`),
+          h('span', { className: 'qc-meta-pill is-green' }, `纯净正文切分为 ${layers.length} 个意群层`),
+          analyzedDoc.exercises.length
+            ? h('span', { className: 'qc-meta-pill' }, `已剥离 ${analyzedDoc.exercises.length} 道随篇习题`)
+            : null
+        ),
+        h('label', { className: 'field' }, h('span', { className: 'field-label' }, '全篇总论点（可微调）'), thesisInput),
+        h('label', { className: 'field' }, h('span', { className: 'field-label' }, '全篇行文脉络（可微调）'), threadInput),
+        h(
+          'div',
+          { className: 'qc-cl-layer-list', 'data-testid': 'qc-cl-layers-preview' },
+          ...layers.slice(0, 6).map((ly, i) => {
+            const an = deriveLayerStructureAnalysis(ly.text, i, layers.length);
+            return h(
+              'div',
+              { className: 'qc-cl-layer-row' },
+              h('span', { className: 'qc-cl-layer-no' }, `第 ${i + 1} 层`),
+              h('span', { className: 'qc-cl-layer-core' }, an.core || ly.text.slice(0, 42))
+            );
+          })
+        )
+      );
+
+      // 预览块 ②：白区过滤筛出的 5~8 个核心考点勾选清单（支持勾选增删，入认知自测本·语文 + 当天快刷 + 4 轮记忆）
+      const pointsPreviewBlock = h(
+        'div',
+        { className: 'qc-cl-preview-block is-points stack', 'data-testid': 'qc-cl-points-preview' },
+        h(
+          'div',
+          { className: 'row-between', style: { flexWrap: 'wrap', gap: '6px' } },
+          h('strong', { style: { color: 'var(--amber-ink-deep, #9A5B13)' } }, `② 核心考点勾选清单（已选 ${checkedIdx.size} / ${candidatePoints.length} · 入认知自测本 + 当天快刷 + 4 轮记忆）`),
+          h('span', { className: 'qc-meta-pill is-amber' }, '白区过滤已剔除人名/地名/官职')
+        ),
+        h(
+          'div',
+          { className: 'qc-point-checklist' },
+          ...candidatePoints.map((pt, idx) => {
+            const cb = h('input', {
+              type: 'checkbox',
+              checked: checkedIdx.has(idx),
+              'data-testid': 'qc-cl-point-cb',
+              onChange: () => {
+                if (cb.checked) checkedIdx.add(idx);
+                else checkedIdx.delete(idx);
+                renderPreview();
+              },
+            });
+            return h(
+              'div',
+              { className: 'qc-point-row' },
+              h(
+                'label',
+                { className: 'qc-point-row-main' },
+                cb,
+                h('strong', { className: 'qc-point-term' }, pt.term),
+                h('span', { className: 'qc-point-cat' }, CAT_LABELS[pt.category] || '实词'),
+                h('span', { className: 'qc-point-mean' }, pt.meaning)
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn-ghost btn-sm qc-point-del',
+                  'aria-label': `移除考点 ${pt.term}`,
+                  onClick: () => {
+                    candidatePoints.splice(idx, 1);
+                    const nextChecked = new Set();
+                    for (const c of checkedIdx) {
+                      if (c < idx) nextChecked.add(c);
+                      else if (c > idx) nextChecked.add(c - 1);
+                    }
+                    checkedIdx.clear();
+                    nextChecked.forEach((c) => checkedIdx.add(c));
+                    renderPreview();
+                  },
+                },
+                '移除'
+              )
+            );
+          })
+        ),
+        addPointRow
+      );
+
+      previewHost.appendChild(h('div', { className: 'qc-cl-dual-preview stack' }, structPreviewBlock, pointsPreviewBlock));
+    }
+
+    function renderSourceArea() {
+      clear(sourceAreaHost);
+      if (sourceMode === 'bank') {
+        sourceAreaHost.appendChild(
+          createDocLibraryPicker({
+            onPicked: ({ title, source, rawText, presetExtraction }) => {
+              titleInput.value = title;
+              sourceInput.value = source;
+              rawTextarea.value = rawText;
+              sourceMode = 'upload';
+              renderSourceArea();
+              runCleanAndFilter(presetExtraction?.points || []);
+            },
+          })
+        );
+      } else {
+        sourceAreaHost.appendChild(createUploadDropBox({ textareaEl: rawTextarea }));
+      }
+    }
+
+    const engineBar = createEngineBar({
+      getRawText: () => rawTextarea.value.trim(),
+      onRunAi: async () => {
+        if (!rawTextarea.value.trim() && !uploadedImages.length) {
+          toast('请先拍照/传图或粘贴文言原文', 'err');
+          return;
+        }
+        try {
+          const parts = [{ text: buildClassicalCapturePrompt(rawTextarea.value.trim()) }];
+          for (const im of uploadedImages) {
+            const dataUrl = await blobToDataURL(im.blob);
+            parts.push({ inlineData: { mimeType: im.blob.type || 'image/jpeg', data: String(dataUrl).split(',')[1] || '' } });
+          }
+          const res = await callGemini({
+            contents: [{ role: 'user', parts }],
+            responseMimeType: 'application/json',
+            temperature: 0.2,
+          });
+          if (!res.ok) throw new Error(res.error || 'AI 诊断失败');
+          applyClassicalJson(res.raw);
+        } catch (err) {
+          toast(`AI 诊断失败，已改用本地白区过滤：${err?.message || err}`, 'info');
+          if (rawTextarea.value.trim()) runCleanAndFilter();
+        }
+      },
+      onApplyNoApiJson: applyClassicalJson,
+      onManualFocus: () => {
+        if (rawTextarea.value.trim()) runCleanAndFilter();
+        else titleInput.focus();
+      },
+    });
+
+    const saveClassical = async () => {
+      const raw = rawTextarea.value.trim();
+      if (!raw) {
+        toast('请先粘贴或从文档库选取文言文正文', 'err');
+        return;
+      }
+      if (!analyzedDoc) runCleanAndFilter();
+      const selectedPts = candidatePoints
+        .filter((_, idx) => checkedIdx.has(idx))
+        .map((pt) => ({
+          category: pt.category || 'shici',
+          term: pt.term,
+          sentence: pt.sentence || analyzedDoc.paragraphs[0] || '',
+          prompt: `请说出「${pt.term}」在此句中的意思（或翻译）`,
+          meaning: pt.meaning,
+          misconception: pt.misconception || '',
+        }));
+
+      try {
+        const finalModel =
+          selectedStructureKey ||
+          inferClassicalStructureModel({
+            title: titleInput.value.trim(),
+            thesis: thesisInput.value.trim(),
+            rawText: raw,
+          }).key;
+        const passage = await saveClassicalPassage(
+          {
+            title: titleInput.value.trim() || '文言文精读篇目',
+            source: sourceInput.value.trim(),
+            structureModel: finalModel,
+            thesis: thesisInput.value.trim(),
+            thread: threadInput.value.trim(),
+            boneProfile: parsedBoneProfile || undefined,
+            summary: `全篇共 ${buildLayeredClassicalBlocks(analyzedDoc).filter((b) => b.kind === 'layer').length} 个行文层次`,
+            whiteZoneNote: '已自动过滤人名、地名、官职与浅白词',
+            points: selectedPts,
+            questionTraps: [],
+          },
+          { rawText: raw }
+        );
+        bus.emit('db:classical-changed');
+        bus.emit('ledger:changed');
+        toast(`已存入《${passage.title}》（收录 ${(passage.pointIds || selectedPts).length} 个核心考点，同步进当天快刷与认知自测本）`, 'ok');
+        close();
+        location.hash = `#/read/study?id=${encodeURIComponent(passage.id)}`;
+      } catch (err) {
+        toast(`保存失败：${err?.message || err}`, 'err');
+      }
+    };
+
+    const sourceTabs = createSourceTabs(() => renderSourceArea());
+    renderSourceArea();
+
+    bodyHost.appendChild(
+      h(
+        'div',
+        { className: 'qc-pane stack' },
+        sourceTabs,
+        sourceAreaHost,
+        engineBar,
+        h(
+          'div',
+          { className: 'qc-row-2' },
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '篇目标题'), titleInput),
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '论证母模判定'), structureSel)
+        ),
+        h('label', { className: 'field' }, h('span', { className: 'field-label' }, '出处（选填）'), sourceInput),
+        h(
+          'div',
+          { className: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-soft btn-sm',
+              'data-testid': 'qc-cl-analyze',
+              onClick: () => runCleanAndFilter(),
+            },
+            '白区筛考点 · 判定母模 · 生成结构层'
+          )
+        ),
+        previewHost,
+        h(
+          'div',
+          { className: 'qc-foot-actions' },
+          h('button', { type: 'button', className: 'btn btn-primary', 'data-testid': 'qc-cl-submit', onClick: saveClassical }, '存入精读库并打开 →')
+        )
+      )
+    );
+  }
+
+  /* ==================== 现代文智能录入工作台 ==================== */
+  function renderModernWorkbench() {
+    let annotations = [];
+
+    const titleInput = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-mod-title',
+      placeholder: '文章标题（如：《故都的秋》或模考散文）',
+    });
+    const sourceInput = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'qc-mod-source',
+      placeholder: '作者 / 出处（选填）',
+    });
+    const rawTextarea = h('textarea', {
+      className: 'textarea qc-textarea',
+      rows: 4,
+      'data-testid': 'qc-mod-raw',
+      placeholder: '粘贴整篇现代文（完整保留自然段，可提取反常识与妙句、平话还原与精读注解）',
+    });
+
+    const sourceAreaHost = h('div', { className: 'qc-source-area' });
+    const annListHost = h('div', { className: 'qc-mod-anns stack' });
+
+    function addQuote(quote, { kind = 'anomaly', plainRewrite = '', comment = '', anomalyCode = '' } = {}) {
+      const clean = String(quote || '').trim();
+      if (clean.length < 4) return;
+      if (annotations.some((a) => a.quote === clean)) return;
+      annotations.push({
+        id: `qma-${Date.now().toString(36)}-${annotations.length + 1}`,
+        quote: clean,
+        kind: kind === 'anomaly' ? 'anomaly' : 'gem',
+        anomalyCode,
+        plainRewrite,
+        comment,
+      });
+      renderAnnList();
+    }
+
+    function applyModernJson(raw) {
+      const cleaned = String(raw || '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+      try {
+        const start = cleaned.indexOf('[');
+        const end = cleaned.lastIndexOf(']');
+        const arr = JSON.parse(cleaned.slice(start, end + 1));
+        if (!Array.isArray(arr) || !arr.length) throw new Error('空数组');
+        for (const it of arr) {
+          if (it?.quote) addQuote(it.quote, it);
+        }
+        toast(`已自动回填 ${arr.length} 句反常识 / 妙句及平话还原`, 'ok');
+      } catch {
+        toast('现代文 JSON 数组解析失败，请检查粘贴内容', 'err');
+      }
+    }
+
+    function renderAnnList() {
+      clear(annListHost);
+      if (!annotations.length) {
+        annListHost.appendChild(h('div', { className: 'qc-hint' }, '可点击上方「AI 自动诊断」「免 API 助手」或下方「本地初筛」，也可直接在文本框拖选句子标注。'));
+        return;
+      }
+      annotations.forEach((ann, i) => {
+        annListHost.appendChild(
+          h(
+            'div',
+            { className: 'qc-mod-ann-item' },
+            h(
+              'div',
+              { className: 'row-between', style: { gap: '8px' } },
+              h('span', { className: `qc-meta-pill${ann.kind === 'anomaly' ? ' is-amber' : ' is-green'}` }, ann.kind === 'anomaly' ? '反常识' : '妙句'),
+              h(
+                'div',
+                { className: 'row', style: { gap: '8px' } },
+                h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => { annotations.splice(i, 1); renderAnnList(); } }, '移除')
+              )
+            ),
+            h('div', { className: 'qc-mod-quote' }, `「${ann.quote}」`),
+            ann.plainRewrite ? h('div', { className: 'qc-hint', style: { margin: 0 } }, `【平话还原】${ann.plainRewrite}`) : null,
+            ann.comment ? h('div', { className: 'qc-hint', style: { margin: 0 } }, `【精读注解】${ann.comment}`) : null
+          )
+        );
+      });
+    }
+
+    function renderSourceArea() {
+      clear(sourceAreaHost);
+      if (sourceMode === 'bank') {
+        sourceAreaHost.appendChild(
+          createDocLibraryPicker({
+            onPicked: ({ title, source, rawText }) => {
+              titleInput.value = title;
+              sourceInput.value = source;
+              rawTextarea.value = rawText;
+              sourceMode = 'upload';
+              renderSourceArea();
+            },
+          })
+        );
+      } else {
+        sourceAreaHost.appendChild(createUploadDropBox({ textareaEl: rawTextarea }));
+      }
+    }
+
+    const engineBar = createEngineBar({
+      getRawText: () => rawTextarea.value.trim(),
+      onRunAi: async () => {
+        const text = rawTextarea.value.trim();
+        if (!text && !uploadedImages.length) {
+          toast('请先拍照/传图或粘贴现代文正文', 'err');
+          return;
+        }
+        try {
+          const parts = [{ text: buildModernPreScreenPrompt(text) }];
+          for (const im of uploadedImages) {
+            const dataUrl = await blobToDataURL(im.blob);
+            parts.push({ inlineData: { mimeType: im.blob.type || 'image/jpeg', data: String(dataUrl).split(',')[1] || '' } });
+          }
+          const res = await callGemini({
+            contents: [{ role: 'user', parts }],
+            responseMimeType: 'application/json',
+            temperature: 0.3,
+          });
+          if (!res.ok) throw new Error(res.error || 'AI 诊断失败');
+          applyModernJson(res.raw);
+        } catch {
+          const localHits = suggestModernHighlightsLocal(text, 4);
+          localHits.forEach((item) => addQuote(item.quote, item));
+          toast(`已使用本地初筛提取 ${localHits.length} 句反常识 / 妙句`, 'ok');
+        }
+      },
+      onApplyNoApiJson: applyModernJson,
+      onManualFocus: () => titleInput.focus(),
+    });
+
+    const saveModern = () => {
+      const text = rawTextarea.value.trim();
+      if (!text) {
+        toast('请先粘贴或选取现代文正文', 'err');
+        return;
+      }
+      const essay = createModernEssay({
+        title: titleInput.value.trim(),
+        source: sourceInput.value.trim(),
+        rawText: text,
+        annotations,
+      });
+      upsertModernEssay(essay);
+      bus.emit('ledger:changed');
+      toast(`已存入现代文《${essay.title}》（保留 ${essay.paragraphs.length} 段）`, 'ok');
+      close();
+      location.hash = `#/read/study?layer=modern&essayId=${encodeURIComponent(essay.id)}`;
+    };
+
+    const sourceTabs = createSourceTabs(() => renderSourceArea());
+    renderSourceArea();
+    renderAnnList();
+
+    bodyHost.appendChild(
+      h(
+        'div',
+        { className: 'qc-pane stack' },
+        sourceTabs,
+        sourceAreaHost,
+        engineBar,
+        h(
+          'div',
+          { className: 'qc-row-2' },
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '文章标题'), titleInput),
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '作者 / 出处'), sourceInput)
+        ),
+        h(
+          'div',
+          { className: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-soft btn-sm',
+              'data-testid': 'qc-mod-prescreen',
+              onClick: () => {
+                const text = rawTextarea.value.trim();
+                if (!text) { toast('请先粘贴现代文正文', 'err'); return; }
+                const hits = suggestModernHighlightsLocal(text, 4);
+                hits.forEach((it) => addQuote(it.quote, it));
+                toast(`已初筛 ${hits.length} 句反常识 / 妙句`, 'ok');
+              },
+            },
+            '本地快速初筛反常 / 妙句'
+          )
+        ),
+        annListHost,
+        h(
+          'div',
+          { className: 'qc-foot-actions' },
+          h('button', { type: 'button', className: 'btn btn-primary', 'data-testid': 'qc-mod-submit', onClick: saveModern }, '存入并打开现代文精读室 →')
+        )
+      )
+    );
+  }
+
+  function renderBody() {
+    clear(bodyHost);
+    if (activeSubjectTab === 'classical') {
+      renderClassicalWorkbench();
+      return;
+    }
+    if (activeSubjectTab === 'modern') {
+      renderModernWorkbench();
+      return;
+    }
+    renderScienceWorkbench();
+  }
+
+  const onPaste = async (e) => {
+    const items = e.clipboardData?.items || [];
+    const imgs = [];
+    for (const it of items) {
+      if (it.type && it.type.startsWith('image/')) {
+        const f = it.getAsFile();
+        if (f) imgs.push(f);
+      }
+    }
+    if (!imgs.length) return;
+    e.preventDefault();
+    await addUploadedFiles(imgs);
+    renderBody();
+    toast(`已粘贴图片（当前 ${uploadedImages.length}/2 张）`, 'ok');
+  };
+
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+  };
+
+  const modal = h(
+    'div',
+    {
+      className: 'modal qc-modal qc-workbench-modal',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': '智能录入台',
+      'data-testid': 'quick-capture-modal',
+    },
+    h(
+      'div',
+      { className: 'modal-head qc-head' },
+      h(
+        'div',
+        null,
+        h('h3', { className: 'modal-title' }, '智能录入台'),
+        h('div', { className: 'qc-subtitle' }, '拍照传图或直选题库 · AI / 免 API 双引擎 · A / B / C 精准定轨')
+      ),
+      h('button', {
+        type: 'button',
+        className: 'btn btn-ghost btn-icon',
+        'aria-label': '关闭智能录入台',
+        html: icon('close'),
+        onClick: close,
+      })
+    ),
+    subjectBar,
+    h('div', { className: 'modal-body qc-modal-body' }, bodyHost)
+  );
+
+  function close() {
+    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('paste', onPaste);
+    revokeAllImages();
+    scrim.classList.remove('is-open');
+    modal.classList.remove('is-open');
+    activeClose = null;
+    setTimeout(() => {
+      scrim.remove();
+      wrap.remove();
+    }, 220);
+  }
+
+  activeClose = close;
+  scrim.addEventListener('click', close);
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('paste', onPaste);
+
+  renderSubjectBar();
+  renderBody();
+
+  wrap.appendChild(modal);
+  root.appendChild(scrim);
+  root.appendChild(wrap);
+  requestAnimationFrame(() => {
+    scrim.classList.add('is-open');
+    modal.classList.add('is-open');
+  });
+
+  return { close };
+}

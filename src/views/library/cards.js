@@ -7,13 +7,22 @@
  */
 import { h, clear } from '../../core/dom.js';
 import { db } from '../../core/db.js';
+import { bus } from '../../core/bus.js';
 import { renderRichText } from '../../core/tex.js';
 import { SUBJECTS, inferSubject, getSubjectLabel } from '../../core/schema.js';
 import { CARD_GROUPS, normalizeCardCategory, extractCardsFromProblem } from '../../core/knowledge-extract.js';
 import { RED_CATEGORIES, RED_CAT_MAP } from '../../core/classical.js';
 import { openCardsPrintModal } from '../../core/print-engine.js';
 import { excludeReserveDerived } from '../../core/review-enroll.js';
+import { buildCognitiveNotebookEntries } from '../../core/train-engine.js';
 import { toast } from '../../components/toast.js';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=2';
+
+const NOTEBOOK_SUBJECTS = [
+  { key: 'physics', label: '物理', desc: 'A · 概念公式' },
+  { key: 'math', label: '数学', desc: 'A · 概念公式' },
+  { key: 'chinese', label: '语文', desc: '文言核心考点' },
+];
 
 const CHINESE_SECTIONS = ['文言文', '现代文阅读', '写作', '古诗词'];
 
@@ -104,7 +113,7 @@ function inferPhysicsModel(prob) {
   return mods[0] || '物理模型';
 }
 
-export async function renderCardsTab(rootEl) {
+export async function renderCardsTab(rootEl, { rerender } = {}) {
   let [cards, problems, progresses, classicalPts] = await Promise.all([
     db.getAll('cards'),
     db.getAll('problems'),
@@ -140,27 +149,22 @@ export async function renderCardsTab(rootEl) {
     cards = excludeReserveDerived(cards, problems);
   }
 
-  // 1. 先按维度分（核心实词 / 词类活用 / 特殊句式 / 语法逻辑）
-  // 2. 词类活用按同种活用类型放一起（意动、使动、名作动、名作状等）；特殊句式按同种句式放一起（被动、宾语前置等）
-  // 3. 核心实词同一个字的不同用法集中放在一起
-  const shiciByTerm = new Map();
-  const nonShiciCards = [];
+  // 与顶栏角标共用 buildCognitiveNotebookEntries 单一真源，严格保证 物理+数学+语文 之和 === 顶栏角标数
+  const notebook = buildCognitiveNotebookEntries({ cards, problems, classicalPoints: classicalPts });
+  const sciCards = [...notebook.physicsCards, ...notebook.mathCards];
 
-  for (const pt of classicalPts) {
-    const dim = inferChineseClassicalDim(pt);
-    const cat = RED_CAT_MAP[pt.category] || RED_CAT_MAP.shici;
-    if (dim === '核心实词') {
-      const key = String(pt.term || '').trim();
-      if (!key) continue;
-      if (!shiciByTerm.has(key)) shiciByTerm.set(key, []);
-      shiciByTerm.get(key).push(pt);
-    } else {
-      const subType = dim === '词类活用' ? inferHuoyongSubtype(pt) : dim === '特殊句式' ? inferSyntaxSubtype(pt) : '语法逻辑';
-      nonShiciCards.push({
+  const classicalCards = notebook.chinesePoints
+    .map((pt) => {
+      const dim = inferChineseClassicalDim(pt);
+      const cat = RED_CAT_MAP[pt.category] || RED_CAT_MAP.shici;
+      const subType = dim === '词类活用' ? inferHuoyongSubtype(pt) : dim === '特殊句式' ? inferSyntaxSubtype(pt) : dim === '核心实词' ? '同词相邻' : '语法逻辑';
+      const term = String(pt.term || '').trim();
+      return {
         id: pt.id,
         isClassical: true,
         isGroupedWord: false,
         rawPts: [pt],
+        termSortKey: term,
         problemId: pt.passageId,
         problemTitle: pt.passageTitle || '文言文精读',
         subject: 'chinese',
@@ -169,61 +173,31 @@ export async function renderCardsTab(rootEl) {
         classicalTone: cat.tone,
         topic: '文言文',
         passageTitle: pt.passageTitle || '文言文精读',
-        q: `「${pt.term}」— ${pt.sentence}`,
-        a: `**正确**：${pt.meaning}${pt.misconception ? `\n**易错**：${pt.misconception}` : ''}`,
+        q: term ? `「${term}」— ${pt.sentence || term}` : String(pt.sentence || ''),
+        a: `**正确**：${pt.meaning || '—'}${pt.misconception ? `\n**易错**：${pt.misconception}` : ''}`,
         mastered: Boolean(pt.mastered),
-      });
-    }
-  }
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.category.localeCompare(b.category, 'zh-Hans-CN') ||
+        a.subType.localeCompare(b.subType, 'zh-Hans-CN') ||
+        a.termSortKey.localeCompare(b.termSortKey, 'zh-Hans-CN')
+    );
 
-  nonShiciCards.sort((a, b) => a.category.localeCompare(b.category, 'zh-Hans-CN') || a.subType.localeCompare(b.subType, 'zh-Hans-CN'));
-
-  const shiciCards = Array.from(shiciByTerm.entries()).map(([term, pts]) => {
-    const first = pts[0];
-    const multi = pts.length > 1;
-    const q = multi
-      ? `「${term}」\n` + pts.map((p, i) => `${i + 1}. ${p.sentence}`).join('\n')
-      : `「${term}」— ${first.sentence}`;
-    const a = multi
-      ? pts
-          .map((p, i) => `${i + 1}. **正确**：${p.meaning}${p.misconception ? ` ｜ **易错**：${p.misconception}` : ''}`)
-          .join('\n')
-      : `**正确**：${first.meaning}${first.misconception ? `\n**易错**：${first.misconception}` : ''}`;
-    return {
-      id: multi ? `cl-word-${term}` : first.id,
-      isClassical: true,
-      isGroupedWord: multi,
-      rawPts: pts,
-      problemId: first.passageId,
-      problemTitle: first.passageTitle || '文言文精读',
-      subject: 'chinese',
-      category: '核心实词',
-      subType: '同词集中',
-      classicalTone: 'red',
-      topic: '文言文',
-      passageTitle: first.passageTitle || '文言文精读',
-      q,
-      a,
-      mastered: pts.every((p) => Boolean(p.mastered)),
-    };
-  });
-
-  const classicalCards = [...shiciCards, ...nonShiciCards];
-
-  // 归一化每条卡片的 subject、维度(category)、专题板块(topic) 与 物理模型(model)
+  // 归一化每条理数卡片的 subject、维度(category)、专题板块(topic) 与 物理模型(model)
   cards = [
-    ...cards.map((c) => {
+    ...sciCards.map((c) => {
       const prob = probMap.get(c.problemId);
-      const subj = c.subject || inferSubject(prob);
-      const topic =
-        subj === 'physics'
+      const subj = c.subject;
+      const topic = !prob
+        ? (c.topic || c.leadModel || `${getSubjectLabel(subj)}综合`)
+        : subj === 'physics'
           ? inferPhysicsSection(prob)
-          : subj === 'math'
-            ? inferMathSection(prob)
-            : subj === 'chinese'
-              ? inferChineseSection(prob)
-              : (c.topic || prob?.data?.meta?.modules?.[0] || `${getSubjectLabel(subj)}综合`);
-      const model = subj === 'physics' ? inferPhysicsModel(prob) : null;
+          : inferMathSection(prob);
+      const model = subj === 'physics'
+        ? (prob ? inferPhysicsModel(prob) : (c.model || c.leadModel || null))
+        : (c.model || c.leadModel || null);
       return {
         ...c,
         subject: subj,
@@ -249,12 +223,16 @@ export async function renderCardsTab(rootEl) {
     }
   }
 
+  const hashQuery = typeof location !== 'undefined' ? String(location.hash || '').split('?')[1] || '' : '';
+  const initFilter = new URLSearchParams(hashQuery).get('filter') || '';
+
   const state = {
     subject: 'all',
     cat: '全部',
     topic: null,
     model: null,
     onlyWrong: false,
+    onlyMastered: initFilter === 'mastered',
     hideMastered: false,
     allOpen: false,
   };
@@ -272,6 +250,7 @@ export async function renderCardsTab(rootEl) {
     return cards.filter((c) => {
       if (state.subject !== 'all' && c.subject !== state.subject) return false;
       if (state.onlyWrong && !wrongProblemIds.has(c.problemId)) return false;
+      if (state.onlyMastered && !c.mastered) return false;
       if (state.hideMastered && c.mastered) return false;
       return true;
     });
@@ -316,7 +295,7 @@ export async function renderCardsTab(rootEl) {
   function renderFilters() {
     clear(subjBar);
     const subjItems = h('div', { className: 'chip-items' });
-    for (const s of SUBJECTS) {
+    for (const s of NOTEBOOK_SUBJECTS) {
       const n = cards.filter((c) => c.subject === s.key).length;
       subjItems.appendChild(
         chip(
@@ -334,11 +313,14 @@ export async function renderCardsTab(rootEl) {
         )
       );
     }
+    subjItems.appendChild(
+      h('span', { className: 'fchip is-dormant-chip', 'aria-disabled': 'true', title: '英语记忆轨筹备中' }, '英语', h('span', { className: 'fchip-n' }, '筹备中'))
+    );
     subjBar.appendChild(h('span', { className: 'chip-label' }, '学科'));
     subjBar.appendChild(subjItems);
 
     const pool = basePool();
-    const isClassicalSelected = state.subject === 'chinese' && state.topic === '文言文';
+    const isClassicalSelected = state.subject === 'chinese';
     const dimGroups = isClassicalSelected ? CHINESE_CLASSICAL_DIMS : CARD_GROUPS;
     const dimPool = pool.filter(
       (c) => matchTopic(c, state.topic) && (state.subject !== 'physics' || !state.model || c.model === state.model)
@@ -477,11 +459,23 @@ export async function renderCardsTab(rootEl) {
       },
     });
 
+    const onlyMasteredCb = h('input', {
+      type: 'checkbox',
+      checked: state.onlyMastered,
+      'data-testid': 'only-mastered-cb',
+      onChange: () => {
+        state.onlyMastered = onlyMasteredCb.checked;
+        if (state.onlyMastered) state.hideMastered = false;
+        render();
+      },
+    });
+
     const masteredCb = h('input', {
       type: 'checkbox',
       checked: state.hideMastered,
       onChange: () => {
         state.hideMastered = masteredCb.checked;
+        if (state.hideMastered) state.onlyMastered = false;
         render();
       },
     });
@@ -505,6 +499,7 @@ export async function renderCardsTab(rootEl) {
         h('label', { className: 'bank-selall' }, selAllCb, h('span', { 'data-testid': 'kp-sel-count' }, `全选（已选 ${picked.length} 条）`)),
         toggleAllBtn,
         h('label', { className: 'switch' }, wrongCb, h('span', { className: 'switch-track', 'aria-hidden': 'true' }), h('span', null, `仅错题 (${wrongProblemIds.size})`)),
+        h('label', { className: 'switch' }, onlyMasteredCb, h('span', { className: 'switch-track', 'aria-hidden': 'true' }), h('span', null, `仅已熟记 (${masteredN})`)),
         h('label', { className: 'switch' }, masteredCb, h('span', { className: 'switch-track', 'aria-hidden': 'true' }), h('span', null, '隐藏已熟记'))
       )
     );
@@ -530,7 +525,15 @@ export async function renderCardsTab(rootEl) {
           { className: 'card empty-card' },
           h('h2', null, '还没有提炼出知识点与公式'),
           h('p', null, '每录入或拆解一道题，系统会自动提炼「方法要点」「定义与公式」「题型结论与思想」归档到这里。'),
-          h('a', { href: '#/upload', className: 'btn btn-primary' }, '去教我做题')
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-primary',
+              onClick: () => openQuickCaptureModal({ initialMode: 'science', initialTab: 'A' }),
+            },
+            '+ 极速录入概念闪卡'
+          )
         )
       );
       return;
@@ -541,8 +544,22 @@ export async function renderCardsTab(rootEl) {
         h(
           'div',
           { className: 'card empty-card' },
-          h('h2', null, '当前筛选下暂无知识点'),
-          h('p', null, '试试切换「全部」分类或取消筛选条件。')
+          h('h2', null, state.onlyMastered ? '暂无已熟记词卡归档' : '当前筛选下暂无知识点'),
+          h('p', null, state.onlyMastered ? '在卡片中点击「标记已熟记」后会自动归档到这里。' : '试试切换「全部」分类或取消筛选条件。'),
+          state.onlyMastered
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn-outline',
+                  onClick: () => {
+                    state.onlyMastered = false;
+                    render();
+                  },
+                },
+                '查看全部认知自测本'
+              )
+            : null
         )
       );
       return;
@@ -651,15 +668,35 @@ export async function renderCardsTab(rootEl) {
             const metaBar = h(
               'div',
               { className: 'kp-ans-meta' },
-              h(
-                'a',
-                {
-                  href: c.isClassical ? `#/read/passage/${encodeURIComponent(c.problemId)}` : `#/learn/${encodeURIComponent(c.problemId)}`,
-                  className: 'kp-topic-pill',
-                  title: c.isClassical ? `跳转到来源篇目：${c.problemTitle}` : `跳转到来源原题：${c.problemTitle}`,
-                },
-                `${c.topic} ↗`
-              ),
+              c.isClassical
+                ? h(
+                    'a',
+                    {
+                      href: `#/read/study?id=${encodeURIComponent(c.problemId)}`,
+                      className: 'kp-topic-pill',
+                      title: `跳转到来源篇目：${c.problemTitle}`,
+                    },
+                    `${c.topic} ↗`
+                  )
+                : c.problemId
+                  ? h(
+                      'a',
+                      {
+                        href: `#/library/problem/${encodeURIComponent(c.problemId)}`,
+                        className: 'kp-topic-pill',
+                        title: `跳转到来源原题：${c.problemTitle}`,
+                      },
+                      `${c.topic} ↗`
+                    )
+                  : h(
+                      'a',
+                      {
+                        href: `#/library/bank?subject=${encodeURIComponent(c.subject || 'physics')}${c.leadModel ? `&model=${encodeURIComponent(c.leadModel)}` : ''}`,
+                        className: 'kp-topic-pill',
+                        title: `查看「${c.topic}」对应模型错题库`,
+                      },
+                      `${c.topic} ↗`
+                    ),
               h(
                 'button',
                 {
@@ -667,16 +704,23 @@ export async function renderCardsTab(rootEl) {
                   className: `kp-mini-btn${c.mastered ? ' is-done' : ''}`,
                   'data-testid': 'mastered-btn',
                   onClick: async () => {
-                    c.mastered = !c.mastered;
-                    if (c.isClassical && Array.isArray(c.rawPts)) {
-                      for (const rp of c.rawPts) {
-                        rp.mastered = c.mastered;
-                        await db.put('classicalPoints', rp);
+                    selfSaving = true;
+                    try {
+                      c.mastered = !c.mastered;
+                      if (c.isClassical && Array.isArray(c.rawPts)) {
+                        for (const rp of c.rawPts) {
+                          rp.mastered = c.mastered;
+                          await db.put('classicalPoints', rp);
+                        }
+                        bus.emit('db:classical-changed', { action: 'mastered' });
+                      } else {
+                        await db.put('cards', c);
                       }
-                    } else {
-                      await db.put('cards', c);
+                      bus.emit('ledger:changed');
+                      render();
+                    } finally {
+                      selfSaving = false;
                     }
-                    render();
                   },
                 },
                 c.mastered ? '✓ 已熟记' : '标记已熟记'
@@ -771,8 +815,32 @@ export async function renderCardsTab(rootEl) {
     renderGroups();
   }
 
+  let selfSaving = false;
+  let refreshTimer = null;
+  let disposed = false;
+  const scheduleReload = () => {
+    if (disposed || selfSaving || typeof rerender !== 'function') return;
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      if (!disposed) rerender();
+    }, 60);
+  };
+
+  const offs = [
+    bus.on('db:cards-changed', scheduleReload),
+    bus.on('db:classical-changed', scheduleReload),
+    bus.on('ledger:changed', scheduleReload),
+    bus.on('review:changed', scheduleReload),
+    bus.on('sync:merged', scheduleReload),
+  ];
+
   const filterPanel = h('div', { className: 'filter-panel' }, subjBar, topicBar, modelBar, catBar);
   rootEl.appendChild(h('div', { className: 'kp-page' }, filterPanel, toolbar, groupsWrap));
   render();
-  return () => {};
+  return () => {
+    disposed = true;
+    if (refreshTimer) clearTimeout(refreshTimer);
+    offs.forEach((off) => off());
+  };
 }

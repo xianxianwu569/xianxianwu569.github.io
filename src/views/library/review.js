@@ -8,6 +8,7 @@ import { db } from '../../core/db.js';
 import { bus } from '../../core/bus.js';
 import { SUBJECTS, inferSubject, getSubjectLabel, getTypeLabel } from '../../core/schema.js';
 import { isDue, isFinished, scheduleOf, getTotalRounds, fmtDate, OFFSETS_DAYS } from '../../core/review.js';
+import { TRACK_RETRIEVAL, getTrackOffsets, readExamSprintFromSettings, CONSECUTIVE_CLEAR_TARGET } from '../../core/dual-track-review.js';
 import {
   RED_CAT_MAP,
   CLASSICAL_OFFSETS,
@@ -168,7 +169,7 @@ export async function renderReviewTab(rootEl) {
           'span',
           { className: 'muted', style: { fontSize: '13px' } },
           finished
-            ? '🎉 四轮全部过关'
+            ? '四轮全部过关'
             : dueNow
               ? '今日待复习：盲考意思 / 翻译'
               : `下次复习：${fmtDate(pt.nextDue)}`
@@ -178,7 +179,7 @@ export async function renderReviewTab(rootEl) {
           { className: 'rv-actions' },
           rollbackBtn('classical', pt.id, round),
           finished
-            ? h('a', { href: `#/read/passage/${encodeURIComponent(pt.passageId)}`, className: 'btn btn-outline btn-sm' }, '回看原篇')
+            ? h('a', { href: `#/read/study?id=${encodeURIComponent(pt.passageId)}`, className: 'btn btn-outline btn-sm' }, '回看精读室')
             : h(
                 'button',
                 {
@@ -201,11 +202,15 @@ export async function renderReviewTab(rootEl) {
   function row(item, highlight) {
     if (item.kind === 'classical') return rowClassical(item, highlight);
     const { rev, rec, subject } = item;
-    const sched = scheduleOf(rev);
+    const isRetrieval = rev.reviewTrack === TRACK_RETRIEVAL;
+    const examSprint = readExamSprintFromSettings();
+    const offsets = isRetrieval ? getTrackOffsets(TRACK_RETRIEVAL, { examSprint }) : OFFSETS_DAYS;
+    const sched = scheduleOf(rev, { examSprint });
     const total = getTotalRounds(rev);
     const round = Math.min(rev.round || 0, total);
     const finished = isFinished(rev);
-    const dueNow = isDue(rev);
+    const dueNow = isDue(rev, Date.now(), { examSprint });
+    const consecutive = Number(rev.consecutivePasses) || 0;
     return h(
       'article',
       { className: `card rv-card${highlight ? ' is-due' : ''}`, dataset: { id: rec.id, subject }, 'data-testid': 'review-card' },
@@ -220,9 +225,11 @@ export async function renderReviewTab(rootEl) {
             { className: 'case-tags' },
             h('span', { className: 'pill pill-pine' }, getSubjectLabel(subject)),
             h('span', { className: 'pill' }, getTypeLabel(rec.type)),
-            rev.todayChecked ? h('span', { className: 'pill pill-pine' }, '✓ 当天认知卡已回顾') : null,
-            Array.isArray(rev.skippedRounds) && rev.skippedRounds.length ? h('span', { className: 'pill pill-pine' }, '第3天过关 · 直跳第15天') : null,
-            rev.r2Failed && !finished ? h('span', { className: 'pill pill-amber' }, '第3天曾错 · 走 7→15 天') : null,
+            isRetrieval ? h('span', { className: 'pill pill-pine' }, examSprint ? '检索轨 · 冲刺 1/7/15天' : '检索轨 · 1/7/30天') : null,
+            isRetrieval && !finished && consecutive > 0 ? h('span', { className: 'pill pill-amber' }, `连续独立全对 ${consecutive}/${CONSECUTIVE_CLEAR_TARGET}`) : null,
+            !isRetrieval && rev.todayChecked ? h('span', { className: 'pill pill-pine' }, '✓ 当天认知卡已回顾') : null,
+            !isRetrieval && Array.isArray(rev.skippedRounds) && rev.skippedRounds.length ? h('span', { className: 'pill pill-pine' }, '第3天过关 · 直跳第15天') : null,
+            !isRetrieval && rev.r2Failed && !finished ? h('span', { className: 'pill pill-amber' }, '第3天曾错 · 走 7→15 天') : null,
             rec.isDemo ? h('span', { className: 'pill pill-line' }, '公开示范题') : null
           ),
           h('h3', { className: 'rv-title' }, rec.title)
@@ -231,11 +238,13 @@ export async function renderReviewTab(rootEl) {
       ),
       h(
         'ol',
-        { className: 'rv-steps', 'aria-label': '4 轮复习排期', style: { gridTemplateColumns: `repeat(${OFFSETS_DAYS.length}, minmax(0, 1fr))` } },
+        { className: 'rv-steps', 'aria-label': isRetrieval ? '检索轨排期' : '4 轮复习排期', style: { gridTemplateColumns: `repeat(${offsets.length}, minmax(0, 1fr))` } },
         ...sched.map((ts, i) => {
           const isSkipped = Array.isArray(rev.skippedRounds) && rev.skippedRounds.includes(i);
           const state = i < round ? 'done' : i === round && !finished ? (dueNow ? 'due' : 'next') : 'future';
-          const dayLabel = i === 0 ? '第1天·思路' : `第${OFFSETS_DAYS[i]}天`;
+          const dayLabel = isRetrieval
+            ? (i === 0 ? '第1天·60s盲测' : i === 1 ? '第7天·整题验收' : `第${offsets[i]}天·抽查清出`)
+            : (i === 0 ? '第1天·思路' : `第${offsets[i]}天`);
           return h(
             'li',
             { className: `rv-step is-${state}` },
@@ -252,7 +261,7 @@ export async function renderReviewTab(rootEl) {
           'span',
           { className: 'muted', style: { fontSize: '13px' } },
           finished
-            ? '🎉 四轮全部过关'
+            ? '四轮全部过关'
             : dueNow
               ? (round === 0 ? '今日待复习：思路与知识点回顾' : '今日待复习：无剧透重测')
               : `下次复习：${fmtDate(rev.nextDue)}`
@@ -359,14 +368,32 @@ export async function renderReviewTab(rootEl) {
   host.appendChild(h('div', null, subjBar, bodyHost));
   render();
 
-  // 任何入口（5 秒提示条 / 详情页 / 卡片按钮）撤销打卡后，列表必须立即重绘；
+  // 任何入口（5 秒提示条 / 详情页 / 卡片按钮 / 顶栏极速录入 / 云端同步）变更后，列表立即重绘；
   // 闪卡舞台进行中时只刷新数据，避免打断当前盲考队列。
-  const offReview = bus.on('review:changed', async () => {
-    allItems = await loadAll();
-    if (!activeFlashcardItems) render();
-  });
+  let disposed = false;
+  let refreshTimer = null;
+  const scheduleReload = () => {
+    if (disposed) return;
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(async () => {
+      refreshTimer = null;
+      if (disposed) return;
+      allItems = await loadAll();
+      if (!disposed && !activeFlashcardItems) render();
+    }, 60);
+  };
+  const offs = [
+    bus.on('review:changed', scheduleReload),
+    bus.on('db:problems-changed', scheduleReload),
+    bus.on('db:reviews-changed', scheduleReload),
+    bus.on('db:classical-changed', scheduleReload),
+    bus.on('ledger:changed', scheduleReload),
+    bus.on('sync:merged', scheduleReload),
+  ];
 
   return () => {
-    offReview();
+    disposed = true;
+    if (refreshTimer) clearTimeout(refreshTimer);
+    offs.forEach((off) => off());
   };
 }

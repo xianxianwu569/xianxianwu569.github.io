@@ -34,6 +34,10 @@ const COMMON_FIELDS = [
   'inReview',
   'reviewStatus',
   'isReserve',
+  'reviewTrack',
+  'consecutivePasses',
+  'clearedReason',
+  'mastered',
 ];
 const PROBLEM_EXTRA = ['todayChecked', 'todayCheckedAt'];
 const CLASSICAL_EXTRA = ['day0Done'];

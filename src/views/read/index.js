@@ -138,7 +138,7 @@ export async function renderReadView(rootEl, { tab } = {}) {
               h(
                 'p',
                 null,
-                '当天快刷过关后自动排入「帮我梳理 → 4 轮过关复习 → 语文」（第 1 天 · 第 3 天对直跳第 15 天 / 错走 7、15 天）。'
+                '当天快刷过关后自动排入「4 轮过关复习 → 语文」（第 1 天 · 第 3 天对直跳第 15 天 / 错走 7、15 天）。'
               )
             ),
             h(
@@ -913,7 +913,7 @@ export async function renderReadView(rootEl, { tab } = {}) {
               h(
                 'div',
                 { className: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
-                h('a', { href: `#/read/passage/${encodeURIComponent(p.id)}`, className: 'btn btn-primary btn-sm', 'data-testid': 'cl-open-passage' }, day0Pending > 0 ? '查看排雷并当天快刷' : '查看排雷总结')
+                h('a', { href: `#/read/study?id=${encodeURIComponent(p.id)}`, className: 'btn btn-primary btn-sm', 'data-testid': 'cl-open-passage' }, day0Pending > 0 ? '进入精读室并当天快刷' : '打开语文精读室')
               ),
               h(
                 'button',
@@ -962,13 +962,14 @@ export async function renderReadView(rootEl, { tab } = {}) {
       'div',
       { className: 'page-head' },
       h('a', { href: '#/', className: 'back-link' }, h('span', { html: icon('arrowLeft'), style: { display: 'inline-flex' } }), '返回首页'),
+      h('a', { href: '#/read/study', className: 'btn btn-outline btn-sm', 'data-testid': 'cl-goto-study-room' }, '语文精读室'),
       h('a', { href: '#/library/review?subject=chinese', className: 'btn btn-outline btn-sm', 'data-testid': 'cl-goto-chinese-top' }, '4 轮复习 · 语文')
     ),
     h(
       'div',
       { className: 'lib-title' },
-      h('h1', null, '带我精读 · 文言文排雷'),
-      h('p', null, '拍照排查、挑选难点与当天快刷；刷完后第 1 / 3 / 7 / 15 天自动归入「帮我梳理 → 4 轮过关复习 → 语文」。')
+      h('h1', null, '文言文精读库'),
+      h('p', null, '拍照排查、挑选难点与当天快刷；刷完后第 1 / 3 / 7 / 15 天自动归入「4 轮过关复习 → 语文」。')
     ),
     tabBar,
     content

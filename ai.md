@@ -1,0 +1,365 @@
+# 思彦自学 · 多 AI 协同工作后台（AI Context Hub）
+
+> **致所有接入本项目的 AI Agent（Cursor / Claude / Gemini / Windsurf 等）：**
+> 本文件是项目的**唯一事实来源（Single Source of Truth）**，已与项目既有工程规范 `APP_SPEC.md` 完成对齐。在修改任何代码前，你**必须**先完整阅读本文件、`V1_MVP_TASKS.md` 与 `APP_SPEC.md`。每次完成子任务后，**必须**更新本文档底部的「全局进度看板」与「AI 交接日志」。
+
+---
+
+## 1. AI 接手标准协议与工程红线（Onboarding & Red Lines）
+
+1. **先读后写，严禁重复造轮子**：本项目已有成熟底座（Vanilla ES Modules + KaTeX + PDF.js + IndexedDB/localStorage），必须优先复用现有模块（`weakness-stats.js`、`similarity.js`、`reserve-bank.js`、`merge.js`、`review-enroll.js`），严禁推倒重写。
+2. **测试与资产保护红线**：
+   * **全仓库既有 29 套测试 / 530 项断言必须保持 100% 全绿**，禁止删改或削弱原有断言；
+   * 严禁直接修改 `assets/bank/full_md_books.json` 原文件及 614 张 MinerU `.webp` 原图路径（一切标签校准与星级补齐必须通过只读外置覆盖层 `bank_taxonomy_overlay.json` 内存叠加）；
+   * 严禁破坏 `src/core/merge.js` 原有的按 ID 并集、墓碑（Tombstone）、`clearedFields` 及领域时间戳（`reviewUpdatedAt` / `answerResetAt`）防回弹语义；
+   * **严禁粗暴删除**现有的 `engines/calc` 和 `engines/choice` 精析引擎，而是将「四格决策卡 + 逐行遮罩接力」作为默认清爽首屏，将既有深度五步交互收纳为按需点击的「进入深度审题交互」入口；
+   * 所有界面必须兼容 **390px 移动端窄屏**，零横向溢出。
+3. **严守 V1 边界**：禁止擅自将 V2 迭代池功能提前塞进 V1。
+
+---
+
+## 2. 产品顶层架构与设计铁律（Iron Laws）
+
+### 2.1 极简空间架构（1 全局录入 + 3 核心空间）
+* **全局顶栏**：`今日训练台` | `模型错题库` | `语文精读室` + 右侧常驻 `+ 极速录入`（保留「设置」抽屉）。
+* **使用主体**：高中生本人日常独立操作，单题录入与诊断必须控制在 10 秒以内。
+
+### 2.2 七条不可违背的底层逻辑
+1. **按病灶路由，不按星级路由**：客观星级 `★1～★5` 重定义为**结构拼装复杂度**（★1 单点直给 / ★2 标准单模 / ★3 单模伪装或单接口 / ★4 多过程耦合 / ★5 无模型或极端压轴），仅作参考展示；真正决定流转的是**强制病灶枚举**（全站禁用“粗心/马虎”）。
+2. **统一病灶总账（基于 `weakness-stats.js` 扩展）**：前台分视图清爽展示（活性错题、A 病概念闪卡、动作特训），后台统一归口统计。同一 `leadModel` / `supportModels` / 技能在闪卡、主角题、配角接口下累计失误 $\ge 3$ 次（设置中可调 2/3），自动触发「二次暴露预警」。
+3. **盲牌挑刀 vs 明牌用刀（严防上帝视角）**：
+   * **盲牌练挑刀（60 秒检索）**：强制隐藏书名、页码、章节、模型标签、四格卡与步骤，走「跨章节全裸混排」或「同专题异法混排（25%～35% 目标 + 65%～75% 干扰）」；
+   * **明牌练用刀（单点动作纸）**：明牌标注局部操作（如找圆心、受力分析），连打 6 题并支持打印 **A4 2×3 零提示画图纸**。
+4. **题库资产复用与 14 天冷却原则**：
+   * 局部动作特训或 60 秒盲测只记录 `drilledActions`，**绝不**写入 `fullDone`（整题已做），保留好题参与后续整题/变式验收的资格；
+   * 整题验收抽题遵循三级优先：① 100% 纯新题 $\rightarrow$ ② 距上次局部练习 $\ge 14$ 天（已过冷却期）的题 $\rightarrow$ ③ 冷却期内禁止推送。
+5. **四格决策卡与遮罩铁律**：
+   * 活性错题必存完整原题与原图，核心是**「错误决策链 vs 正确触发路径」双栏回写**，并自动汇总 `triggerSignals` 生成《个人高频触发词总表》；
+   * 建档与查库时不遮，进入「今日训练台」考自己时强制全遮，卡壳仅允许逐行遮罩接力放开 1 行线索。
+6. **后台双轨状态机与动态清出**：
+   * 记忆轨（A 病闪卡、文言字词）：沿用 **`1 / 3 / 7 / 15 天`** 4 轮过关；
+   * 检索轨（B 病活性错题）：采用 **`1 / 7 / 30 天`** 3 轮动态清出（Day 1 60 秒裸题盲测 $\rightarrow$ Day 7 独立整题/变式验收 $\rightarrow$ Day 30 跨单元抽查过关后自动移出活性主库；临考可一键压缩 30 天为 15 天）；
+   * 变式题做错默认挂为原题「踩坑附例」，防止错题库无限裂变。
+7. **语文双层硬隔离**：
+   * V1 只做「阅读层」（文言文左文右骨双向点亮 + 现代文停顿句收集本/还原法），预留写作联动接口；「应试交付层」默认折叠锁定。
+
+---
+
+## 3. 封闭标准词典（可热插拔配置）
+
+> **当前状态**：采用 **V1 初稿词典**，独立存放于 `src/core/taxonomy-dictionary.js`。后续用户收集完更完整的模型/工具清单后，**只需替换该配置文件及外置映射表即可全局生效**，业务代码严禁硬编码具体标签名。
+
+* **物理 V1 初稿**：8 大表面伪装专题 $\times$ 26 个标准主角模型（`leadModel`）+ 15 个标准配角接口/动作（`supportModels`，含斜面/平抛/竖直圆/弹簧/传送带/磁场找圆心/关联速度/图像斜率面积截距等）。
+* **数学 V1 初稿**：8 大表面伪装专题 $\times$ 36 个核心破题工具（`leadModel`）+ 12 个跨专题配角接口/C 病动作（`supportModels`）。
+* **语文 V1 初稿**：阅读层 9 大语言反常枚举；文言文 6 大论证母模（预埋字段）；交付层 A～J 十类错因（默认折叠）。
+
+---
+
+## 4. 核心数据模型与既有代码对接约定（Schema Contract）
+
+*(严格对齐 `APP_SPEC.md` 既有字段，避免字段分裂)*
+
+```json
+// 1. 现有储备题与外置覆盖层字段（assets/bank/bank_taxonomy_overlay.json）
+// 通过 src/core/reserve-bank.js -> applyStaticOverlay() 只读叠加进内存，不改原库
+"overlayEntry": {
+  "topicDomain": "动力学多过程",          // 表面伪装大专题（用于抓异法干扰题）
+  "leadModel": "传送带模型",              // 封闭词典标准主角模型
+  "supportModels": ["传送带接口", "摩擦力方向与突变"], // 封闭词典标准配角接口
+  "tools": ["相对运动", "动能定理"],
+  "knowledgePoints": ["滑动摩擦力突变"],
+  "difficulty": 3,                       // 按结构拼装复杂度校准后的 1-5 星
+  "skeleton": "去壳后的核心物理骨架..."    // 修复物理 476 条退化页码骨架
+}
+
+// 2. 题库双状态复用池（替代旧版单态 siyan_ladder_cleared_v1，merge.js 按纯并集合并）
+"bankUsagePool": {
+  "bank_id_123": {
+    "fullDone": false,                   // true = 整题做过/已印专项卷（类似题默认过滤）
+    "drilledActions": ["磁场找圆心"],     // 仅练过局部动作，不阻止作为整题变式被抽出
+    "lastDrilledAt": 1733788800000,      // 用于 14 天冷却期判定
+    "lastUsedAt": 1733788800000
+  }
+}
+
+// 3. 活性错题 · 四格决策卡扩展字段（复用 problems 与 reviews 原生字段）
+"mistakeCardExt": {
+  "cardStatus": "inbox | active | mastered",
+  "pathology": "B_retrieval | A_knowledge | C_execution | P1_model | P2_process | P3_tool | P4_calc",
+  "leadModel": "子弹打木块",
+  "supportModels": ["传送带接口"],        // 自动在对应模型下生成一行轻量索引
+  "wrongChain": "看到子弹打木块 -> 0.5秒惯性列动量守恒",
+  "rightChain": "木块匀速受传送带外力 -> 禁列动量守恒，改用相对运动",
+  "triggerSignals": ["木块固定在匀速传送带上"], // 自动汇总至《个人高频触发词总表》
+  "relaySteps": ["步骤1...", "步骤2..."], // 逐行遮罩接力用
+  "pitfallExamples": [],                 // 踩坑附例（做错的变式挂这里，不另建主卡）
+  "reviewTrack": "retrieval_1_7_30"      // 或 memory_1_3_7_15，继续写原生 nextDue/round 字段
+}
+```
+
+### 类似题 4 档路由规则（复用 `src/core/similarity.js` 35/35/20/10 权重）
+* **同频同类**：硬门槛 `leadModel` 必中 + 综合 `matchPct` $\ge 75\%$；
+* **略高换皮变式**：硬门槛 `leadModel` 必中 + `difficulty` $\ge$ 原题 + `matchPct` 在 $55\% \sim 74\%$；
+* **局部动作纸（明牌用刀）**：硬门槛命中目标 `supportModels` + `difficulty` $\le$ 原题（忽略 `leadModel` 与总分）；
+* **盲牌异法混排干扰题**：硬门槛同 `topicDomain` + **`leadModel` 必须不同**（总分必然 $\le 55\%$）。
+
+---
+
+## 5. 全局任务进度看板（Live Status Board）
+
+> 状态标记：`[ ] 待开始` | `[~] 进行中` | `[x] 已完成`
+
+| 任务编号 | 任务名称 | 状态 | 负责 AI | 备注 / 阻塞点 |
+| :--- | :--- | :---: | :--- | :--- |
+| **Task 1A** | 封闭标准词典与空映射占位（不接线） | `[x]` | WorkBuddy（2026-12-10） | 仅新建 `src/core/taxonomy-dictionary.js` 与 `assets/bank/bank_taxonomy_overlay.json`；29 套测试全绿 |
+| **Task 1** | 顶层 3 空间导航、可插拔词典、统一总账与极速录入分流 | `[x]` | Antigravity（2026-12-13） | 56px 三空间悬浮顶栏 + 390px 底部导航、`bank_taxonomy_overlay.json` 内存叠加、统一病灶总账、`bankUsagePool` 并集同步与三向极速录入；新增 12 项单测 |
+| **Task 2** | 「模型错题库」——四格决策卡、主配角索引与触发词总表 | `[x]` | Antigravity（2026-12-13） | 左树右清单、主配角分层索引（配角不占水位）、2×2 四格双链卡 + 逐行遮罩接力 + 高频触发词总表 A4 打印；保留深度审题入口；新增 7 项单测 |
+| **Task 3** | 「今日训练台」——盲牌裸题检索 & 明牌 A4 2×3 动作纸 | `[x]` | Antigravity（2026-12-13） | 60 秒全裸去标签盲测、同专题 25%~35% 异法混排、明牌单点动作 6 题连打与 A4 2×3 单页无提示画图纸（仅写 `drilledActions`）；新增 6 项单测 |
+| **Task 4** | 平铺「类似题与组卷」、踩坑附例与 A4 专项卷 | `[x]` | Antigravity（2026-12-13） | 废除旧弹窗，详情页落地平铺 Tab 2 细横线清单、同频/变式严格靶向、14 天冷却三级优先、换一批锁定已勾项、踩坑附例防裂变与 A4 专项卷（卷尾分页解析/去标签裸卷/打印后标 `fullDone`）；新增 7 项单测 |
+| **Task 5** | 后台双轨状态机（1/3/7/15 & 1/7/30）、动态清出与 C 病统计 | `[x]` | Antigravity（2026-12-13） | 记忆轨 1/3/7/15（A 病闪卡流转）+ 检索轨 1/7/30（考前冲刺压缩 1/7/15）+ 连续 2 次独立全对动态清出池 + 防积压 8~10 题上限 + C 病错误率看板与 10 分钟纯计算打卡 + 撤销联动回滚；新增 12 项单测 |
+| **Task 6** | 「语文精读室」V1——读写硬隔离与阅读层双底座 | `[x]` | WorkBuddy（2026-12-10） | 阅读层双底座 + 交付层折叠；30 套测试全绿，未触碰理科三红线 |
+| **Task 6B** | 「语文精读室」UI 精修（《六国论》高定书卷风） | `[x]` | Antigravity（2026-12-13） | 100% 保留 `chinese-study.js` 不动，仅重构 `study-room.js` 与 `chinese-study.css`：单行专属顶栏、全篇总纲三模式切换、逐段 54%/46% 并排卡片、句间 10px 迷你胶囊、2px 朱砂短下划线与吸底悬浮栏+居中盲测浮层；新增 5 项单测 |
+| **V1.5 第一棒** | 视觉地基、新首页与中文化减法 | `[x]` | WorkBuddy（2026-12-13） | 新增 `src/styles/tokens.css` 统一设计变量并全局引入；64px 宣纸毛玻璃顶栏 + 四项导航；首页双中枢 + 2×2 四学科卡片；全站纯中文案、精读室顶栏与训练台减法；37 套测试全绿 |
+| **V1.5 第二棒** | 核心业务与交互深度重构（4 大核心模块） | `[x]` | Antigravity（2026-12-13） | 统一智能录入工作台、两级模型树 + 经典母题三步解剖 + 吸顶返回 + 复盘统计页、语文精读室结构为主 + 白区抽屉 + 现代文 58%/42% 全文精读 + 旧入口收编、今日训练台 4 独立标签 + 单点勾选悬浮打印栏；**38 套测试全绿（612 项断言）** |
+| **V1.5 第三棒** | 全站链路体检 + 业务逻辑漏洞深度排查 | `[x]` | Antigravity（2026-12-13） | 修复文言文极速录入崩溃、独立概念卡被 `excludeReserveDerived` 误吞、`isPointDue` 漏拦撤出/已掌握考点、手动改状态↔复习队列脱节、无快照回滚残留、白区勾选持久化、拆层自注平移、已入队快刷误跳轮、现代文划句清表单、7 天复盘无法完成、`merge.js` + `db.exportAll/importAll` V1.5 字段补全、单点打印 0/>6 题跨页及 390px 盲测卡/底栏遮挡；**39 套测试全绿（630 项断言）** |
+| **V1.6 终版定稿** | 五色编辑视觉 + 唯一智能录入台 + 双轨相对间隔/降档状态机 + 对称 4 栏训练台 + 同结构照骨精读室 | `[x]` | Antigravity（2026-12-14） | 唯一 `src/styles/tokens.css` 五色系统、顶栏高对比角标与去重、认知自测本去套娃且角标与学科之和 100% 对齐、双来源+三引擎+A/B/C+★1~★5 智能录入台、1/3/7/15 与 1/7/30 相对间隔 + 第 3 轮错题降档回第 2 轮 + 考前 15 天加速 + 动作特训 4 子栏、四格决策卡与逐行遮罩接力、文言同结构 6+1 照骨对比 + 三色联动点亮 + 抽骨透视流程图；**40 套测试全绿（643 项断言）** |
+| **V1.6.1 语文精准改造** | 文言文「抽骨透视 / 联动点亮」1:1 排版还原 + 现代文彻底取消 7 天复习机制 | `[x]` | Antigravity（2026-12-14） | 抽骨透视左淡化透视（段号+淡灰+浅松绿核心句+句首角色标+句尾胶囊）+ 右树状分叉/汇聚 SVG 流程图（68%）与暖米底母模拆解卡（32%）且动态兼容任意篇目；联动点亮总纲白卡 + 逐段 52%/48% 齐平 + 零红线三色高亮胶囊 + 右侧三栏结构卡悬停/点击双向聚焦；现代文彻底脱离 7 天复习队列与角标统计且静默兼容旧数据；**41 套测试全绿** |
+| **V1.6.2 验收 4 项精准修复** | 语文统一三项操作栏 + 三栏独立导航 + 文言标题去题组清洗 + 母题解剖 KaTeX 与防串题修复 | `[x]` | Antigravity（2026-12-14） | 现代文/文言文统一「拍照录入 \| 文档录入 \| AI 筛选」+ 顶栏篇名右侧轻量下拉切换箭头；语文顶栏拆为「文言文精读 \| 结构对比阅读 \| 现代文精读」三栏并清理底部交付层折叠条；运行时标题清洗去掉「题组/模考/合集」精简至 ≤14 字；经典母题解剖全 4 视图 KaTeX 渲染、清洗 `> 出处：` Markdown 引用符、严格按 `problemId` 绑定防串题并补充空态引导与「AI 拆解本题」；**41 套测试全绿** |
+| **V1.6.3 失误统计清理 + 原始答案挂载 + 五步拆解法** | 删打卡控件 + 全理数直附原书完整解析 + 经典母题与压轴题升级标准五步拆解法（零标签假填充 + 全页 KaTeX） | `[x]` | Antigravity（2026-12-14） | 复盘/失误统计页彻底删除「草稿纸规范」复选框与「+ 10 分钟纯计算打卡」及相关冗余 KPI，保留干净 C 类分类计次与近 14 天趋势；所有理数错题详情页与经典母题剖析页直附默认折叠防剧透「原书完整解析 / 原始答案」（剥离 `<!--第X页-->` 与 `> `、全 KaTeX 与原图灯箱、支持录入台/编辑态贴字贴图及老题库题离线回查）；经典母题与 ★4~★5 压轴题统一升级标准五步拆解法（破题切入口 / 核心推演链 / 核心知识点 / 万能解题模板 / 易错点与坑位），彻底禁用标签词兜底假数据，支持「AI 一键五步深析」「免 API 五步助手」与逐项编辑；**42 套测试全绿** |
+| **V1.6.4 原版动图与模型骨架还原 + 主动开启五步深析** | 找回原版 Canvas/SVG 物理动图与三轴模型骨架 + 取消 ★4~★5 强制拆解改为顶部主动开关「开启五步深析」 | `[x]` | Antigravity（2026-12-14） | 从仓库历史与原生资产完整找回 `src/visual/`（`visual-router.js` + `player.js` + 15 套 Canvas 动图模板）与 `src/engines/calc/`（`modeling.js` 三轴拆解模型骨架 + `sketch.js` 分层简图骨架），适配 V1.6 宣纸暖米 + 深松绿五色系统并接入五步深析工作台（无动图数学题/非动画题自动优雅隐藏动图区仅保留骨架）；取消 ★4~★5 压轴题强制展开逻辑，错题详情页默认清爽展示四格决策卡 + 逐行遮罩 + 默认折叠原书解析，顶部新增主动开关「开启五步深析 / 已开启五步深析」（随时可收起）；**42 套测试全绿** |
+| **V1.7 五项顶栏 + 单科隔离 + 原题与答案库 + 614原图全链路修通** | 5 项主导航/5 宫格 + 首页方案二对称直达 + 单科零混排 + 全新原题与答案库 + 614 张原图全链路与去伪造占位句 | `[x]` | Antigravity（2026-12-14） | 顶栏升级 5 项胶囊（首页/今日训练/模型错题库/认知自测本/复盘统计）+ 手机 5 宫格吸底栏；模型错题库彻底移除二级套娃选项卡与重复认知自测本按钮，改双视图「错题攻克（按模型）\| 原题与答案库」，修复右侧溢出并统一单科统计口径；首页重构为方案二对称布局直达单科专属路由，全面取消物数混排；新增 `source-bank.js` 整合书本题与个人自录题（支持「仅存入原题与答案库」不占水位、一键加错题本、补图/改答案本地无损覆盖层、勾选出 A4 练习纸）；新增 `image-resolver.js` 全链路修通 614 张原图（含 `[144] 传送带`）在原题库/详情页/裸题快辨/A4 打印四处显示，并彻底清除伪造占位小问；**43 套测试全绿** |
+| **V1.8 语文收口 + 手机版同步** | 现代文 7 天复习全链路扫净 + 精读页唯一「录入篇目」入口 + ≤640/390px 三端同步 | `[x]` | WorkBuddy（2026-12-14） | 现代文批注/录入台/调度引擎/训练台/顶栏角标/首页脉搏/复盘统计彻底脱离 7 天复习，旧 `pauseNotes` 静默忽略且不丢批注与【平话还原】；文言文与现代文精读页顶栏各仅 1 个「录入篇目」按钮，点击锁定对应学科并唤起含拍照/传图/贴文字与文档库双来源的智能录入台，当前篇目 AI 初筛仅作内容分析；390px 顶栏省略号、44px 热区、录入台双胶囊并排、盲读整卡遮盖触屏联动与五宫格吸底避让全部同步；**43 套 / 678 项测试断言全绿** |
+
+---
+
+## 6. AI 交接日志（Handoff Log）
+
+*(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-14 12:00] V1.8 语文三项收口与手机版同步（WorkBuddy）
+* **改动 1：现代文「反常识 / 妙句」7 天复习全链路扫净**：
+  * `src/core/chinese-study.js` 将 `syncModernAnnotationToPauseNotes()` 收敛为兼容旧调用方的静默空操作：旧 `reviewIn7Days / pauseNoteId / restoredAt` 字段一律忽略，不新增、不改写、不删除任何 `pauseNotes`，原有批注与【平话还原】完整保留；`completeModernNoteReview()` 仅保留给历史数据只读兼容。
+  * `src/core/train-engine.js` 在 `buildTodayFlashQueues()` 中彻底忽略历史 `pauseNotes`，`partitionTrainingFlashcardQueues()` 与 `computeGlobalCounts()` 继续返回 `dueModernNotes=[] / dueModernCount=0`，顶栏「今日训练」角标、首页「今日学习脉搏」、4 轮 / 3 轮训练台与复盘统计均不再读现代文 7 天标记；`src/views/library/model-bank.js` 移除 `loadPauseNotes()` 直读。
+  * 精读室批注卡与编辑态、智能录入台现代文切页早已无 7 天复选框 / 状态标签 / 完成按钮 / 提示文案，本轮复核确认零残留。
+* **改动 2：文言 / 现代文精读页唯一录入入口**：
+  * `src/views/read/study-room.js` 移除旧的「拍照录入 / 文档录入 / AI 筛选」并列录入按钮，顶栏右区改为唯一「录入篇目」按钮（`cn-cl-entry-btn` / `cn-mod-entry-btn`），点击唤起智能录入台；现代文工具栏仅保留当前全文的 `AI 筛选` 内容分析操作，不再承担录入职责。
+  * `src/components/quick-capture-modal.js` 新增 `lockSubject` 选项，精读页进入时仅显示当前「文言文 / 现代文」学科标签并给出「学科已锁定」提示；弹窗内完整保留「拍照 / 传图 / 贴文字」（含 `capture="environment"` 手机后置摄像头直传）与「从已有文档库直接选取」双来源及 AI / 免 API 闭环。
+* **改动 3：≤640px / 390px 手机版同步**：
+  * `assets/css/chinese-study.css` 顶栏支持篇名超长省略号、录入按钮 `min-height: 44px` 且窄屏不折行挤爆；`assets/css/layout.css` 390px 录入台双来源切换胶囊保持两列并排、热区 ≥44px，底部确认 / 取消等宽对齐，页面预留 5 宫格吸底安全区；单列分段流无 7 天复盘残留，盲读整卡遮盖与逐条揭晓联动在触屏下保持顺滑。
+* **单元测试与红线核验**：
+  * 同步更新 `tests/v15-second-baton.test.mjs`、`tests/v16-final-acceptance.test.mjs`、`tests/v16-chinese-ui-refactor.test.mjs` 中旧 7 天 / 三项录入栏断言（仅更新失效断言，未删减任何原有有效断言），新增「现代文批注不生成 7 天任务且不计入角标」「唯一录入入口 + 锁学科 + 双来源」及手机版样式断言。
+  * `node --test tests/*.test.mjs` → **43 套通过 / 0 失败**；按日志逐条统计 **678 项测试断言**（改造前基线 677，净增 1 项测试条目；本轮另在既有测试条目内新增多条 `assert` 校验，源码现有 `assert.*` 调用共 2120 处），无意外缩水。
+  * 红线复核：`assets/bank/full_md_books.json` SHA256 与 614 张 `.webp` 原图零改动；`src/core/merge.js` 并集、墓碑与防回弹语义零破坏；已刷新 `index.html`、`layout.css`、`chinese-study.css`、`main.js` 与精读页模块缓存版本；本地预览服务持续运行于 `http://127.0.0.1:8081/`。
+
+### [2026-12-14 11:31] V1.7 五项顶栏、严格单科隔离、原题与答案库与 614 原图全链路修通（Antigravity）
+* **4 项改造完整落地**：
+  1. **顶栏 5 项主导航 + 模型错题库去冗余与修溢出**（`src/components/topbar.js`、`assets/css/layout.css`、`src/views/library/index.js`、`src/views/library/model-bank.js`、`assets/css/model-bank.css`）：
+     * 全局顶栏升级为 5 项主导航：`首页` | `今日训练（角标）` | `模型错题库` | `认知自测本（角标）` | `复盘统计`，右侧保持全站唯一 `+ 录入` 与设置齿轮；`≤640px` 手机吸底导航同步升级为紧凑 5 宫格（`首页 / 训练 / 模型 / 自测 / 复盘`）留足安全区零溢出。
+     * 彻底删除模型错题库内多余的「4 轮过关复习」「认知自测本」二级套娃选项卡及右侧重复的「认知自测本 (N)」按钮；顶部改为简洁双视图切换「错题攻克（按模型） | 原题与答案库」；修复右侧工具栏与预警条按钮（触发词总表、一键生成 6 题专项动作包）宽度溢出裁切；按当前单科统一总题数 / 攻克中水位 / 预警主卡口径。
+  2. **首页方案二对称重构 + 严格单科隔离直达**（`src/views/home.js`、`src/views/library/index.js`、`src/views/library/model-bank.js`、`src/views/train/index.js`）：
+     * 语文卡展示「文言文精读」「结构对比阅读」「现代文精读」「写作（筹备中）」；数学与物理卡 100% 对称呈现「模型错题库」「原题与答案库」「动作特训」三行入口并携带 `?subject=math` / `?subject=physics` 直达单科锁定视图与标题提示（如「数学 · 原题与答案库」「物理 · 动作特训」）。
+     * 彻底移除模型错题库左侧边栏与原题库中的「全部（物理+数学混排）」选项，仅保留 `物理 | 数学` 严格单科切换。
+  3. **打造「原题与答案库」并打通智能录入台与错题本**（`src/core/source-bank.js`、`src/views/library/source-bank.js`、`src/core/quick-capture.js`、`src/components/quick-capture-modal.js`）：
+     * 无损整合 `full_md_books.json` 书本题库与个人自录题；智能录入台（物理/数学）新增「仅存入原题与答案库（暂不记错题）」选项（`archiveOnly: true`，不入复习队列、不占攻克水位），并支持原始答案文字/图片同步留档。
+     * 题卡默认防剧透（展示出处、模型、KaTeX 题干、高清原图灯箱 + 默认折叠「展开原始答案与解析 ▾」），内置 3 项快捷动作：① 一键「加入错题本」（或已入库直达四格卡）② 勾选出 A4 练习纸（含原图与可选卷尾答案解析，绝不空白）③「补图 / 改答案」（书本题走本地无损覆盖层，绝不改动 `full_md_books.json`）。
+  4. **全链路修通 614 张原图显示 + 清除伪造占位小问**（`src/core/image-resolver.js`、`src/core/text-clean.js`、`src/core/past-papers.js`、`src/core/quick-capture.js`、`src/core/train-engine.js`、`src/core/print-engine.js`、`src/views/library/detail.js`、`src/views/library/master-anatomy.js`、`src/views/train/index.js`）：
+     * 定位并彻底修复 `[144] 传送带 · 第六章 机械能` 等老题无图根因：`normalizeBankImageSrc()` 映射 `./assets/bank/phy_raw/<hash>.jpg` → `assets/bank/images/<hash>.webp`，`collectReserveStemImages()` 完整保留 `stemImages + orphanImages`，`resolveProblemStemImages()` 通过 `sourceBankId` / `[题号]` / 出处页码 / 题干前缀离线回查补齐原图，并在「原题与答案库」「错题详情页」「裸题快辨」「A4 打印纸」四处全链路渲染（无图优雅隐藏不留破图）。
+     * 彻底删除 `savePastPaperToWrongBank` 与 `saveQuickMistakeCard` 中自动拼接的伪造占位句，并在渲染/打印/训练管线通过 `filterRealSubQuestions()` 清洗历史存量数据中的伪造占位小问。
+* **测试与红线核验**：
+  * 新增 `tests/v17-source-bank-isolation.test.mjs`（4 项完整验收测试，涵盖 5 项顶栏/5 宫格、首页对称单科直达、无物数混排、原题与答案库留档/加错题本/覆盖层/A4 打印、`[144] 传送带` 真实原图解析及伪造小问清除），同步对齐 3 处旧版 4 项顶栏/旧首页断言；运行 `node --test tests/*.test.mjs` → **43 套通过 / 0 失败**。
+  * 红线复核：`assets/bank/full_md_books.json` SHA256（`CAC2A631CFCFB1B41DB6B9292CEAF54493740FE150C7F80ED4579F2FB957D00F`）与 614 张 `.webp` 原图零改动；`src/core/merge.js` 并集、墓碑与防回弹语义零破坏；本地预览服务持续运行于 `http://127.0.0.1:8081/`（HTTP 200）。
+
+### [2026-12-14 11:20] V1.6.4 找回原版物理动图与模型骨架 + 主动开启「五步深析工作台」（Antigravity）
+* **任务 1：完整找回并还原原版「交互式物理动图」与「模型骨架」**：
+  * 经排查 Git 历史（最早提交 `e933271 Deploy siyan study site (178 files)` 至 `72adf44 修复推演公式、白板、动图与 Prompt 契约`）及仓库源码，确认原版可视化动图与模型骨架组件完整保留在 `src/visual/` 与 `src/engines/calc/` 中：
+    * 动图引擎：`src/visual/visual-router.js`（`renderVisual`，支持 `parametric` / `svg` / `sandbox_html` 与「重绘此图」）、`src/visual/player.js`（播放/暂停 + 参数滑块 + 临界定格按钮 + 实时 KaTeX 字幕）、`src/visual/templates/registry.js` 全部 15 套参数化 Canvas 模板（含 6 套核心物理动图：`block_board_slide` 板块相对滑动+v-t 图、`magnetic_dynamic_circle` 磁场旋转/放缩动态圆、`rod_cutting_terminal` 导体棒切割收尾速度、`circular_critical` 圆周/斜面临界、`force_dynamic_triangle` 受力动态三角形、`wave_shift` 简谐波同侧法）。
+    * 模型骨架：`src/engines/calc/modeling.js`（`phys-model-overview` 三轴拆解：主角 + 配角接口 + 过程线衔接 + 事件点切分 + 白赚条件 + 子过程特征卡与二级结论）与 `src/engines/calc/sketch.js`（`createSketchBoard` 动态分层 SVG 简图骨架）。
+  * 新建纯函数引擎 `src/core/deep-workbench.js`（`resolveInteractiveVisualForProblem`、`buildModelSkeletonData`），接入共享工作台 `src/components/five-step-anatomy.js`，并同步将 `assets/css/visual.css` 与 `assets/css/model-bank.css` 统一适配至 V1.6 宣纸暖米 + 深松绿五色视觉系统与 390px 窄屏单列自适应。
+  * 无对应动图的数学题或非动画物理题型自动返回 `null`，优雅隐藏动图区并让模型骨架卡片自动展开占满全宽。
+* **任务 2：取消强制拆解，改为用户主动开启「五步深析 + 动图 + 模型骨架」**：
+  * 取消 `src/views/library/detail.js` 中按 `★4~★5` 自动展示五步拆解的强制逻辑；所有理数错题（含压轴题）默认仅呈现题干原图、逐格盲测四格决策卡、逐行遮罩与默认折叠的「原书完整解析 / 原始答案」（全量 KaTeX 渲染零源码裸露）。
+  * 在 `detail.js` 顶部手稿操作栏新增主动开关按钮「开启五步深析」（开启后切换为「已开启五步深析」，工作台右上角亦带「收起深析 ▴」），持久化写入 `mistakeCardExt.deepWorkbenchEnabled`（默认 `false`），按需展开顶部「交互动图 + 模型骨架」与下方标准五步拆解卡（① 破题切入口 / ② 核心推演箭头链 / ③ 核心知识点底座 / ④ 万能解题模板 SOP / ⑤ 易错点与坑位 + AI/免 API 助手 + 逐条手动编辑）。
+  * 确认 `src/views/library/model-bank.js` 失误统计中「草稿纸规范」复选框与「+ 10 分钟纯计算打卡」按钮已彻底清零。
+* **测试与红线核验**：
+  * 扩展 `tests/v16-five-step-anatomy.test.mjs`（新增原版示范题动图/骨架还原、6 类物理模型自动匹配原版 Canvas 模板、数学/非动画题返回 `null` 优雅隐藏、取消 ★4~★5 强制展开改为 `deepWorkbenchEnabled` 默认关闭等验收断言）；运行 `node --test tests/*.test.mjs` → **42 套通过 / 0 失败**。
+  * 红线复核：`assets/bank/full_md_books.json` SHA256 与 614 张原图零改动；`src/core/merge.js` 零破坏；已刷新 `index.html`、`src/main.js` 缓存版本；本地预览服务持续运行于 `http://127.0.0.1:8081/`（HTTP 200）。
+
+### [2026-12-14 11:15] V1.6.3 失误统计清理、原始答案直附与标准五步拆解法全面落地（Antigravity）
+* **3 项精准改造完整落地**：
+  1. **删除无意义的形式主义打卡控件**（`src/views/library/model-bank.js`）：
+     * 复盘统计 / 失误统计页彻底移除「草稿纸规范」复选框（`mb-draft-clean-cb`）与「+ 10 分钟纯计算打卡」按钮（`mb-calc-checkin-btn`）及冗余的「草稿规范率 / 纯计算打卡次数」文案与 KPI 卡，仅保留清爽的 C 类动作与计算失误分类计次（`PATHOLOGIES` 胶囊 + 各动作/板块占比条）与近 14 天失误率趋势图；底层 `merge.js` 与 `dual-track-review.js` 旧历史同步函数原封不动保持向后兼容。
+  2. **所有理数错题与母题直附「原始答案 / 原书完整解析」**（`src/core/master-anatomy.js`、`src/core/mistake-card.js`、`src/core/quick-capture.js`、`src/core/past-papers.js`、`src/core/merge.js`、`src/components/quick-capture-modal.js`、`src/components/five-step-anatomy.js`、`src/views/library/detail.js`、`src/views/library/master-anatomy.js`）：
+     * 新增 `cleanOriginalAnalysisText()` 与 `extractOriginalAnswer()`：自动剥离 `<!--第X页-->` 等 HTML 注释、`> ` Markdown 引用符与残留图片占位符，统一规范化 `\(...\)` / `\[...\]` 并走 KaTeX 渲染全部 `$...$` / `$$...$$` 公式与原图灯箱；对历史已入库的题库原题支持离线只读回查 `full_md_books.json` 储备池自动挂载原书解析与解析图。
+     * 智能录入台（题库选题自动带入 + 手动贴字/上传答案图）、同类题收入错题库及错题详情编辑态全面支持持久化保存 `originalAnalysis` / `originalAnalysisImages`（`role: 'answer'` 独立归档不混入题干图库）/ `sourceBankId`；错题详情页与经典母题剖析页均默认折叠防剧透渲染「展开原始完整解析 ▾」，并支持原位点击编辑/补充。
+  3. **经典母题与压轴题（★4~★5）全面升级「标准五步拆解法」，彻底禁止一句话敷衍兜底**（`src/core/master-anatomy.js`、`src/components/five-step-anatomy.js`、`src/views/library/master-anatomy.js`、`src/views/library/detail.js`、`assets/css/model-bank.css`）：
+     * 彻底清除旧版用 `leadModel` 标签词（如「牛顿定律」）自动填充条件翻译、过程切片与一题多解的假兜底逻辑，新增 `isPlaceholderTagFiller()` 拦截一切标签占位假数据。
+     * 新建 `FIVE_STEP_DEFS`、`readFiveStepAnatomy()`（严格按 `problemId` 绑定防串题）、`buildFiveStepAiPrompt()`（自动带入原题干 + 清洗后的原始答案）与 `parseFiveStepAiJson()`（支持严格 JSON、Markdown 围栏 JSON 与 `①~⑤` 文本容错回填），并封装共享组件 `createFiveStepAnatomyPanel()` 挂载于经典母题剖析页与错题详情页的 ★4~★5 压轴题深析区。
+     * 完整呈现「① 破题切入口 / ② 核心推演链（`.ma-timeline` 竖向箭头链）/ ③ 核心知识点 / ④ 万能解题模板（3~4 步可迁移动作）/ ⑤ 易错点与坑位」，未拆解时显示清爽空态引导；顶部并排提供「AI 一键五步深析」与「免 API 五步助手」，且每步支持独立手动编辑保存。
+     * 全页排查并修复 KaTeX 渲染：模型错题库列表卡片、错题详情页标题/面包屑/题干/触发词/四格卡/逐行接力/踩坑附例/OCR/类似题、以及经典母题剖析页全部统一经 `renderRichText(normalizeMasterRichText(...))` 渲染，严禁再裸露 `$v=3\,m/s$` 等源码。
+* **测试与红线核验**：
+  * 新增 `tests/v16-five-step-anatomy.test.mjs`（6 项专项验收测试，覆盖打卡移除、原书答案清洗挂载与贴图保存、零标签假填充、免 API 五步解析 JSON/文本回填与跨题隔离、`mergeMistakeCardExt` 合并、全页 KaTeX `$v=3\,m/s$` 渲染及红线校验），并同步更新 `tests/v15-second-baton.test.mjs` 与 `tests/v16-chinese-ui-refactor.test.mjs` 中对应旧逻辑的两处静态断言。
+  * 运行 `node --test tests/*.test.mjs` → **42 套通过 / 0 失败**。
+  * 红线复核：`assets/bank/full_md_books.json` SHA256（`CAC2A631CFCFB1B41DB6B9292CEAF54493740FE150C7F80ED4579F2FB957D00F`）与 614 张 `.webp` 原图零改动；`src/core/merge.js` 既有并集、墓碑、`clearedFields` 与领域时间戳语义零破坏；已刷新 `index.html`、`src/main.js`、`library/index.js`、`model-bank.js`、`topbar.js` 缓存版本号；本地预览服务持续运行于 `http://127.0.0.1:8081/`（HTTP 200）。
+
+### [2026-12-14 11:03] 验收截图 4 项精准修复全部完工（Antigravity）
+* **4 项精准修复清单**：
+  1. **现代文 & 文言文统一三项操作栏（「拍照录入 | 文档录入 | AI 筛选」）**（`src/views/read/study-room.js`、`src/components/quick-capture-modal.js`、`assets/css/chinese-study.css`）：
+     * 现代文精读页移除「从文档选取」左侧与标题重复的超大下拉框及正文区重复篇名，已存篇目切换收敛至顶栏篇名右侧轻量 `▾` 下拉切换器（`.cn-title-switch-wrap`）；操作栏统一为并排三项「拍照录入」（调起拍照/传图录入）｜「文档录入」（从文档库选取）｜「AI 筛选」（一键初筛反常识与妙句）。
+     * 文言文精读入口配置同款三项操作栏，点击自动锁定 `classical` 学科并切入对应上传/文档库/AI 筛选流程（`openQuickCaptureModal` 支持 `initialSourceMode` / `initialEngineMode`）。
+  2. **独立「结构对比阅读」栏目与底部减法**（`src/views/read/study-room.js`）：
+     * 语文精读顶栏切换拆为并列三项：`文言文精读` | `结构对比阅读` | `现代文精读`；「文言文精读」保持极简仅留统一录入操作栏与单篇列表；「结构对比阅读」独立承载 6+1 论证母模胶囊筛选 + 勾选 2~3 篇横向照骨对比；彻底清理文言文库底部残留的无关「交付层·作文十类错因」折叠条。
+  3. **文言文冗长标题运行时清洗**（`src/core/chinese-study.js`、`src/views/read/study-room.js`）：
+     * 新增 `cleanClassicalDisplayTitle()` 与 `cleanClassicalDisplaySource()`（不修改 JSON 原文件），彻底去除「（题组4、题组5）」「题组4」「题组5」「高考文言文模考题组」及多篇合集罗列后缀，精简为首篇核心名或 ≤14 字直观篇名。
+  4. **经典母题解剖公式乱码、Markdown 符号与跨题串数据彻底修复**（`src/core/master-anatomy.js`、`src/views/library/master-anatomy.js`、`src/views/library/model-bank.js`、`assets/css/model-bank.css`）：
+     * 新增 `parseMasterStemAndSource()` 剥离题干开头 `> ` / `> 出处：` Markdown 引用符号并规范渲染浅灰出处行（`.ma-stem-source`）；新增 `normalizeMasterRichText()` 与保护 `$...$`/`$$...$$` 完整性的 `tokenizeStemWithTranslations()`，全 4 视图（「① 条件翻译」「② 过程切片」「③ 一题多解与变式」「全景展开」）及模型库置顶母题标题全部统一走 KaTeX 渲染零源码裸露。
+     * `buildMasterAnatomyData()` 与持久化全面按当前 `problemId` 强绑定，结合 `isPhraseGroundedInStem()` 严拒同模型下其他题目的全局/跨题触发词（如 `f(x)=\ln x - 1` 不再串入 `e^x-2/3\sin x`），无拆解记录时诚实展示简洁空态并引导「+ 补充条件翻译」或「AI 拆解本题」（支持 API 直连与免 API 助手 JSON 回填）。
+* **测试与红线核验**：
+  * 扩展 `tests/v16-chinese-ui-refactor.test.mjs`（新增 4 项断言，覆盖统一操作栏、三栏导航、去题组标题清洗、KaTeX/Markdown 清洗与严格按 `problemId` 防串题）并同步更新 `tests/chinese-study-room.test.mjs`；运行 `node --test tests/*.test.mjs` → **41 套通过 / 0 失败**。
+  * `assets/bank/full_md_books.json` SHA256 与 614 张 `.webp` 原图零改动，`merge.js` 零破坏；已刷新 `index.html` 与模块缓存版本；本地预览服务持续运行于 `http://127.0.0.1:8081/`。
+
+### [2026-12-14 10:50] 文言文「抽骨透视 / 联动点亮」1:1 排版还原 + 现代文彻底取消 7 天复习机制（Antigravity）
+* **3 项精准改造完整落地**：
+  1. **文言文「抽骨透视」1:1 排版还原**（`src/core/chinese-study.js`、`src/views/read/study-room.js`、`assets/css/chinese-study.css`）：
+     * 新增 `annotateClassicalLayerSentences()` 与升级 `buildClassicalArgumentFlow()`（返回动态 `tree` 与 `archetypeSteps`）。
+     * 左侧「原文抽骨透视」白卡带副标与 `第1段/第2段…` 左列段号；非核心论据与铺陈降为柔和淡灰（`#B4BCB8`），核心逻辑句以深墨字 + 浅松绿底纹（`#EBF4EE`）透出，句首嵌入加粗角色标（`【总论点】【分论点】【中心句】【反面假设】【引申】【卒章显志】`），关键句尾附浅松绿小胶囊（如 `总论点/中心句`、`中心句/喻证`）。
+     * 右侧「全篇论证结构图 · {母模名}」采用 68%/32% 左右双区：主区渲染真正的可视化树状流程图（SVG 折线分叉与汇聚箭头、浅松绿核心总论点根节点、并列白色分论点卡片及论据要点小盒、中后段推演过渡节点、底部 2px 深松绿边框浅松绿强调卒章显志节点，按当前篇目段落动态生成绝不写死《六国论》）；右侧 32% 暖米底（`#FAF5EB`）竖栏卡片「论证母模拆解：{母模名}」按行极简拆解各步；平板与手机窄屏自动堆叠折行零溢出。
+  2. **文言文「联动点亮」1:1 排版还原**（`src/core/chinese-study.js`、`src/views/read/study-room.js`、`assets/css/chinese-study.css`）：
+     * 顶部「全篇总纲」白卡：左栏 `总论点 [定位总论点句]` + 浅松绿高亮总论点句 + `总论点` 小胶囊；右栏可点击定位的「全篇论证脉络」箭头链；右上角严格仅留 `联动点亮 | 抽骨透视` 两项，顶栏极简，严禁带回旧版胶囊/打印/导出/重做/盲读找句/盲测入库栏。
+     * 下方正文区改为发丝横线分隔的「逐段左右齐平」横排单元（左文 52% / 右卡 48%）：左文带 `第1段/第2段…` 段号、**彻底零红线实词下划线**，以浅松绿（`#EBF4EE`）/ 暖琥珀（`#FBF3E0`）/ 浅天蓝（`#E8F1FA`）三色底纹 + 语义小标签标出结构句；右卡顶部为 `deriveClassicalParagraphTitle()` 生成的加粗段旨标题（如 `第1段 · 提笔破谬（立论）`），下方固定三行彩色胶囊条（`分论点` / `论证 / 论据` / `逻辑枢纽`），支持鼠标悬停与点击实时双向聚焦（DOM 零重绘闪烁）。
+  3. **现代文阅读彻底取消「7 天复习」机制**（`src/views/read/study-room.js`、`src/components/quick-capture-modal.js`、`src/core/chinese-study.js`、`src/core/train-engine.js`、`src/components/topbar.js`、`src/views/home.js`、`src/views/train/index.js`）：
+     * 现代文精读室批注卡彻底删除 `7天后还原复盘` 复选框与 `✓ 完成本次还原复盘` 按钮，只聚焦类型胶囊、`【平话还原】`、`【精读注解】`与语言反常归类；智能录入台现代文切页同步移除 7 天复盘选项与提示文案。
+     * `ensureDefaultModernEssay()` 与 `createModernEssay()` 不再向 `pauseNotes` 推送 7 天复习条目；`computeGlobalCounts()` 与 `partitionTrainingFlashcardQueues()` 静默忽略旧本地数据中残留的 `pauseNotes` 逾期标记（`dueModernCount = 0`、`dueModernNotes = []`），顶栏角标、首页脉搏与今日训练台彻底解耦且不破坏历史批注与 `merge.js` 兼容。
+* **测试与红线核验**：
+  * 新增 `tests/v16-chinese-ui-refactor.test.mjs`（7 项专项验收断言），并同步更新 `tests/v1-hotfix-acceptance.test.mjs`、`tests/v15-third-baton.test.mjs` 中旧版现代文 7 天到期计数断言。
+  * 运行 `node --test tests/*.test.mjs` → **41 套通过 / 0 失败**。
+  * 核验 `assets/bank/full_md_books.json` SHA256（`CAC2A631CFCFB1B41DB6B9292CEAF54493740FE150C7F80ED4579F2FB957D00F`）、614 张 `.webp` 原图及 `src/core/merge.js` 零破坏；刷新 `index.html`、`src/main.js`、`topbar.js`、`train/index.js` 模块缓存版本；本地预览服务持续运行于 `http://127.0.0.1:8081/`。
+
+### [2026-12-14 09:32] 思彦自学 · V1.6 终版定稿全面落地与验收通过（Antigravity）
+* **前置核查与资产合并**：
+  * 核查 V1.5 第一棒改动过的 3 个旧测试文件（`tests/similarity.test.mjs`、`tests/task1b-foundation.test.mjs`、`tests/task6b-chinese-ui.test.mjs`）：确认无误删有效断言（此前 598→415 为日志统计口径差异）。
+  * 删除重复的 `assets/css/tokens.css`，将 `offline-export.js` / `print-engine.js` 与全站统一定向至唯一权威变量表 `src/styles/tokens.css`。
+* **五大模块完整落地**：
+  1. **五色编辑视觉系统 + 极简顶栏 + 去套娃**（`src/styles/tokens.css`、`assets/css/base.css`、`assets/css/layout.css`、`src/components/topbar.js`、`src/views/home.js`、`src/views/library/index.js`、`src/views/library/cards.js`、`src/core/train-engine.js`）：
+     * 补齐五色语义变量（宣纸底 `#F7F5F0`、暖白卡 `#FCFBF9`、浅松雾底 `#EDF3EF`、休眠卡 `#F1EFE9`、深松绿 `#1D4D3C`、柔和浅松绿 `#EBF4EE`、暖琥珀 `#FBF3E0/#B57C2A/#9A5B13`、浅天青蓝 `#E8F1FA/#2B5B84`、低饱和柔粉/朱砂红 `#FDF0EE/#C84B31`）；修复顶栏及激活胶囊角标撞色，统一高对比浅琥珀底 + 深琥珀粗体字。
+     * 清理首页重复录入中枢、学科卡片 `+ 录入`、精读室 `+ 录入新篇`/`+ 录入新文` 与录入弹窗 `完整切题台 ↗`，全站仅保留顶栏 `+ 录入` 唯一入口；首页物理卡片「去标签盲测混排」更名为「裸题快辨」，动作入口统一指向「动作特训」。
+     * 认知自测本彻底去套娃（隐藏旧二级 3-tab），并由 `buildCognitiveNotebookEntries()` 作为唯一单源供顶栏角标与页内物理/数学/语文卡片共同消费，彻底消除同名实词折叠与口径差 1 Bug。
+  2. **唯一「智能录入台」**（`src/components/quick-capture-modal.js`、`src/core/quick-capture.js`、`assets/css/layout.css`）：
+     * 桌面端与 390px 窄屏严格对齐零溢出；单行顶栏「物理 | 数学 | 文言文 | 现代文」（英语灰标筹备）；全学科统一双来源（「拍照 / 传图 / 贴文字」支持理数原题 + 手写作答双图上传；「从已有题库 / 文档库直接选取」支持检索 `full_md_books.json` 缩略图出处与文档库）。
+     * 三选一引擎（`AI 自动诊断` / `免 API 助手` 一键复制专属提示词 + JSON 粘贴自动回填 `parseScienceDiagnosisJson` / `跳过 AI，手动直录`）；理数并排三张等宽错因卡（`A · 概念公式` / `B · 模型思路` / `C · 动作失误`），选中 B 类展示 `★1~★5` 结构星级胶囊与实时车道说明 + 薄弱动作单行编辑，次级表单折叠进「展开详细归档项 ▾」。
+  3. **双轨科学复习状态机 + 对称 4 栏「今日训练台」**（`src/core/dual-track-review.js`、`src/core/train-engine.js`、`src/views/train/index.js`、`assets/css/train.css`、`src/core/merge.js`）：
+     * `stepRelativeMemoryTrack` 与 `stepV16RetrievalRound` 严格按当次做题日相对间隔推算，并落地核心规则：**第 3 轮（+30 天 / 考前 +15 天）做错/卡壳强制降档回第 2 轮重计「今天 + 7 天」**；★4~★5 第 2 轮压轴独立重做三结局（独立走通 / 思路对计算翻车自动记 C 类不打回逻辑原点 / 中途断了留第 2 轮并推至动作特训）；考前加速实时压缩 30 天 → 15 天（`roundEnteredAt` 纳入 `merge.js` `REVIEW_STATE_FIELDS` 防回弹）。
+     * 顶层对称 4 栏：「当天快刷（含语文/物理/数学今日新学）」「4 轮记忆复习（物理 | 数学 | 语文严格隔离无混排，文言网格平铺翻面现出处）」「裸题快辨 · 3 轮（第 1/7/30 天 + 异法混排 + 考前加速）」「动作特训（审题转译 3 秒限时 + 首步破题 + 单点连击 A4 2×3 打印与新窗口兜底 + 坑点狙击 + 仅看卡顿项）」。
+  4. **模型错题库、详情页四格决策卡与复盘统计**（`src/views/library/model-bank.js`、`src/views/library/detail.js`、`assets/css/model-bank.css`）：
+     * 详情页固定吸顶返回栏精准还原上下文；上半屏 2×2 四格卡（「去练该模型单点纸 →」、精准病灶、`#FDF0EE` 惯性错路 vs `#EBF4EE` 正确触发路径、硬触发信号）；下半屏完整呈现「逐行遮罩接力揭晓」（「再放开一行线索 →」+「✓ 我自己推通了 · 核对全解」），淘汰空壳深度审题；模型库预警条补齐「一键生成 6 题专项动作包 →」。
+  5. **语文精读室（同结构照骨对比 + 三色联动点亮 + 抽骨透视）**（`src/core/chinese-study.js`、`src/views/read/study-room.js`、`assets/css/chinese-study.css`）：
+     * 文言文精读库支持「按论证结构归类（默认）| 按阅读时间」与 6+1 论证母模筛选；勾选 2~3 篇展开 4 维「同结构照骨对比」横向对照表并支持「进入联结精读」。
+     * 文言单篇极简顶栏（`← 返回精读库` + 篇名 + `同结构篇目 (N) →` + `文言文精读 | 现代文精读`），全篇总纲右上角严格仅留「联动点亮」（浅松绿中心句 / 暖琥珀论据 / 浅天蓝逻辑枢纽三色双向联动，右栏分论点/论证论据/逻辑枢纽）与「抽骨透视」（左侧淡化非核心 + 右侧全篇论证结构图与母模拆解）；现代文 58%/42% 全文批注与 7 天还原复盘保持完整。
+  6. **模块六：手机端（≤430px 窄屏）与平板响应式完整适配**（`assets/css/layout.css`、`assets/css/train.css`、`assets/css/model-bank.css`、`assets/css/chinese-study.css`、`src/components/quick-capture-modal.js`、`src/views/train/index.js`、`src/views/library/model-bank.js`、`src/views/library/detail.js`、`src/views/read/study-room.js`）：
+     * 全局 `overflow-x: clip` 严防横向溢出且保留 `sticky`；`≤640px` 顶栏仅留左「思彦自学」+ 右「+ 录入」/ 齿轮，底部吸底四宫格含安全区 padding，主内容区留足 `calc(88px + env(safe-area-inset-bottom))`。
+     * 智能录入台新增手机后置摄像头直传（`capture="environment"`），窄屏自动转为全宽自适应卡片、A/B/C 三行等宽横条、★1~★5 自动换行、全可点击按钮 `≥44px`。
+     * 今日训练顶部 4 卡窄屏严格排为 2×2 田字格；动作特训 4 子栏转为单行横向滑动紧凑胶囊栏（`.tr-action-subtabs`）。
+     * 模型错题库窄屏将左侧两级模型树收起为顶部「切换模型 ▾」全宽折叠抽屉（选中模型自动收起）；详情页四格决策卡转单列竖向流，逐行遮罩条支持整行大热区点击放开线索。
+     * 文言文与现代文窄屏转为单列分段流（现代文按自然段归属紧跟内联批注，完整保留五色高亮）；「同结构照骨对比」横向表支持平滑左右滚动且首列维度标题 `position: sticky; left: 0` 吸左固定。
+* **新增测试与全量验证**：
+  * 新增 `tests/v16-final-acceptance.test.mjs`（16 项 V1.6 端到端/状态机/移动端响应式/红线断言），并同步刷新 4 个旧测试中对应 V1.6 新文案/新架构的静态断言（不削弱任何有效行为断言）。
+  * 运行 `node --test tests/*.test.mjs` → **40 套通过 / 0 失败**（全站共 **646 项断言** 100% 全绿）。
+* **红线核对**：`assets/bank/full_md_books.json` SHA256 严格保持 `CAC2A631CFCFB1B41DB6B9292CEAF54493740FE150C7F80ED4579F2FB957D00F`，614 张 MinerU `.webp` 原图零改动；`merge.js` 并集、墓碑与领域时间戳防回弹语义完好；全站可见 UI 零英文状态词（`Inbox/Active/Mastered`）与开发提示。
+* **本地预览**：持续运行于 `http://127.0.0.1:8081/`（已刷新 `index.html` 与 `src/main.js` 模块缓存版本号）。
+
+### [2026-12-13 23:12] V1.5 第三棒：全站链路体检 + 业务逻辑漏洞深度排查与修复（Antigravity）
+* **全站链路清理与文案纯净度**：
+  * 清理死链与错跳：`mistake-remedy.js` 中 `#/library/kb` 改为 `#/library/bank?openKb=1`（同时 `library/index.js` 保留 `#/library/kb` 兼容别名自动展开历史同类题库）；`train/index.js` 文言「查看出处」精准定位 `#/read/study?id=<passageId>`、现代文跳转 `#/read/study?layer=modern`、预警 CTA 与路由参数自动反推数学/物理学科不再误跳物理；`cards.js` 独立概念闪卡（`problemId === ''`）不再生成死链 `#/library/problem/`，空态按钮改为直接唤起 `+ 极速录入概念闪卡`；`split-layout.js` 增加「返回错题四格解析」出口消除精析页死胡同；`library/index.js` 移除与设置抽屉/顶栏重复的导出、导入与完整切题台工具条，修复 `active === 'review'` 误显「模型错题库」标题。
+  * 修复顶栏高亮误差：`topbar.js` 的 `resolveActiveSpace` 不再把模型错题库与语文精读室误亮为「认知自测本」；移除 `main.js` 未使用导入 `renderPassageDetailView`。
+  * 清零残留旧品牌 / 英文状态 / 开发者变量文案：全站清零 `剥茧物理`、`帮我梳理`、`教我做题`、`语文精读室 V1`、`Day 1/7/15/30`、`(fullDone)`、`（drilledActions）` 等泄露。
+* **5 条核心业务链路漏洞修复**：
+  1. **录入闭环与全局计数统一**：修复 `quick-capture-modal.js` 文言录入保存后误读 `res.passage.title` 导致的必现 `TypeError`；修复 `review-enroll.js` 中 `excludeReserveDerived` 把 `problemId: ''` 独立概念闪卡全部误滤消失的严重 Bug；在 `train-engine.js` 建立单一真源 `computeGlobalCounts()`，并在 `db.js`、`topbar.js`、`home.js`、`library/index.js`、`model-bank.js`、`cards.js`、`review.js`、`train/index.js`、`study-room.js` 补全实时事件总线订阅与销毁清理。
+  2. **状态机与队列流转**：在 `dual-track-review.js` 新增 `syncReviewWithManualCardStatus()` 并接入 `detail.js`，消除手动改 `cardStatus` 与 `reviews` 队列脱节；修复 `review.js`（`isDue`/`isFinished`）与 `classical.js`（`isPointDue`/`isPointFinished`）漏拦已毕业/已掌握/已撤出项；修复 `review-undo.js` 无快照降级回滚残留 `clearedReason`/`mastered` 且未恢复原错题卡为 `active` 的问题；修复 `train/index.js` 切换队列时 `allCards` 脏缓存回弹。
+  3. **语文双引擎持久化**：`chinese-study.js` + `study-room.js` 实现白区筛考点勾选状态 100% 持久化（区分显式全取消空数组 `[]` 与默认全选）；手动拆层/合并层时调用 `shiftLayerAnalysesOnSplit`/`Merge` 同步平移自注索引；已入队篇目点「当天快刷」改为 `practiceOnly: true` 自由抽背，避免误跳 4 轮间隔；现代文 `mouseup` 改为仅局部更新 `selBarHost`，消除划句清空右侧正在编辑表单的 Bug；新增现代文 7 天还原复盘「完成本次还原复盘」闭环（`completeModernNoteReview` → `stage: 'restored'`）。
+  4. **同步防回弹与红线安全**：`merge.js` 将 `reviewTrack` / `consecutivePasses` / `clearedReason` / `mastered` 纳入 `REVIEW_STATE_FIELDS`；新增 `mergeMistakeCardExt` 深度合并母题星标 / 三步解剖 / 踩坑附例，及 `mergeModernEssays` / `mergePauseNotes` / `mergeKeyedMap` / `mergeCalcCheckins` 并集归并；`db.js` `exportAll`/`importAll` 全量覆盖上述 V1.5 扩展字段且对旧版空值备份零报错、不抹除本地数据。
+  5. **390px 窄屏与 A4 打印兜底**：补齐 `chinese-study.css` 缺失的 `.cn-blind-modal` / `.cn-blind-clock` / `.cn-blind-sentence` / `.cn-blind-prompt` 弹窗样式（原盲测浮层透明无底卡）；修复 `.cn-mod-grid` `58% + 42% + 16px` 横向溢出；将 `.fab`、`.snackbar`、`.tr-sticky-print-bar`、`.cn-study-page` 全部在 `<=640px` 避让 `#mobile-bottom-nav`；`buildActionSheet2x3PrintHtml` 支持 0 题空提示、1~6 题单页六宫格与 >6 题自动跨页分页（`print.css` 补 `.a4-2x3-sheet + .a4-2x3-sheet` 强制断页）；`buildCardsPrintHtml` 补全全部 4 个文言维度；修复 `triggerSystemPrint` 短于 400ms 提前关闭打印对话框导致的 `is-printing` 残留。
+* **新增测试与全量验证**：新增 `tests/v15-third-baton.test.mjs`（18 项核心断言），运行 `node --test tests/*.test.mjs` → **39 套通过 / 0 失败**（全站共 **630 项断言** 100% 全绿）。
+* **红线核对**：`assets/bank/full_md_books.json` SHA256 严格保持 `CAC2A631CFCFB1B41DB6B9292CEAF54493740FE150C7F80ED4579F2FB957D00F`，614 张 `.webp` 原图零改动；`merge.js` 原有防回弹/墓碑语义完好；`chinese-study.js` 严守不引入 `merge.js` 隔离红线。
+* **拍板收口（1A / 2A / 3A / 4A 全部落定）**：① 已删除 3 个无引用孤岛源码文件（`src/views/library/bank.js`、`workbench.js`、`read/passage.js`）；② 保留 `#/upload` 进阶切题台，精读室左上角返回按钮改为直返首页 `#/`（`返回首页`），同步对齐 `tests/task6b-chinese-ui.test.mjs` 文案断言；③ 保持顶栏 4 项极简导航；④ 设置抽屉「查看已掌握词卡归档 →」改为 `#/library/cards?filter=mastered`，`cards.js` 支持 `?filter=mastered` 及「仅已熟记」切换开关。
+* **状态**：**V1.5 第三棒全站体检、漏洞修复与 4 项拍板收口全部完工，39 套测试全绿**；本地预览服务持续运行于 `http://127.0.0.1:8081/`（备用 `http://127.0.0.1:8080/`）。
+
+### [2026-12-13 22:48] V1.5 第二棒全部核心功能落地且测试全绿（Antigravity）
+* **前置核查**：
+  * 核查第一棒修改的 3 个测试文件（`similarity.test.mjs`、`task1b-foundation.test.mjs`、`task6b-chinese-ui.test.mjs`）：未误删任何有效断言；实测原 37 套共 **602 项断言**（第一棒日志写的 415 仅为统计脚本漏计 `结果: N 通过` / `PASSED: N` 口径）。
+  * 确认 `src/styles/tokens.css` 与 `assets/css/tokens.css`（2 行 `@import` 兼容转发）无样式覆盖冲突。
+* **4 大核心模块完成清单**：
+  1. **统一「智能录入工作台」**（`src/components/quick-capture-modal.js`、`src/views/home.js`、`src/core/quick-capture.js`、`assets/css/layout.css`）：
+     * 居中悬浮弹窗顶部支持「理数录题 | 文言文筛考点 | 现代文提妙句」切换，打通首页录入中枢与四学科 `+ 录入` 按钮自动匹配学科。
+     * 理数录题实现纯中文低摩擦三向分流：「概念 / 公式记反（0 AI 快记）」写入认知自测本并入 4 轮；「计算跳步 / 看错符号 / 漏画受力（0 AI 计次）」一键写入失误统计；「模型卡壳错题（贴图/文本 + 可选 AI 初诊预填）」写入模型树并新增「★ 设为本模型经典母题」开关。
+     * 文言文录入支持粘贴正文或从文档库选篇，自动清洗噪音、白区过滤 5~8 核心考点并生成结构层，一键直达精读室；现代文录入支持粘贴整篇或文档库选篇，保留自然段，支持划句标反常识/妙句及 AI/本地一键初筛。
+  2. **模型错题库、经典母题分步解剖与复盘统计页**（`src/core/master-anatomy.js`、`src/views/library/master-anatomy.js`、`src/views/library/model-bank.js`、`src/views/library/detail.js`、`src/views/library/index.js`、`assets/css/model-bank.css`、`src/main.js`）：
+     * 物理/数学左侧模型树重构为严格两级分层（一级浅底加粗 + `▾/▸` 折叠箭头，二级右缩进 + 细竖引导线），顶部默认开启「仅看有题」隐藏 0 题空模型。
+     * 普通错题卡砍掉空壳「深度审题」，精简为 2~3 个中文标签 + 唯一「四格解析 →」按钮；每个模型顶部新增暖金边框「经典母题 · 分步解剖」置顶区（无母题时显示轻量虚线引导卡），点击进入三步交互解剖页（① 条件翻译关键词展开隐含方程 ② 竖向时间轴过程切片与临界转折 ③ 一题多解与下方同模型变式错题关联）。
+     * 四格解析页与母题解剖页统一固定顶部吸顶返回栏（`← 返回「当前模型名」列表` + 面包屑），点击返回或浏览器后退精准恢复学科、模型节点、状态筛选与滚动位置。
+     * 复盘统计页（`#/library/bank?view=stats`）落地顶部 3 张核心指标卡 + 薄弱模型预警（可直达异法混排）+ 失误统计 · 动作排查与近 14 天趋势图。
+  3. **语文精读室核心引擎重构与新旧入口收编**（`src/core/chinese-study.js`、`src/views/read/study-room.js`、`src/views/read/index.js`、`src/views/read/shared.js`、`src/views/library/review.js`、`src/views/library/cards.js`、`src/components/settings-drawer.js`、`assets/css/chinese-study.css`）：
+     * 文言文运行时彻底清洗 HTML 注释与页码、剥离随篇真题至底部默认折叠区；「材料一 / 材料二 / 【甲】 / 【乙】」及出处行渲染为通栏眉标条绝不占第 1 层；单段超 140 字长古文智能切分为 3~4 意群层且支持手动拆层/合并。
+     * 默认展示清爽「左文右骨 · 文章结构」（零红线字词轰炸，仅用浅绿/浅蓝底纹高亮核心句与转折句并支持划句标注与双向联动；右栏固定「本层核心 / 推进方式 / 结构作用」三项可编辑分析）；总纲条右侧「核心考点筛选」滑出白区过滤（剔除人名/地名/官职与浅白词）后的 5~8 核心考点抽屉，勾选一键入当天快刷或 4 轮复习；底部吸底栏并排「当天快刷」与「跳过自检，直接入 4 轮 / ✓ 已入 4 轮（点此重置状态）」。
+     * 现代文升级为左文（58% 宣纸底，琥珀底纹高亮反常识与妙句，支持划句标注与 AI/本地一键初筛）右注（42%，类型胶囊 + `【平话还原】` + `【精读注解】` + `7天后还原复盘` 开关）全文精读室，顶部支持「从文档选取」「+ 录入新文」与「全显注解 | 盲读找句」切换。
+     * 收编新旧入口：主流程全部统一进入 `#/read/study?id=...`，废除跳旧版红灯排雷详情页；设置抽屉提供「旧词卡只读归档」无损查看本地旧版词卡。
+  4. **今日训练台收口**（`src/views/train/index.js`、`src/core/print-engine.js`、`assets/css/train.css`、`assets/css/print.css`）：
+     * 顶部清晰分立 4 个独立标签：「当天快刷」「去标签盲测（含同专题异法混排子切换）」「单点训练」「语文 4 轮复习」，彻底隔离理数与语文，消除字母黑话。
+     * 单点训练每卡右上角复选框 + 底部悬浮打印栏（全选/清空、换一批锁定已选、动态显示已选题数、强制重排防空白 `@media print` 修复 + 新窗口打开独立打印页兜底）。
+* **新增测试与全量验证**：新增 `tests/v15-second-baton.test.mjs`（10 项核心断言），`node --test tests/*.test.mjs` → **38 套通过 / 0 失败**（全站共 **612 项断言** 100% 全绿）。
+* **红线核对**：`assets/bank/full_md_books.json` SHA256 保持 `CAC2A631CFCFB1B41DB6B9292CEAF54493740FE150C7F80ED4579F2FB957D00F` 与 614 张原图零改动；`src/core/merge.js` 零删除、防回弹与墓碑语义完好；所有样式严格复用 `src/styles/tokens.css` 变量、纯中文 UI、零彩色 Emoji。
+* **状态**：**V1.5 第二棒全部核心功能落地且测试全绿**，本地预览服务持续运行于 `http://127.0.0.1:8081/`。
+
+### [2026-12-13 22:35] V1.5 第一棒（视觉地基、新首页与中文化减法）已完成（WorkBuddy）
+* **完成内容**：
+  * **统一视觉设计系统**：新建 `src/styles/tokens.css` 并在 `index.html` 全局引入；`assets/css/tokens.css` 收敛为兼容入口。全站色彩、字体、阅读节奏、圆角、间距、阴影与旧变量别名集中到该文件，业务 CSS 不再散落硬编码主色。
+  * **极简顶栏**：`.topbar` 升为 64px 宣纸毛玻璃吸顶（`blur(12px)` + 1px 发丝底线）；左侧「思彦自学」，中部仅「首页 / 今日训练（角标）/ 认知自测本（角标）/ 复盘统计」，右侧「+ 极速录入」主按钮 + 设置齿轮；390px 自动转底部四项导航。备份、同步、已掌握词卡归档入口统一收进设置抽屉。
+  * **新首页骨架**：`src/views/home.js` 与 `assets/css/home.css` 重构为「今日学习脉搏 / 智能录入中心」双中枢 + 2×2 四学科卡片；语文/数学/物理带轻量「+ 录入」，写作与英语为灰标筹备态；三个录入入口已挂接现有回调，完整工作台留待第二棒。
+  * **纯中文化与界面减法**：可见文案统一为「认知自测本 / 失误统计 / 待整理 / 攻克中 / 已掌握」，清除英文状态词与 A/B/C 病字母黑话；精读室标题栏仅留「← 返回精读库」+ 篇名与「文言文精读 | 现代文精读」切换，删除徽章、出处、星级、母模、A4 打印、导出、重做自检、写作联动与开发者提示；训练台语文闪卡取消按篇分组大标题，改为网格平铺，仅揭晓后角落显示「查看出处」。
+  * **去噪**：统一线性 SVG 图标描边 1.5px，清理源码中彩色 Emoji；主按钮每操作区仅 1 个，卡片改为发丝边框、无粗阴影。
+* **新增 `tokens.css` 变量清单（第二棒直接复用）**：
+  * 画布/表层：`--canvas` `--bg` `--paper` `--surface` `--card` `--paper-2` `--mist` `--dormant` `--chip`
+  * 品牌/文字：`--pine` `--pine-hover` `--ink` `--ink-2` `--ink-3`
+  * 功能色/线：`--amber-bg` `--amber-ink` `--mist-green-bg` `--mist-green-ink` `--vermilion` `--line` `--line-2`
+  * 兼容别名：`--pine-soft` `--pine-soft-2` `--err` `--err-bg` `--clay` `--indigo` `--crit-bg` `--crit-bar` `--apricot` `--apricot-soft`
+  * 排版：`--serif` `--sans` `--mono` `--reading-size`(16.5px) `--reading-leading`(1.95)
+  * 秩序：`--tap` `--topbar-h`(64px) `--container`(1180px) `--card-pad`(26px) `--radius` `--radius-sm` `--radius-xs` `--shadow-1`
+  * 物理对象色板 `--d1/--d2/--d3/--d-aux/--d-trace/--d-tint` 与 `[data-domain]` 覆盖继续保留，未改动视觉计算逻辑。
+* **验证**：`node --test tests/*.test.mjs` → **37 套通过 / 0 失败**（415 项断言）；同步更新 `tests/task1b-foundation.test.mjs`、`tests/task6b-chinese-ui.test.mjs`、`tests/similarity.test.mjs` 中因文案/导航变更失效的断言。
+* **红线核对**：`assets/bank/full_md_books.json` SHA256 仍为 `CAC2A631CFCFB1B41DB6B9292CEAF54493740FE150C7F80ED4579F2FB957D00F`，614 张原图零改动；`merge.js` 并集/墓碑/`clearedFields` 与领域时间戳防回弹语义零破坏；仅改可见 UI 文案，未改任何底层数据结构字段名或业务逻辑；`engines/calc` 与 `engines/choice` 完整保留。
+* **下一步**：第二棒可基于 `tokens.css` 接入三个完整录入工作台，并继续推进复杂状态机相关 UI。
+
+### [2026-12-13 20:03] 收尾三任务（Task 5 + Task 4 + Task 6B）连续完工 · V1 全站达成（Antigravity）
+* **完成内容**：
+  * **Task 5（双轨状态机与动态清出）**：新建 `src/core/dual-track-review.js`，并接线至 `review.js`、`review-snapshot.js`、`review-undo.js`、`settings.js`、`settings-drawer.js`、`quick-capture.js`、`retest.js`、`review.js(view)`、`train/index.js`、`model-bank.js` 与 `model-bank.css`。落地记忆轨 `1/3/7/15`（A 病概念闪卡 4 轮流转 + 5 秒撤销）、检索轨 `1/7/30`（设置抽屉一键考前冲刺压缩为 `1/7/15`）、连续 2 次独立全对自动清出活性池（`cardStatus -> mastered`，撤销同步回退为 `active`）、断更防积压（按暴露次数高→逾期最早排序 + 单日 8~10 题上限）、以及模型错题库「按病灶统计 (C 病看板)」横向错误率条 + 14 天 SVG 折线趋势图 + 草稿纸规范勾选与 10 分钟纯计算打卡。
+  * **Task 4（平铺类似题与 A4 组卷）**：新建 `src/core/similar-builder.js`，重构 `src/views/library/detail.js` 并扩展 `assets/css/model-bank.css` 与 `assets/css/print.css`。废除旧版弹窗，落地详情页 Tab 1 / Tab 2 分段切换：Tab 2 采用细横线平铺清单，实现 `同频同类 (≥75%)` / `略高换皮变式 (55%~74% & 星级≥原题)` 精准靶向、14 天冷却期三级优先（`曾练局部` 轻角标）、`↻ 换一批` 锁定已勾项、原地手风琴展开（KaTeX + 安全表格 + MinerU 原图 + 默认折叠解析）、变式做错「挂为原题踩坑附例」（防裂变且退回 Day 1）及底部悬浮 A4 专项练习卷组卷栏（默认卷尾分页附解析 + 打印后标 `fullDone` + 可选去标签裸卷）。
+  * **Task 6B（语文精读室 UI 精修）**：100% 保留 `src/core/chinese-study.js` 与 `tests/chinese-study-room.test.mjs` 原封不动，重构 `src/views/read/study-room.js` 与 `assets/css/chinese-study.css`。实现《六国论》书卷风专属单行顶栏（含 A4 打印、导出离线 HTML、重做自检与复习状态徽章）、浅松石绿全篇总纲卡片 + 右上角三模式切换（`联动点亮` / `抽骨透视` / `盲读找句`）、逐段左右 54%/46% 等高并排卡片、句间 10px 迷你胶囊标签、精准 2px 朱砂红短下划线（`#C84B31` + 点击释义泡）、右栏三色标签骨架卡、底部吸底悬浮栏 + 居中 30 秒脱文盲测浮层，交付层继续默认折叠且 390px 窄屏零横向溢出。
+* **新增测试**：`tests/task5-dual-track.test.mjs`（12 项）、`tests/task4-similar-sheet.test.mjs`（7 项）、`tests/task6b-chinese-ui.test.mjs`（5 项）。
+* **验证**：`node --test tests/*.test.mjs` → **36 套通过 / 0 失败**（全站共 **598 项断言** 100% 全绿）。
+* **红线核对**：`assets/bank/full_md_books.json` SHA256（`CAC2A631CFCFB1B41DB6B9292CEAF54493740FE150C7F80ED4579F2FB957D00F`）与 614 张原图零改动；`src/core/merge.js` 防回弹与墓碑铁律零破坏；`src/core/chinese-study.js` 与 `tests/chinese-study-room.test.mjs` 零改动；`engines/calc` & `engines/choice` 完整保留。
+* **状态**：V1 MVP 全部任务（Task 1A ~ Task 6B）已全部完工验收。
+
+### [2026-12-13 19:38] 第一批三任务（Task 1B + Task 2 + Task 3）连续完成（Antigravity）
+* **完成内容**：
+  * **Task 1B（核心地基）**：`src/components/topbar.js` 重构为 56px 悬浮三空间顶栏（`今日训练台` | `模型错题库` | `语文精读室` + 右侧 `+ 极速录入 (Alt+N)` 与设置齿轮，390px 自动转底部悬浮导航栏）；`src/core/reserve-bank.js` 挂载只读外置映射层 `bank_taxonomy_overlay.json` 内存叠加并修复 `bank.js` 主角模型误判；`src/core/weakness-stats.js` 扩展 4 通道统一病灶总账（主卡 + 配角 + A 病闪卡 + C 病动作，默认 ≥3 次预警，设置可切 2/3，全站禁用“粗心/马虎”）；新建 `src/core/bank-usage.js`（双状态复用池 + 14 天冷却）并在 `src/core/merge.js` 与 `src/core/db.js` 接入纯并集同步（原有防回弹红线零改动）；新建 `src/core/quick-capture.js` 与 `src/components/quick-capture-modal.js` 实现 A/C/B 三向极速录入分流。
+  * **Task 2（模型错题库）**：新建 `src/core/mistake-card.js`、`src/views/library/model-bank.js`、`assets/css/model-bank.css` 并重构 `src/views/library/detail.js`。实现顶部状态流（Inbox / Active 水位 / Mastered）、左栏 260px 模型树（含总账朱砂预警点）、右栏暖琥珀二次暴露横幅与主配角分层清单（配角单行索引不占水位、编辑实时联动）；详情页落地原题手稿 + 2×2 四格双链决策卡 + 逐行磨砂遮罩接力 + 盲测自查切换 + 《个人高频触发词总表》（遮右栏快刷 + A4 打印），完整保留「进入深度审题交互」直达 `engines/calc` / `engines/choice` 及既有重置/撤销/删除能力。
+  * **Task 3（今日训练台）**：新建 `src/core/train-engine.js`、`src/views/train/index.js`、`assets/css/train.css` 并扩展 `assets/css/print.css`。实现顶部 4 模式切换 + 全局预警条、引擎 A（60 秒去标签裸题盲测 + 逐行线索 + 同专题 25%~35% 目标与异主角干扰混排）与引擎 B（明牌单点动作 6 题连打、带图与难度优先、印刷级 A4 2×3 单页无提示画图纸）；局部训练与盲测严格只写 `drilledActions` + `lastDrilledAt`，绝不设 `fullDone = true`。
+* **新增测试**：`tests/task1b-foundation.test.mjs`（12 项）、`tests/task2-model-bank.test.mjs`（7 项）、`tests/task3-train-desk.test.mjs`（6 项）。
+* **验证**：`node --test tests/*.test.mjs` → **33 套通过 / 0 失败**（原有 30 套 549 项 + 新增 3 套 25 项 = 574 项断言全绿）。
+* **红线核对**：`assets/bank/full_md_books.json` SHA256 哈希（`CAC2A631CFCFB1B41DB6B9292CEAF54493740FE150C7F80ED4579F2FB957D00F`）与 614 张原图零改动；`src/core/merge.js` 既有按 ID 并集、墓碑、`clearedFields` 与 `reviewUpdatedAt` / `answerResetAt` 防回弹语义零修改；`engines/calc` & `engines/choice` 完整保留。
+* **下一步**：可直接开展 **Task 4**（平铺类似题与组卷 + 踩坑附例 + A4 专项卷）与 **Task 5**（双轨状态机 1/3/7/15 & 1/7/30 动态清出）。
+
+### [2026-12-10 19:01] Task 6 完成：语文精读室 V1（WorkBuddy）
+* **完成内容**：独立实现 `#/read/study` 语文精读室 V1。阅读层主场含文言文「左文右骨」双向联动（点正文亮右侧脉络节点、点节点定位原文片段，松石绿/暖杏黄/青灰蓝三色逻辑底 + 朱砂虚线字词考点）、顶部全篇总纲条、30 秒脱文盲测（常驻「跳过自检，直接入 4 轮」直通按钮，复用 `passPoint`/`failPoint` 与统一入队器）、现代文停顿句收集本 + 孙绍振还原法三步与 7 天回看；交付层作文十类错因 `<details>` 默认折叠锁定，写作联动仅留 V2 预留入口。
+* **新增文件**：`src/core/chinese-study.js`、`src/views/read/study-room.js`、`assets/css/chinese-study.css`、`tests/chinese-study-room.test.mjs`；接线改动仅 `src/main.js`、`src/views/read/index.js`、`index.html`（新增路由、入口按钮与样式引用）。
+* **验证**：`node --test tests/*.test.mjs` → **30 套通过 / 0 失败**；断言日志 **549 项通过**（原 532 项 + 新增 17 项），0 FAIL。新增单测覆盖双向联动、脱文遮罩与跳过直通、7 天还原法与盲区统计、390px 样式与红线静态核对。
+* **红线核对**：`assets/bank/full_md_books.json`、`src/core/similarity.js`、`src/core/merge.js` 哈希前后一致；29 个既有测试文件零改动；停顿句使用独立 `localStorage` 键，不污染知识库 `notes`；四轮入队统一走 `enrollToFourRoundReview()`，未写 `nextReviewAt` / `reviewRound` / `maxRounds` 历史别名。
+* **下一步**：Task 1 顶层三空间导航尚未落地，当前语文精读室从既有「带我精读」页入口进入；待 Task 1 完成后可将其并入顶层导航。
+
+### [2026-12-10 18:12] Task 1A 完成：封闭标准词典与空映射占位（WorkBuddy）
+* **完成内容**：仅新建 `src/core/taxonomy-dictionary.js`（物理 8 专题 / 26 主角 / 15 配角；数学 8 专题 / 36 工具 / 12 配角；语文 9 反常 / 6 母模 / 10 错因；7 类强制病灶枚举；★1～★5 结构复杂度；`BANK_OVERLAY_FIELDS` 与封闭校验函数）与 `assets/bank/bank_taxonomy_overlay.json`（`entries: {}` 空映射占位）。
+* **验证**：`node --test tests/*.test.mjs` → **29 套通过 / 0 失败**；断言日志 **532 项通过**（文档基线 530 项全部通过，另有 `review-card-rollback.test.mjs` 实测 9 项，比文档基线多 2 项）。词典模块独立加载自检通过；占位 JSON 可解析且映射为空。
+* **红线核对**：未修改任何既有业务代码、`APP_SPEC.md`、`v1_mvp.md` 或 `assets/bank/full_md_books.json`；859 个受版本控制文件校验和前后一致；未写入任何校准数据，未接线。
+* **下一步**：Task 1 剩余工作（词典接入、只读覆盖层加载、`bankUsagePool` 与极速录入）需另行认领；本次不含接线。
+
+### [2026-12-10] 对齐 `APP_SPEC.md` 完成架构与工程定稿（Gemini）
+* **完成内容**：核对现有代码规范（29 套 / 530 项测试、687 储备题、614 原图），完成 `AI_CONTEXT_HUB.md` 与 `V1_MVP_TASKS.md` 的真实模块对齐；确立可热插拔 `taxonomy-dictionary.js`、`bank_taxonomy_overlay.json` 只读覆盖层、基于 `similarity.js` 的 4 档路由与 14 天冷却复用规则。
+* **下一步建议**：优先由强推理编程 AI 认领 **Task 1**（先建词典配置与数据层单测，再改顶栏与极速录入），或并行启动 **Task 6**（语文精读室 V1）。

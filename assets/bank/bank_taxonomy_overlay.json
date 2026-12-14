@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "v1",
+  "dictionaryVersion": "v1-draft",
+  "readOnly": true,
+  "note": "外置只读分类校准覆盖层占位。Task 1A 仅建空映射，不写入任何校准数据；后续按 bookId::qKey 逐题补充，禁止回写 full_md_books.json。",
+  "keyFormat": "bookId::qKey",
+  "overlayFields": [
+    "topicDomain",
+    "leadModel",
+    "supportModels",
+    "tools",
+    "knowledgePoints",
+    "difficulty",
+    "skeleton"
+  ],
+  "entries": {}
+}

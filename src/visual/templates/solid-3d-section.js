@@ -213,11 +213,11 @@ export default {
         `截面形状：${shapeName(poly.length, t)}（${poly.length} 条边）`,
       ], pal);
       if (w < 380) {
-        drawText(ctx, '✋ 拖拽可旋转 3D 视角', w - 10, h - 10, {
+        drawText(ctx, '拖拽可旋转 3D 视角', w - 10, h - 10, {
           color: pal.ink2, align: 'right', baseline: 'bottom', font: '500 10.5px system-ui, sans-serif',
         });
       } else {
-        drawText(ctx, '✋ 拖拽画布可 360° 旋转视角', w - 12, 16, {
+        drawText(ctx, '拖拽画布可 360° 旋转视角', w - 12, 16, {
           color: pal.ink2, align: 'right', baseline: 'top', font: '500 11px system-ui, sans-serif',
         });
       }

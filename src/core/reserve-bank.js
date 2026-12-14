@@ -31,6 +31,7 @@ export const RESERVE_SOURCE_TYPE = '曾经做过的练习题';
 
 /** 学科归一化（中文「数学」/ 书名后缀 `math_daoshu` → 标准键 `math`） */
 import { normalizeSubjectKey } from './schema.js';
+import { BANK_OVERLAY_FIELDS, getSubjectDictionary } from './taxonomy-dictionary.js';
 
 /**
  * 静态题库包兜底地址（相对站点根）。
@@ -41,6 +42,60 @@ export const RESERVE_STATIC_URLS = Object.freeze([
   './assets/bank/full_md_books.json',
   'assets/bank/full_md_books.json',
 ]);
+
+/**
+ * 外置只读分类校准覆盖层地址（Task 1B 挂载）。
+ * 【红线】仅内存只读叠加，绝不修改 full_md_books.json，也绝不写回 bookPackages。
+ */
+export const TAXONOMY_OVERLAY_URLS = Object.freeze([
+  './assets/bank/bank_taxonomy_overlay.json',
+  'assets/bank/bank_taxonomy_overlay.json',
+]);
+
+/**
+ * 拉取外置只读分类校准覆盖层（只读，失败或离线时安全返回空映射）。
+ * @returns {Promise<Record<string, object>>}
+ */
+export async function fetchTaxonomyOverlay() {
+  if (typeof fetch !== 'function') return {};
+  for (const url of TAXONOMY_OVERLAY_URLS) {
+    try {
+      const resp = await fetch(url, { cache: 'no-store' });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      if (data && typeof data === 'object' && data.entries && typeof data.entries === 'object') {
+        return data.entries;
+      }
+    } catch { /* 静默回退 */ }
+  }
+  return {};
+}
+
+/**
+ * 根据封闭标准词典，为题目反推其所属「表面伪装大专题（topicDomain）」。
+ * 仅作内存兜底，优先使用外置覆盖层显式指定的 topicDomain。
+ */
+export function inferTopicDomainFromDictionary(subject, leadModel = '', subPattern = '') {
+  const dict = getSubjectDictionary(subject);
+  if (!dict || !Array.isArray(dict.topics)) return '';
+  const lm = String(leadModel || '').trim();
+  const sp = String(subPattern || '').trim();
+  if (lm) {
+    for (const topic of dict.topics) {
+      if (topic.leadModels.includes(lm)) return topic.name;
+    }
+    for (const topic of dict.topics) {
+      if (topic.leadModels.some((m) => m.includes(lm) || lm.includes(m))) return topic.name;
+    }
+  }
+  if (sp) {
+    for (const topic of dict.topics) {
+      if (sp.includes(topic.name) || topic.name.includes(sp)) return topic.name;
+      if (topic.leadModels.some((m) => sp.includes(m))) return topic.name;
+    }
+  }
+  return '';
+}
 
 /**
  * 拉取静态题库包（只读，不写库）。
@@ -441,6 +496,64 @@ export function applyStaticOverlay(items, staticItems) {
 }
 
 /**
+ * 将外置只读校准层 `bank_taxonomy_overlay.json` 内存叠加到储备题池（绝不写回原库与 IndexedDB）。
+ * 只允许叠加 `BANK_OVERLAY_FIELDS` 白名单字段；若某题未指定 `topicDomain`，
+ * 顺手用封闭标准词典补齐内存态 `topicDomain`（便于同专题异法混排）。
+ *
+ * @param {Array<object>} items 内存储备题列表
+ * @param {Record<string, object>} overlayEntries 形如 { "bookId::qKey": { topicDomain, leadModel, ... } }
+ * @returns {Array<object>} 同一批 items（已就地叠加副本）
+ */
+export function applyTaxonomyOverlay(items, overlayEntries = {}) {
+  const map = overlayEntries && typeof overlayEntries === 'object' ? overlayEntries : {};
+  const list = Array.isArray(items) ? items : [];
+  for (const it of list) {
+    if (!it || typeof it !== 'object') continue;
+    if (!it.fingerprint || typeof it.fingerprint !== 'object') it.fingerprint = {};
+    const patch = map[overlayKey(it)] || map[it.id] || null;
+    if (patch && typeof patch === 'object') {
+      for (const field of BANK_OVERLAY_FIELDS) {
+        if (!Object.prototype.hasOwnProperty.call(patch, field)) continue;
+        const val = patch[field];
+        if (val === null || val === undefined) continue;
+        if (field === 'topicDomain') {
+          const td = String(val).trim();
+          if (td) {
+            it.topicDomain = td;
+            it.fingerprint.topicDomain = td;
+          }
+        } else if (field === 'difficulty') {
+          const n = Number(val);
+          if (Number.isFinite(n)) {
+            it.fingerprint.difficulty = Math.max(1, Math.min(5, Math.round(n)));
+          }
+        } else if (field === 'skeleton') {
+          const sk = String(val).trim();
+          if (sk && !isDegenerateSkeleton(sk)) {
+            it.fingerprint.skeleton = sk;
+            it.skeletonMissing = false;
+          }
+        } else if (Array.isArray(val)) {
+          const clean = [...new Set(val.map((x) => String(x || '').trim()).filter(Boolean))];
+          it.fingerprint[field] = clean;
+        } else if (typeof val === 'string') {
+          const s = val.trim();
+          if (s) it.fingerprint[field] = s;
+        }
+      }
+    }
+    if (!it.topicDomain) {
+      const derived = inferTopicDomainFromDictionary(it.subject, it.fingerprint.leadModel, it.fingerprint.subPattern);
+      if (derived) {
+        it.topicDomain = derived;
+        it.fingerprint.topicDomain = derived;
+      }
+    }
+  }
+  return list;
+}
+
+/**
  * 读取全部储备题（懒加载 + 内存缓存）。
  *
  * 【自动载入兜底（2026-12-09 修复）】
@@ -478,6 +591,12 @@ export async function loadReservePool(deps = {}) {
         if (extra.length) items = items.concat(extra);
       }
     }
+
+    // 外置只读分类校准层（bank_taxonomy_overlay.json）：仅内存叠加，绝不写回原库与 IndexedDB
+    const taxonomyOverlay = deps.taxonomyOverlay !== undefined
+      ? deps.taxonomyOverlay
+      : (deps.fetchStatic !== false && typeof fetch === 'function' ? await fetchTaxonomyOverlay() : {});
+    applyTaxonomyOverlay(items, taxonomyOverlay);
 
     poolCache = items;
     return items;

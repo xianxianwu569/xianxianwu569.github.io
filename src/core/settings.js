@@ -22,6 +22,12 @@ const DEFAULTS = {
   showAnnotations: true,
   /** 屡错雷达阈值：累计出错达到该次数即标记为「高频顽固点」（仅支持 2 或 3） */
   weaknessThreshold: 2,
+  /** 统一病灶总账「二次暴露预警」阈值（跨主卡/配角/认知自测卡/失误动作，默认 3，可切换 2 或 3） */
+  exposureThreshold: 3,
+  /** 考前冲刺压缩开关：将检索轨 Day 30 临时压缩为 Day 15（1/7/30 → 1/7/15） */
+  examSprintMode: false,
+  /** 单日 60 秒裸题盲测推荐上限（防积压雪崩，默认 8，可选 8 / 10） */
+  dailyBlindCap: 8,
 };
 
 function readRaw() {

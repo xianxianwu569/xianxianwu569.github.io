@@ -329,7 +329,7 @@ function scoreModelDim(qFp, candFp, boost) {
   // 屡错加权：候选题主角模型是高频顽固点
   if (candFp.leadModel && boost.leadModel.has(candFp.leadModel)) {
     score += MODEL_BOOST_BONUS;
-    hits.push(`🔥 顽固模型：${candFp.leadModel}`);
+    hits.push(`顽固模型：${candFp.leadModel}`);
   }
 
   return { score: Math.min(1, score), hits, boosted: Boolean(candFp.leadModel && boost.leadModel.has(candFp.leadModel)) };
@@ -353,7 +353,7 @@ function scorePitfallDim(qFp, candFp, boost) {
   const boosted = boostedPitfalls.length > 0;
   if (boosted) {
     score = PITFALL_BOOST_FULL;
-    hits.unshift(`🔥 顽固坑点：${boostedPitfalls.slice(0, 2).join(' / ')}`);
+    hits.unshift(`顽固坑点：${boostedPitfalls.slice(0, 2).join(' / ')}`);
   }
 
   return { score: Math.min(1, score), hits, boosted };
@@ -375,7 +375,7 @@ function scoreMethodDim(qFp, candFp, boost) {
   const boosted = boostedKp.length > 0;
   if (boosted) {
     score += KNOWLEDGE_BOOST_BONUS;
-    hits.unshift(`🔥 顽固知识点：${boostedKp.slice(0, 2).join(' / ')}`);
+    hits.unshift(`顽固知识点：${boostedKp.slice(0, 2).join(' / ')}`);
   }
 
   return { score: Math.min(1, score), hits, boosted };
@@ -479,7 +479,7 @@ export function scoreCandidate(query, candidate, opts = {}) {
     /** 本次打分是否走了降级召回路径（供界面与测试判断） */
     degraded,
     /** 供界面展示的精简命中理由（最多 3 条，顽固点优先） */
-    reasons: hits.filter((h) => h.startsWith('🔥')).concat(hits.filter((h) => !h.startsWith('🔥'))).slice(0, 3),
+    reasons: hits.filter((h) => h.startsWith('顽固')).concat(hits.filter((h) => !h.startsWith('顽固'))).slice(0, 3),
   };
 }
 

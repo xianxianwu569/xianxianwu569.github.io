@@ -244,6 +244,11 @@ export const REVIEW_STATE_FIELDS = [
   'inReview',
   'reviewStatus',
   'isReserve',
+  'reviewTrack',
+  'roundEnteredAt',
+  'consecutivePasses',
+  'clearedReason',
+  'mastered',
   'lastReviewSnapshot',
 ];
 
@@ -312,6 +317,97 @@ export function stampAnswerReset(rec, now = Date.now()) {
  * - 快照字段 lastReviewSnapshot 同属复习域，旧快照不会复活。
  * 两端都没有领域时间戳时（历史数据）保持既有铁律行为，兼容不变。
  */
+/**
+ * 安全合并 `mistakeCardExt` 嵌套扩展对象：
+ * - 较新版本显式字段（含 isClassicMaster / cardStatus / generalizable 等布尔与枚举）优先；
+ * - 较新版本为空的字符串/数组字段从较旧版本补齐；
+ * - `pitfallExamples` 按 id 取并集（防止另一端挂接的踩坑附例被浅覆盖）；
+ * - `masterAnatomy`（translations / slices / solutions）按子数组防丢合并。
+ */
+export function mergeMistakeCardExt(newerExt, olderExt) {
+  if (!newerExt || typeof newerExt !== 'object') return olderExt && typeof olderExt === 'object' ? { ...olderExt } : newerExt;
+  if (!olderExt || typeof olderExt !== 'object') return { ...newerExt };
+  const merged = { ...newerExt };
+  for (const k of Object.keys(olderExt)) {
+    if (k === 'pitfallExamples' || k === 'masterAnatomy' || k === 'fiveStepAnatomy' || k === 'originalAnalysisImages') continue;
+    if (isEmptyValue(merged[k]) && !isEmptyValue(olderExt[k])) {
+      merged[k] = olderExt[k];
+    }
+  }
+  // originalAnalysisImages 按 src / imgId 去重并集
+  const newerAnsImgs = Array.isArray(newerExt.originalAnalysisImages) ? newerExt.originalAnalysisImages : [];
+  const olderAnsImgs = Array.isArray(olderExt.originalAnalysisImages) ? olderExt.originalAnalysisImages : [];
+  if (newerAnsImgs.length || olderAnsImgs.length) {
+    const seen = new Set();
+    const imgOut = [];
+    for (const im of [...newerAnsImgs, ...olderAnsImgs]) {
+      if (!im) continue;
+      const key = typeof im === 'string' ? im : (im.src || im.imgId || im.id || '');
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      imgOut.push(im);
+    }
+    merged.originalAnalysisImages = imgOut;
+  }
+  // fiveStepAnatomy 合并（按 updatedAt 优先，空步骤从旧版补齐防丢）
+  const nf = newerExt.fiveStepAnatomy && typeof newerExt.fiveStepAnatomy === 'object' ? newerExt.fiveStepAnatomy : null;
+  const of = olderExt.fiveStepAnatomy && typeof olderExt.fiveStepAnatomy === 'object' ? olderExt.fiveStepAnatomy : null;
+  if (nf || of) {
+    const winF = (Number(of?.updatedAt) || 0) > (Number(nf?.updatedAt) || 0) ? of : (nf || of);
+    const loseF = winF === nf ? of : nf;
+    const winSteps = winF?.steps && typeof winF.steps === 'object' ? winF.steps : {};
+    const loseSteps = loseF?.steps && typeof loseF.steps === 'object' ? loseF.steps : {};
+    const mergedSteps = { ...winSteps };
+    for (const sk of ['entry', 'chain', 'knowledge', 'template', 'pitfalls']) {
+      if (isEmptyValue(mergedSteps[sk]) && !isEmptyValue(loseSteps[sk])) {
+        mergedSteps[sk] = loseSteps[sk];
+      }
+    }
+    merged.fiveStepAnatomy = {
+      ...winF,
+      steps: mergedSteps,
+      updatedAt: Math.max(Number(nf?.updatedAt) || 0, Number(of?.updatedAt) || 0),
+    };
+  }
+  // pitfallExamples 按 id 并集去重
+  const newerPitfalls = Array.isArray(newerExt.pitfallExamples) ? newerExt.pitfallExamples : [];
+  const olderPitfalls = Array.isArray(olderExt.pitfallExamples) ? olderExt.pitfallExamples : [];
+  if (newerPitfalls.length || olderPitfalls.length) {
+    const pMap = new Map();
+    for (const item of olderPitfalls) {
+      if (item && typeof item === 'object' && item.id) pMap.set(item.id, item);
+    }
+    for (const item of newerPitfalls) {
+      if (item && typeof item === 'object' && item.id) {
+        const prev = pMap.get(item.id);
+        pMap.set(item.id, prev ? { ...prev, ...item } : item);
+      }
+    }
+    merged.pitfallExamples = Array.from(pMap.values()).sort((a, b) => (b.attachedAt || 0) - (a.attachedAt || 0));
+  }
+  // masterAnatomy 合并（保留两端不为空的翻译/切片/一题多解）
+  const na = newerExt.masterAnatomy && typeof newerExt.masterAnatomy === 'object' ? newerExt.masterAnatomy : null;
+  const oa = olderExt.masterAnatomy && typeof olderExt.masterAnatomy === 'object' ? olderExt.masterAnatomy : null;
+  if (na || oa) {
+    const mergeSubArr = (nArr, oArr) => {
+      const a = Array.isArray(nArr) ? nArr : [];
+      const b = Array.isArray(oArr) ? oArr : [];
+      if (!a.length) return [...b];
+      if (!b.length) return [...a];
+      const map = new Map();
+      for (const it of b) if (it && typeof it === 'object') map.set(it.id || JSON.stringify(it), it);
+      for (const it of a) if (it && typeof it === 'object') map.set(it.id || JSON.stringify(it), it);
+      return Array.from(map.values());
+    };
+    merged.masterAnatomy = {
+      translations: mergeSubArr(na?.translations, oa?.translations),
+      slices: mergeSubArr(na?.slices, oa?.slices),
+      solutions: mergeSubArr(na?.solutions, oa?.solutions),
+    };
+  }
+  return merged;
+}
+
 export function mergeOneRecord(localRec, remoteRec, keyField = 'id') {
   const lt = recTime(localRec);
   const rt = recTime(remoteRec);
@@ -345,8 +441,23 @@ export function mergeOneRecord(localRec, remoteRec, keyField = 'id') {
     if (k === keyField) continue;
     if (k === CLEARED_FIELDS_KEY) continue;
     if (lockedFields.has(k)) continue;
+    if (k === 'mistakeCardExt' && merged.mistakeCardExt && older.mistakeCardExt) {
+      merged.mistakeCardExt = mergeMistakeCardExt(merged.mistakeCardExt, older.mistakeCardExt);
+      continue;
+    }
     if (isEmptyValue(merged[k]) && !isEmptyValue(older[k]) && !isFieldCleared(newer, k, olderTime)) {
       merged[k] = older[k];
+    }
+  }
+  // 同步合并 data.mistakeCardExt（若两端存在嵌套副本）
+  if (merged.data && typeof merged.data === 'object' && (merged.mistakeCardExt || older?.data?.mistakeCardExt)) {
+    const mergedExt = mergeMistakeCardExt(
+      merged.mistakeCardExt || merged.data.mistakeCardExt,
+      older?.mistakeCardExt || older?.data?.mistakeCardExt
+    );
+    if (mergedExt && typeof mergedExt === 'object') {
+      merged.mistakeCardExt = mergedExt;
+      merged.data = { ...merged.data, mistakeCardExt: mergedExt };
     }
   }
   // 清空意图标记本身按并集保留，保证意图能随同步传播到另一台设备
@@ -473,4 +584,154 @@ export function mergeEbooks(localList, remoteList, tombs) {
     out.push(b);
   }
   return out;
+}
+
+/* ==================== 双状态复用池（bankUsagePool）纯并集同步 ==================== */
+
+/**
+ * 合并双端 `bankUsagePool`（纯并集，绝不覆盖、绝不丢局部练习记录）：
+ * - `fullDone`: 两端逻辑或（任一端做过整题/印卷即保持 true，只增不减）；
+ * - `drilledActions`: 去重并集（保留两端全部已练局部动作）；
+ * - `lastDrilledAt` / `lastUsedAt`: 取两端较大时间戳（冷却期判定以最近一次练习为准）。
+ *
+ * 【红线】不触碰既有记录合并、墓碑、clearedFields 与领域时间戳防回弹逻辑。
+ */
+export function mergeBankUsagePool(localPool, remotePool) {
+  const out = {};
+  const lp = localPool && typeof localPool === 'object' && !Array.isArray(localPool) ? localPool : {};
+  const rp = remotePool && typeof remotePool === 'object' && !Array.isArray(remotePool) ? remotePool : {};
+  const keys = new Set([...Object.keys(lp), ...Object.keys(rp)]);
+
+  const normArr = (a) => (Array.isArray(a) ? a.map((s) => String(s || '').trim()).filter(Boolean) : []);
+  const normTs = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : 0);
+
+  for (const id of keys) {
+    if (!id) continue;
+    const a = lp[id] && typeof lp[id] === 'object' ? lp[id] : {};
+    const b = rp[id] && typeof rp[id] === 'object' ? rp[id] : {};
+    const drilled = [...new Set([...normArr(a.drilledActions), ...normArr(b.drilledActions)])];
+    const lastDrilledAt = Math.max(normTs(a.lastDrilledAt), normTs(b.lastDrilledAt));
+    const lastUsedAt = Math.max(normTs(a.lastUsedAt), normTs(b.lastUsedAt), lastDrilledAt);
+    out[id] = {
+      fullDone: Boolean(a.fullDone) || Boolean(b.fullDone),
+      drilledActions: drilled,
+      lastDrilledAt,
+      lastUsedAt,
+    };
+  }
+  return out;
+}
+
+/**
+ * 合并双端 执行失误动作日志（按 id 并集，只增不减，支持墓碑过滤）。
+ */
+export function mergeActionLogs(localLogs, remoteLogs, tombs) {
+  const t = tombs instanceof Map ? tombs : normalizeTombstones(tombs);
+  return mergeRecordsNoOverwrite(localLogs, remoteLogs, t, 'id', 'actionLogs');
+}
+
+/* ==================== V1.5 语文精读室 & 纯计算打卡并集同步 ==================== */
+
+/**
+ * 合并双端现代文全文精读篇目与批注（按篇目 id 并集，篇内 annotations 按 id 并集，较新版本胜出）。
+ */
+export function mergeModernEssays(localList, remoteList, tombs) {
+  const t = tombs instanceof Map ? tombs : normalizeTombstones(tombs);
+  const map = new Map();
+  const mergeAnns = (newerAnns, olderAnns) => {
+    const aMap = new Map();
+    for (const item of Array.isArray(olderAnns) ? olderAnns : []) {
+      if (item && typeof item === 'object' && item.id) aMap.set(item.id, item);
+    }
+    for (const item of Array.isArray(newerAnns) ? newerAnns : []) {
+      if (!item || typeof item !== 'object' || !item.id) continue;
+      const prev = aMap.get(item.id);
+      if (!prev) {
+        aMap.set(item.id, item);
+      } else {
+        const merged = { ...prev, ...item };
+        for (const f of ['plainRewrite', 'comment', 'anomalyCode', 'pauseNoteId']) {
+          if (isEmptyValue(merged[f]) && !isEmptyValue(prev[f])) merged[f] = prev[f];
+        }
+        aMap.set(item.id, merged);
+      }
+    }
+    return Array.from(aMap.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  };
+
+  for (const item of Array.isArray(localList) ? localList : []) {
+    if (item && typeof item === 'object' && item.id) map.set(item.id, item);
+  }
+  for (const item of Array.isArray(remoteList) ? remoteList : []) {
+    if (!item || typeof item !== 'object' || !item.id) continue;
+    const local = map.get(item.id);
+    if (!local) {
+      map.set(item.id, item);
+      continue;
+    }
+    const lt = recTime(local);
+    const rt = recTime(item);
+    const newer = rt > lt ? item : local;
+    const older = rt > lt ? local : item;
+    const merged = mergeOneRecord(local, item, 'id');
+    merged.annotations = mergeAnns(newer.annotations, older.annotations);
+    map.set(item.id, merged);
+  }
+  const out = [];
+  for (const essay of map.values()) {
+    if (t.has(tombKey('modernEssays', essay.id))) continue;
+    out.push(essay);
+  }
+  return out.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+}
+
+/**
+ * 合并双端现代文停顿句 7 天还原复盘列表（按 id 并集，restored 态与较新记录优先）。
+ */
+export function mergePauseNotes(localList, remoteList, tombs) {
+  const t = tombs instanceof Map ? tombs : normalizeTombstones(tombs);
+  return mergeRecordsNoOverwrite(localList, remoteList, t, 'id', 'pauseNotes');
+}
+
+/**
+ * 合并双端键值对映射（如文言手动拆层、层次三项结构分析、白区核心考点勾选状态）：
+ * 按键并集，冲突时比较 updatedAt 或保留本地（防止空值覆盖非空）。
+ */
+export function mergeKeyedMap(localMap, remoteMap) {
+  const l = localMap && typeof localMap === 'object' && !Array.isArray(localMap) ? localMap : {};
+  const r = remoteMap && typeof remoteMap === 'object' && !Array.isArray(remoteMap) ? remoteMap : {};
+  const out = {};
+  const keys = new Set([...Object.keys(l), ...Object.keys(r)]);
+  for (const k of keys) {
+    if (!k) continue;
+    const lv = l[k];
+    const rv = r[k];
+    if (lv === undefined) {
+      out[k] = rv;
+    } else if (rv === undefined) {
+      out[k] = lv;
+    } else if (lv && rv && typeof lv === 'object' && typeof rv === 'object' && !Array.isArray(lv) && !Array.isArray(rv)) {
+      const lt = recTime(lv);
+      const rt = recTime(rv);
+      const newer = rt > lt ? rv : lv;
+      const older = rt > lt ? lv : rv;
+      const merged = { ...newer };
+      for (const fk of Object.keys(older)) {
+        if (isEmptyValue(merged[fk]) && !isEmptyValue(older[fk])) merged[fk] = older[fk];
+      }
+      out[k] = merged;
+    } else {
+      // 数组（如拆层文本数组、勾选词列表）：优先保留非空，两端都有时本地优先
+      out[k] = isEmptyValue(lv) && !isEmptyValue(rv) ? rv : lv;
+    }
+  }
+  return out;
+}
+
+/**
+ * 合并双端 10 分钟纯计算打卡记录（按 id 并集，按时间升序保留最近 120 条）。
+ */
+export function mergeCalcCheckins(localList, remoteList) {
+  const merged = mergeRecordsNoOverwrite(localList, remoteList, null, 'id', null);
+  return merged.sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-120);
 }

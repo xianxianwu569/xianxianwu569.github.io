@@ -1,6 +1,6 @@
 /**
  * 错因病灶诊断 + 决策链回写 + 对症改进处方组件
- * 理论底座：《数学解题大法》—— A 病（知识盲区）/ 审题失误 / B 病（检索失败）/ C 病（执行崩溃·细分 4 类计算故障）
+ * 理论底座：《数学解题大法》—— 知识缺口（概念与公式不会或记错）/ 审题失误 / 检索失败/ 执行失误（细分 4 类计算故障）
  * 支持自动归类 + 手动补记 + 错题本两栏决策回写（我当时的决策链[病历] + 正确触发点[处方]）
  */
 import { h, clear } from '../../core/dom.js';
@@ -20,8 +20,8 @@ export const CALC_FAULT_RULES = {
 export const ERROR_META = {
   '知识盲区': {
     cls: 't-know',
-    brief: 'A 病：库里没有这个零件（概念/定理/公式不会或记错）',
-    title: 'A 病 · 知识盲区处方：补全定义与推导',
+    brief: '知识缺口：库里没有这个零件（概念/定理/公式不会或记错）',
+    title: '知识缺口处方：补全定义与推导',
     steps: [
       '不要急着刷难题，先回教材或笔记把缺失的**原始公式与成立条件**亲手推导一遍（不是抄一遍，是推）。',
       '做完本题后把该公式卡纳入「认知自测本」，遮挡答案默写 1 遍。',
@@ -38,8 +38,8 @@ export const ERROR_META = {
   },
   '检索失败': {
     cls: 't-know',
-    brief: 'B 病（主战场）：看答案秒懂，自己想不到/调不出来',
-    title: 'B 病 · 检索失败处方：建工具箱 + 写锚点复盘卡',
+    brief: '检索失败（主要场景）：看答案秒懂，自己想不到/调不出来',
+    title: '检索失败处方：建工具箱 + 写锚点复盘卡',
     steps: [
       '不要停在“哦，原来这样”，逼自己逆向追问一句：**答案是看到了题目里哪个词/结构，才在那一秒想到用这把刀的？**',
       '把「裸信号 → 工具 + 止损红线」写进下方决策处方与「触发信号表」，第 2 天用 60 秒裸题只说路线强化检索肌肉。',
@@ -47,8 +47,8 @@ export const ERROR_META = {
   },
   '执行崩溃': {
     cls: 't-model',
-    brief: 'C 病：方向对了，但计算算错 / 思维链条太长 / 草稿乱',
-    title: 'C 病 · 执行崩溃处方：草稿工程规范 + 消灭“粗心”',
+    brief: '执行失误：方向对了，但计算算错 / 思维链条太长 / 草稿乱',
+    title: '执行失误处方：草稿工程规范 + 消灭“粗心”',
     steps: [
       '世界上没有“粗心”，只有可定位的故障。草稿纸按题号顺序分区书写、一题一框、关键中间量画圈锁存，不许满纸乱飞。',
       '先字母化简最后代值；遇到长链条先设止损红线（走 5 分钟出现失败特征立刻换工具，绝不死磕）。',
@@ -201,7 +201,7 @@ export function createMistakeRemedySection(
     }
     calcSubWrap.style.display = 'flex';
     const activeSubs = new Set(mistakes.map((m) => m.subFault).filter(Boolean));
-    calcSubWrap.appendChild(h('span', { className: 'remedy-quick-lbl' }, 'C 病细化故障（告别笼统“粗心”）：'));
+    calcSubWrap.appendChild(h('span', { className: 'remedy-quick-lbl' }, '执行失误细化项（告别笼统“粗心”）：'));
     for (const ft of CALC_FAULT_TYPES) {
       const on = activeSubs.has(ft);
       calcSubWrap.appendChild(
@@ -501,7 +501,7 @@ export function createMistakeRemedySection(
       'div',
       { className: 'row-between', style: { marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed var(--line)', gap: '8px', flexWrap: 'wrap' } },
       findSimilarBtn,
-      h('a', { href: '#/library/kb', className: 'link-btn', style: { fontSize: '13px' } }, '前往「我的题库」刷题 / 看教辅 ↗')
+      h('a', { href: '#/library/bank?openKb=1', className: 'link-btn', style: { fontSize: '13px' } }, '前往「历史同类题库」刷题 ↗')
     ),
     similarSlot
   );

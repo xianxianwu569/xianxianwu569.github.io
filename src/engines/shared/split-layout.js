@@ -103,7 +103,14 @@ export function createSplitLayout({
       h(
         'div',
         { className: 'learn-head no-print' },
-        h('a', { href: '#/', className: 'back-link' }, h('span', { html: icon('arrowLeft'), style: { display: 'inline-flex' } }), '返回首页'),
+        h(
+          'div',
+          { className: 'row', style: { gap: '12px', flexWrap: 'wrap' } },
+          h('a', { href: '#/', className: 'back-link' }, h('span', { html: icon('arrowLeft'), style: { display: 'inline-flex' } }), '返回首页'),
+          meta?.id
+            ? h('a', { href: `#/library/problem/${encodeURIComponent(meta.id)}`, className: 'back-link' }, '返回错题四格解析')
+            : null
+        ),
         h('div', { className: 'learn-head-tools' }, printBtn, offlineBtn, verifyBtn)
       ),
       h(

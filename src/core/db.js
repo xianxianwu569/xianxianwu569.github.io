@@ -22,6 +22,12 @@ import {
   KEY_FIELDS,
   mergeStore,
   mergeEbooks,
+  mergeBankUsagePool,
+  mergeActionLogs,
+  mergeModernEssays,
+  mergePauseNotes,
+  mergeKeyedMap,
+  mergeCalcCheckins,
   mergeTombstones,
   normalizeTombstones,
   serializeTombstones,
@@ -174,6 +180,8 @@ function isMetaStore(storeName) {
 function emitAfterWrite(storeName) {
   if (isMetaStore(storeName)) return;
   if (storeName === 'problems') bus.emit('db:problems-changed');
+  if (storeName === 'cards') bus.emit('db:cards-changed');
+  if (storeName === 'reviews') bus.emit('db:reviews-changed');
   if (CLASSICAL_STORES[storeName]) bus.emit('db:classical-changed');
   if (!silentImport) bus.emit('db:changed', { storeName });
 }
@@ -441,6 +449,9 @@ export const db = {
       // 刷新复习状态（isReserve 已在入队时写为 false；此处不写任何别名字段）
       await this.put('reviews', applyReviewStatus(patched, now));
     }
+    // 题目 + 卡片 + 复习记录全部落盘后再统一广播，消除「先写 problems 后写 cards/reviews」导致的角标竞态
+    bus.emit('db:problems-changed');
+    bus.emit('review:changed', { store: 'reviews', id: record.id, kind: 'save-problem', at: now });
     return record;
   },
 
@@ -515,6 +526,29 @@ export const db = {
     try {
       const { exportEbooksSnapshot } = await import('./ebooks.js');
       dump.ebooks = exportEbooksSnapshot();
+    } catch { /* ignore */ }
+    try {
+      const { readBankUsagePool, readActionLogs } = await import('./bank-usage.js');
+      dump.bankUsagePool = readBankUsagePool();
+      dump.actionLogs = readActionLogs();
+    } catch { /* ignore */ }
+    try {
+      const {
+        loadModernEssays,
+        loadPauseNotes,
+        loadLayerCuts,
+        loadLayerAnalyses,
+        loadWhiteZoneSelections,
+      } = await import('./chinese-study.js');
+      dump.modernEssays = loadModernEssays();
+      dump.pauseNotes = loadPauseNotes();
+      dump.classicalLayerCuts = loadLayerCuts();
+      dump.classicalLayerAnalyses = loadLayerAnalyses();
+      dump.classicalWhiteZoneSelections = loadWhiteZoneSelections();
+    } catch { /* ignore */ }
+    try {
+      const { readPureCalcCheckins } = await import('./dual-track-review.js');
+      dump.calcCheckins = readPureCalcCheckins();
     } catch { /* ignore */ }
     return dump;
   },
@@ -593,8 +627,76 @@ export const db = {
         } catch { /* ignore */ }
       }
 
+      // 5. 双状态题库复用池（bankUsagePool）与 失误动作日志（actionLogs）按纯并集合并
+      if (dump.bankUsagePool && typeof dump.bankUsagePool === 'object') {
+        try {
+          const { readBankUsagePool, writeBankUsagePool } = await import('./bank-usage.js');
+          const mergedPool = mergeBankUsagePool(readBankUsagePool(), dump.bankUsagePool);
+          writeBankUsagePool(mergedPool, { silent: true });
+          stats.bankUsagePool = { total: Object.keys(mergedPool).length };
+        } catch { /* ignore */ }
+      }
+      if (Array.isArray(dump.actionLogs)) {
+        try {
+          const { readActionLogs, writeActionLogs } = await import('./bank-usage.js');
+          const mergedLogs = mergeActionLogs(readActionLogs(), dump.actionLogs, tombs);
+          writeActionLogs(mergedLogs, { silent: true });
+          stats.actionLogs = { total: mergedLogs.length };
+        } catch { /* ignore */ }
+      }
+
+      // 6. V1.5 语文精读室（现代文全文批注 / 7 天还原复盘 / 文言拆层 / 三项结构分析 / 白区筛考点）按并集合并
+      if (
+        Array.isArray(dump.modernEssays) ||
+        Array.isArray(dump.pauseNotes) ||
+        (dump.classicalLayerCuts && typeof dump.classicalLayerCuts === 'object') ||
+        (dump.classicalLayerAnalyses && typeof dump.classicalLayerAnalyses === 'object') ||
+        (dump.classicalWhiteZoneSelections && typeof dump.classicalWhiteZoneSelections === 'object')
+      ) {
+        try {
+          const cs = await import('./chinese-study.js');
+          if (Array.isArray(dump.modernEssays)) {
+            const mergedEssays = mergeModernEssays(cs.loadModernEssays(), dump.modernEssays, tombs);
+            cs.saveModernEssays(mergedEssays, null, { silent: true });
+            stats.modernEssays = { total: mergedEssays.length };
+          }
+          if (Array.isArray(dump.pauseNotes)) {
+            const mergedNotes = mergePauseNotes(cs.loadPauseNotes(), dump.pauseNotes, tombs);
+            cs.savePauseNotes(mergedNotes, null, { silent: true });
+            stats.pauseNotes = { total: mergedNotes.length };
+          }
+          if (dump.classicalLayerCuts && typeof dump.classicalLayerCuts === 'object') {
+            const mergedCuts = mergeKeyedMap(cs.loadLayerCuts(), dump.classicalLayerCuts);
+            cs.writeLayerCutsMap(mergedCuts, null, { silent: true });
+            stats.classicalLayerCuts = { total: Object.keys(mergedCuts).length };
+          }
+          if (dump.classicalLayerAnalyses && typeof dump.classicalLayerAnalyses === 'object') {
+            const mergedAn = mergeKeyedMap(cs.loadLayerAnalyses(), dump.classicalLayerAnalyses);
+            cs.writeLayerAnalysesMap(mergedAn, null, { silent: true });
+            stats.classicalLayerAnalyses = { total: Object.keys(mergedAn).length };
+          }
+          if (dump.classicalWhiteZoneSelections && typeof dump.classicalWhiteZoneSelections === 'object') {
+            const mergedWz = mergeKeyedMap(cs.loadWhiteZoneSelections(), dump.classicalWhiteZoneSelections);
+            cs.writeWhiteZoneSelections(mergedWz, null, { silent: true });
+            stats.classicalWhiteZoneSelections = { total: Object.keys(mergedWz).length };
+          }
+        } catch { /* ignore */ }
+      }
+
+      // 7. 10 分钟纯计算打卡记录按并集合并
+      if (Array.isArray(dump.calcCheckins)) {
+        try {
+          const { readPureCalcCheckins, writePureCalcCheckins } = await import('./dual-track-review.js');
+          const mergedCheckins = mergeCalcCheckins(readPureCalcCheckins(), dump.calcCheckins);
+          writePureCalcCheckins(mergedCheckins, { silent: true });
+          stats.calcCheckins = { total: mergedCheckins.length };
+        } catch { /* ignore */ }
+      }
+
       bus.emit('db:problems-changed');
       bus.emit('db:classical-changed');
+      bus.emit('chineseStudy:changed', { kind: 'importAll' });
+      bus.emit('ledger:changed');
     } finally {
       silentImport = prevSilent;
     }

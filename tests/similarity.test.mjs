@@ -159,7 +159,7 @@ t('命中顽固坑点 → 坑点维度直接拉满', () => {
 });
 t('顽固坑点标签排在 reasons 最前', () => {
   const s = scoreCandidate(QUERY_SAME, CAND, { boost: { pitfalls: new Set(['漏F=mgsinα静摩擦为零']) } });
-  assert.ok(s.reasons[0].startsWith('🔥'));
+  assert.ok(s.reasons[0].startsWith('顽固'));
 });
 t('命中顽固模型 → 模型维度加分但封顶 1.0', () => {
   const q = { fingerprint: { leadModel: '导轨棒与线框', difficulty: 2 } };

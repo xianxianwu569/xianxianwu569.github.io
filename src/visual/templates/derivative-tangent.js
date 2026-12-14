@@ -124,7 +124,7 @@ export default {
       if (compileError) {
         drawReadoutBox(ctx, 12, 12, [
           label,
-          '⚠ 表达式无法解析，曲线未绘制',
+          '表达式无法解析，曲线未绘制',
           `原因：${compileError}`,
           '提示：交互动图仅支持纯文本数学（如 0.25*x^3-1.5*x+0.5）',
         ], pal, { maxWidth: Math.max(160, w - 44) });

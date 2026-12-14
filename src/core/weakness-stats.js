@@ -21,11 +21,15 @@
  */
 
 import { inferPhysicsModelKey } from './past-papers.js';
+import { PATHOLOGY_CODES, getSubjectDictionary, normalizeSubjectKey } from './taxonomy-dictionary.js';
+import { containsBannedFaultWord, readActionLogs } from './bank-usage.js';
 
 /** 允许的阈值档位 */
 export const THRESHOLD_OPTIONS = [2, 3];
-/** 默认阈值 */
+/** 默认阈值（保持与既有屡错雷达单测兼容） */
 export const DEFAULT_THRESHOLD = 2;
+/** 统一病灶总账「二次暴露预警」默认阈值（设置可在 2 / 3 间切换） */
+export const DEFAULT_EXPOSURE_THRESHOLD = 3;
 
 /** 复习历史中代表「做错」的 result 值 */
 const WRONG_RESULTS = new Set(['reset', 'fail']);
@@ -36,9 +40,60 @@ function cleanList(val) {
   return s ? [s] : [];
 }
 
-function normalizeThreshold(val) {
+function normalizeThreshold(val, fallback = DEFAULT_THRESHOLD) {
   const n = Number(val);
-  return THRESHOLD_OPTIONS.includes(n) ? n : DEFAULT_THRESHOLD;
+  return THRESHOLD_OPTIONS.includes(n) ? n : fallback;
+}
+
+/**
+ * 精准解析题目的「主角模型」：
+ * 优先读 `mistakeCardExt.leadModel` → `data.fingerprint.leadModel` → `data.meta.modules[0]`
+ * → 封闭词典最长名称精准命中 → 最后才兜底 `inferPhysicsModelKey()`，
+ * 彻底修复「斜面滑块」被旧关键词表误判成「板块相对滑动」的问题。
+ */
+export function resolveProblemLeadModel(rec) {
+  const data = rec?.data || rec || {};
+  const ext = rec?.mistakeCardExt || data?.mistakeCardExt || null;
+  const fp = data?.fingerprint && typeof data.fingerprint === 'object' ? data.fingerprint : null;
+
+  const explicit = String(ext?.leadModel || fp?.leadModel || '').trim();
+  if (explicit && !explicit.startsWith('其他')) return explicit;
+
+  const mods = cleanList(data?.meta?.modules);
+  if (mods[0] && !mods[0].startsWith('其他')) return mods[0];
+
+  const subj = normalizeSubjectKey(rec?.subject || data?.meta?.subject || fp?.subject);
+  const dict = getSubjectDictionary(subj || 'physics');
+  const titleText = `${rec?.title || ''} ${data?.meta?.title || ''} ${data?.calculation?.modelMap?.main || ''} ${data?.choice?.modeling?.motherModel || ''}`;
+  if (dict && Array.isArray(dict.leadModels) && titleText.trim()) {
+    // 按名称长度降序匹配，避免短词抢先误判
+    const byLen = [...dict.leadModels].sort((a, b) => b.length - a.length);
+    for (const m of byLen) {
+      if (titleText.includes(m)) return m;
+    }
+  }
+
+  try {
+    const inferred = inferPhysicsModelKey(rec) || '';
+    return inferred.startsWith('其他') ? '' : inferred;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 解析题目的配角接口列表（去重，自动排除与主角完全同名项）。
+ */
+export function resolveProblemSupportModels(rec) {
+  const data = rec?.data || rec || {};
+  const ext = rec?.mistakeCardExt || data?.mistakeCardExt || null;
+  const fp = data?.fingerprint && typeof data.fingerprint === 'object' ? data.fingerprint : null;
+  const lead = resolveProblemLeadModel(rec);
+  const raw = [
+    ...cleanList(ext?.supportModels),
+    ...cleanList(fp?.supportModels),
+  ];
+  return [...new Set(raw)].filter((m) => m && m !== lead);
 }
 
 /**
@@ -262,4 +317,163 @@ export async function loadWeaknessStats(deps = {}) {
   }
   const threshold = Number.isFinite(deps.threshold) ? deps.threshold : readThresholdFromSettings();
   return aggregateWeakness({ problems, progress, reviews, threshold });
+}
+
+/* ==================== 统一病灶总账（Task 1B 跨视图归口） ==================== */
+
+/** 从设置读取统一病灶总账「二次暴露预警」阈值（默认 3，可切换 2 / 3） */
+export function readExposureThresholdFromSettings() {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('bojian.settings.v1') : null;
+    if (!raw) return DEFAULT_EXPOSURE_THRESHOLD;
+    const parsed = JSON.parse(raw);
+    if (parsed?.exposureThreshold !== undefined) {
+      return normalizeThreshold(parsed.exposureThreshold, DEFAULT_EXPOSURE_THRESHOLD);
+    }
+    return DEFAULT_EXPOSURE_THRESHOLD;
+  } catch {
+    return DEFAULT_EXPOSURE_THRESHOLD;
+  }
+}
+
+/**
+ * 统一病灶总账聚合（纯函数，前台分视图展示、后台四通道统一归口）：
+ * 1. 前台活性错题主角模型（lead）—— 计入错题本身 + 审题踩坑 + 复习重置
+ * 2. 前台错题配角接口（support）—— 配角接口命中 +1
+ * 3. 认知自测卡（flashcard）—— 未熟记的 认知自测卡按关联模型 +1
+ * 4. 失误动作/计算失误日志（action）—— 0 AI 极速计次按动作/模型 +count
+ *
+ * 同一模型/技能跨四通道累计失误 ≥ threshold（默认 3，设置可调 2/3）触发「二次暴露预警」。
+ * 全程排除后台储备题（isReserve === true），且严格过滤禁词（粗心/马虎）。
+ */
+export function aggregateUnifiedLedger({
+  problems = [],
+  progress = [],
+  reviews = [],
+  cards = [],
+  actionLogs = [],
+  threshold = DEFAULT_EXPOSURE_THRESHOLD,
+} = {}) {
+  const th = normalizeThreshold(threshold, DEFAULT_EXPOSURE_THRESHOLD);
+  const progMap = new Map((Array.isArray(progress) ? progress : []).map((p) => [p?.problemId, p]));
+  const revMap = new Map((Array.isArray(reviews) ? reviews : []).map((r) => [r?.problemId, r]));
+
+  const byTag = new Map();
+  const pathologyCounts = Object.fromEntries(PATHOLOGY_CODES.map((c) => [c, 0]));
+  const reserveProblemIds = new Set();
+  let totalProblems = 0;
+  let skippedReserve = 0;
+  let totalFlashcards = 0;
+  let totalActionLogs = 0;
+
+  const ensureEntry = (key) => {
+    const clean = String(key || '').trim();
+    if (!clean || containsBannedFaultWord(clean)) return null;
+    if (!byTag.has(clean)) {
+      byTag.set(clean, {
+        key: clean,
+        totalCount: 0,
+        channels: { lead: 0, support: 0, flashcard: 0, action: 0 },
+        triggered: false,
+      });
+    }
+    return byTag.get(clean);
+  };
+
+  const addHit = (key, channel, count = 1) => {
+    const entry = ensureEntry(key);
+    if (!entry) return;
+    const n = Math.max(0, Number(count) || 0);
+    if (!n) return;
+    entry.channels[channel] += n;
+    entry.totalCount += n;
+  };
+
+  // 通道 1 & 2：前台错题（主角模型 + 配角接口）
+  for (const rec of Array.isArray(problems) ? problems : []) {
+    if (rec?.isReserve === true) {
+      skippedReserve += 1;
+      if (rec?.id) reserveProblemIds.add(rec.id);
+      continue;
+    }
+    totalProblems += 1;
+    const ext = rec?.mistakeCardExt || rec?.data?.mistakeCardExt || null;
+    // 已清出归档的主卡不再持续触发活性预警，但仍保留在历史统计里；未归档（inbox/active/空）计入活性总账
+    const isMastered = ext?.cardStatus === 'mastered';
+    const pathCode = ext?.pathology;
+    if (pathCode && Object.prototype.hasOwnProperty.call(pathologyCounts, pathCode)) {
+      pathologyCounts[pathCode] += 1;
+    }
+    if (isMastered) continue;
+
+    const errs = countProblemErrors(rec, progMap.get(rec?.id), revMap.get(rec?.id));
+    const lead = resolveProblemLeadModel(rec);
+    if (lead) addHit(lead, 'lead', errs);
+    const supports = resolveProblemSupportModels(rec);
+    for (const sup of supports) {
+      addHit(sup, 'support', 1);
+    }
+  }
+
+  // 通道 3：认知自测卡（排除储备题衍生卡与已归档/已熟记卡）
+  for (const card of Array.isArray(cards) ? cards : []) {
+    if (!card || card.isReserve === true || card.superseded) continue;
+    if (card.problemId && reserveProblemIds.has(card.problemId)) continue;
+    const isACard = card.pathology === 'A_knowledge' || card.quickCapture === true;
+    if (!isACard) continue;
+    totalFlashcards += 1;
+    pathologyCounts.A_knowledge += 1;
+    if (card.mastered) continue;
+    const tag = String(card.leadModel || card.model || card.topic || '').trim();
+    if (tag) addHit(tag, 'flashcard', 1);
+  }
+
+  // 通道 4：动作与计算失误极速日志
+  for (const log of Array.isArray(actionLogs) ? actionLogs : []) {
+    if (!log || typeof log !== 'object') continue;
+    const cnt = Math.max(1, Number(log.count) || 1);
+    const act = String(log.action || '').trim();
+    const mdl = String(log.model || '').trim();
+    if (containsBannedFaultWord(act) || containsBannedFaultWord(mdl)) continue;
+    totalActionLogs += cnt;
+    const pCode = PATHOLOGY_CODES.includes(log.pathology) ? log.pathology : 'C_execution';
+    pathologyCounts[pCode] += cnt;
+    if (act) addHit(act, 'action', cnt);
+    if (mdl && mdl !== act) addHit(mdl, 'action', cnt);
+  }
+
+  const secondaryWarnings = [];
+  for (const entry of byTag.values()) {
+    entry.triggered = entry.totalCount >= th;
+    if (entry.triggered) secondaryWarnings.push(entry);
+  }
+  secondaryWarnings.sort((a, b) => b.totalCount - a.totalCount || a.key.localeCompare(b.key, 'zh-CN'));
+
+  return {
+    threshold: th,
+    byTag,
+    secondaryWarnings,
+    pathologyCounts,
+    summary: {
+      totalProblems,
+      skippedReserve,
+      totalFlashcards,
+      totalActionLogs,
+      warningCount: secondaryWarnings.length,
+    },
+  };
+}
+
+/** 异步读取全库 + 动作日志，计算统一病灶总账 */
+export async function loadUnifiedLedger(deps = {}) {
+  const dbRef = deps.db || (await import('./db.js')).db;
+  const [problems, progress, reviews, cards] = await Promise.all([
+    Array.isArray(deps.problems) ? deps.problems : dbRef.getAll('problems').catch(() => []),
+    Array.isArray(deps.progress) ? deps.progress : dbRef.getAll('progress').catch(() => []),
+    Array.isArray(deps.reviews) ? deps.reviews : dbRef.getAll('reviews').catch(() => []),
+    Array.isArray(deps.cards) ? deps.cards : dbRef.getAll('cards').catch(() => []),
+  ]);
+  const actionLogs = Array.isArray(deps.actionLogs) ? deps.actionLogs : readActionLogs();
+  const threshold = Number.isFinite(deps.threshold) ? deps.threshold : readExposureThresholdFromSettings();
+  return aggregateUnifiedLedger({ problems, progress, reviews, cards, actionLogs, threshold });
 }

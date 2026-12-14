@@ -11,6 +11,7 @@ import { inferSubject, normalizeProblem, defaultDomainForSubject, normalizeSubje
 import { inferSubjectFromText, inferTagsFromText } from './boards.js';
 import { getReservePool, RESERVE_SOURCE_TYPE } from './reserve-bank.js';
 import { scoreCandidate } from './similarity.js';
+import { collectReserveStemImages } from './image-resolver.js';
 
 /**
  * 题库来源类型。
@@ -71,6 +72,30 @@ export async function savePastPaperToWrongBank(paper) {
   const subj = paper?.subject || inferSubjectFromText(`${paper?.title || ''} ${paper?.stem || ''}`);
   const tierMeta = getTierMeta(paper?.tier);
   const fp = paper?.fingerprint && typeof paper.fingerprint === 'object' ? paper.fingerprint : null;
+  const origAnalysis = [paper.analysis, paper.answer].filter((x) => String(x || '').trim()).join('\n\n');
+  const origAnalysisImages = (Array.isArray(paper.analysisImages) ? paper.analysisImages : [])
+    .map((im) => (typeof im === 'string' ? { src: im, name: '原书解析图' } : { src: im?.src || '', name: im?.name || '原书解析图' }))
+    .filter((im) => im.src);
+  const stemImgs = collectReserveStemImages(paper);
+  const mistakeCardExt = {
+    cardStatus: 'active',
+    pathology: 'B_retrieval',
+    leadModel: paper.modelRole?.main || fp?.leadModel || paper.topic || '',
+    supportModels: paper.modelRole?.supporting || fp?.supportModels || [],
+    wrongChain: '',
+    rightChain: fp?.skeleton || paper.idea || '',
+    triggerSignals: fp?.triggerSignals || paper.anchors || [],
+    relaySteps: (paper.toolSkeleton && paper.toolSkeleton.length ? paper.toolSkeleton : (fp?.skeleton ? [fp.skeleton] : [])),
+    pitfallExamples: [],
+    reviewTrack: 'retrieval_1_7_30',
+    generalizable: false,
+    isClassicMaster: false,
+    difficulty: Number(fp?.difficulty) || (Number(paper.tier) >= 3 ? 4 : 3),
+    ...(origAnalysis ? { originalAnalysis: origAnalysis } : {}),
+    ...(origAnalysisImages.length ? { originalAnalysisImages: origAnalysisImages } : {}),
+    ...(stemImgs.length ? { stemImages: stemImgs } : {}),
+    ...(paper.id ? { sourceBankId: paper.id } : {}),
+  };
   const rawProb = {
     meta: {
       subject: subj,
@@ -86,25 +111,31 @@ export async function savePastPaperToWrongBank(paper) {
         .map((t) => t.trim())
         .filter(Boolean)
         .map((t, i) => ({ id: `S${i + 1}`, text: t })),
-      subQuestions: [{ id: 'Q1', text: '请独立完成审题拆解与作答，再核对参考思路。' }],
+      subQuestions: [],
       ocrText: paper.stem || '',
+      ...(origAnalysis ? { originalAnalysis: origAnalysis } : {}),
     },
     calculation: {
       modelMap: paper.modelRole?.main || fp?.leadModel ? { main: paper.modelRole?.main || fp.leadModel } : undefined,
+      ...(origAnalysis ? { analysis: origAnalysis } : {}),
       derivation: {
         steps: (paper.toolSkeleton && paper.toolSkeleton.length
           ? paper.toolSkeleton
-          : [paper.idea || paper.answer || '结合同类题参考思路整理关键步骤']
+          : (paper.idea ? [paper.idea] : [])
         ).map((sk, idx) => ({ title: `关键步骤 ${idx + 1}`, skeleton: sk })),
       },
       pitfallSummary: paper.pitfalls || fp?.pitfalls || [],
     },
     ...(fp ? { fingerprint: fp } : {}),
+    mistakeCardExt,
   };
   const norm = normalizeProblem(rawProb);
-  const data = norm.ok ? (fp ? { ...norm.data, fingerprint: fp } : norm.data) : rawProb;
+  const data = norm.ok ? { ...norm.data, ...(fp ? { fingerprint: fp } : {}), mistakeCardExt } : rawProb;
   // 显式 isReserve: false —— 收入错题本后即为前台正式错题
-  return db.saveProblem(data, { ocrText: paper.stem || '', isReserve: false });
+  const saved = await db.saveProblem(data, { ocrText: paper.stem || '', isReserve: false });
+  const finalRec = { ...saved, mistakeCardExt };
+  await db.put('problems', finalRec);
+  return finalRec;
 }
 
 export const DRILL_ACTIONS = [

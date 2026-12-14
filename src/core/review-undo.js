@@ -117,23 +117,57 @@ export function buildStepBackRecord(rec, now = Date.now()) {
   next.history = (Array.isArray(rec.history) ? rec.history : []).slice(0, -1);
   next.nextDue = startOfDay(now);
   next.reviewStatus = 'active';
+  if (Object.prototype.hasOwnProperty.call(rec, 'consecutivePasses')) {
+    next.consecutivePasses = Math.max(0, (Number(rec.consecutivePasses) || 0) - 1);
+  }
+  if (Object.prototype.hasOwnProperty.call(rec, 'clearedReason')) {
+    next.clearedReason = '';
+  }
+  if (Object.prototype.hasOwnProperty.call(rec, 'mastered')) {
+    next.mastered = false;
+  }
   next.updatedAt = now;
+  const cleared = [SNAPSHOT_KEY, 'r2Failed', 'skippedRounds', 'clearedReason'];
   return stampReviewState(
-    applyReviewStatus(withClearedFields(next, [SNAPSHOT_KEY, 'r2Failed', 'skippedRounds'], now), now),
+    applyReviewStatus(withClearedFields(next, cleared, now), now),
     now
   );
+}
+
+function resolveTargetStore(target) {
+  if (target === 'classical') return 'classicalPoints';
+  if (target === 'card') return 'cards';
+  return 'reviews';
+}
+
+/** 检索轨自动清出后执行撤销：同步把 problem.mistakeCardExt.cardStatus 恢复到打卡前状态 */
+async function restoreProblemCardStatusIfNeeded(problemId, snap, now) {
+  const prevStatus = snap?.prevCardStatus;
+  if (!prevStatus || !['inbox', 'active', 'mastered'].includes(prevStatus)) return;
+  try {
+    const prob = await db.get('problems', problemId);
+    if (!prob) return;
+    const curExt = prob.mistakeCardExt || prob.data?.mistakeCardExt || {};
+    if (curExt.cardStatus === prevStatus) return;
+    const mistakeCardExt = { ...curExt, cardStatus: prevStatus };
+    const nextData = prob.data ? { ...prob.data, mistakeCardExt } : prob.data;
+    await db.put('problems', { ...prob, mistakeCardExt, data: nextData, updatedAt: now });
+    bus.emit('ledger:changed');
+  } catch (err) {
+    console.warn('[review-undo] 恢复错题卡片状态失败', err);
+  }
 }
 
 /**
  * 直接从「全部复习计划」卡片撤销：优先快照，无快照走兜底回退。
  *
- * @param {'problem'|'classical'} target 记录类型
- * @param {string} id                    problemId 或 classicalPoints.id
+ * @param {'problem'|'classical'|'card'} target 记录类型
+ * @param {string} id                    problemId / classicalPoints.id / cards.id
  * @param {number} [now]
  * @returns {Promise<{ok: boolean, reason?: string, record?: object, mode?: 'snapshot'|'fallback'}>}
  */
 export async function rollbackReviewCard(target, id, now = Date.now()) {
-  const store = target === 'classical' ? 'classicalPoints' : 'reviews';
+  const store = resolveTargetStore(target);
   const rec = await db.get(store, id);
   if (!rec) return { ok: false, reason: 'not-found', store };
 
@@ -151,6 +185,11 @@ export async function rollbackReviewCard(target, id, now = Date.now()) {
 
   await db.put(store, next);
   if (store === 'classicalPoints') await resyncClassicalPassage(next, now);
+  if (store === 'reviews' && round >= 1) {
+    // 无快照步退 1 轮时，若原错题已自动清出为 mastered，需同步恢复为 active，避免卡死在已掌握池
+    await restoreProblemCardStatusIfNeeded(id, { prevCardStatus: 'active' }, now);
+  }
+  if (store === 'cards') bus.emit('ledger:changed');
 
   const kind = round === 0 ? 'enrollment-rollback' : 'step-back';
   bus.emit('review:changed', { store, id, kind, at: now });
@@ -160,18 +199,19 @@ export async function rollbackReviewCard(target, id, now = Date.now()) {
 /**
  * 撤销最近一次打卡
  *
- * @param {'problem'|'classical'} target 记录类型
- * @param {string} id                    problemId 或 classicalPoints.id
+ * @param {'problem'|'classical'|'card'} target 记录类型
+ * @param {string} id                    problemId / classicalPoints.id / cards.id
  * @param {number} [now]
  * @returns {Promise<{ok: boolean, reason?: string, record?: object, store?: string, kind?: string}>}
  */
 export async function undoLastCheckin(target, id, now = Date.now()) {
-  const store = target === 'classical' ? 'classicalPoints' : 'reviews';
+  const store = resolveTargetStore(target);
   const rec = await db.get(store, id);
   if (!rec) return { ok: false, reason: 'not-found', store };
   if (!hasSnapshot(rec)) return { ok: false, reason: 'no-snapshot', store };
 
-  const kind = rec[SNAPSHOT_KEY]?.kind || 'unknown';
+  const snap = rec[SNAPSHOT_KEY];
+  const kind = snap?.kind || 'unknown';
   const next = buildUndoRecord(rec, now);
   if (!next) return { ok: false, reason: 'no-snapshot', store };
 
@@ -179,6 +219,9 @@ export async function undoLastCheckin(target, id, now = Date.now()) {
 
   // 语文考点：撤销「当天快刷」后必须重算篇目的 todayDrilled 标记
   if (store === 'classicalPoints') await resyncClassicalPassage(next, now);
+  // 检索轨错题：若该次打卡触发了动态清出（active → mastered），撤销后同步恢复卡片状态
+  if (store === 'reviews') await restoreProblemCardStatusIfNeeded(id, snap, now);
+  if (store === 'cards') bus.emit('ledger:changed');
 
   // 广播「复习状态已回滚」：4 轮复习列表 / 详情页 / 精读页快刷列表据此立即重绘
   bus.emit('review:changed', { store, id, kind, at: now });

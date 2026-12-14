@@ -1,112 +1,195 @@
 /**
- * 首页导航枢纽
- * 1. Hero 首屏宣言区（双行大号衬线粗体 + 副文案）
- * 2. 三大功能入口卡片（教我做题 / 帮我梳理[带今日待复习角标] / 带我精读）
+ * V1.6 首页：清爽通栏「今日学习脉搏」+ 2×2 四学科卡片
+ * 全站唯一录入入口收敛至顶栏「+ 录入」，彻底清除重复录入中枢与学科卡片右上角「+ 录入」。
  */
 import { h } from '../core/dom.js';
 import { db } from '../core/db.js';
+import { bus } from '../core/bus.js';
 import { icon } from '../components/icons.js';
-import { isDue } from '../core/review.js';
-import { countClassicalDue } from '../core/classical.js';
-import { excludeReserveDerived } from '../core/review-enroll.js';
+import { loadUnifiedLedger } from '../core/weakness-stats.js';
+import { computeGlobalCounts } from '../core/train-engine.js';
 
-export async function renderHomeView(rootEl) {
-  const [reviews, problems, classicalStats] = await Promise.all([
-    db.getAll('reviews').catch(() => []),
-    db.getAll('problems').catch(() => []),
-    countClassicalDue().catch(() => ({ day0Due: 0, spacedDue: 0 })),
-  ]);
-  // 后台储备题的复习计划不计入「今日待复习」角标
-  const dueCount = excludeReserveDerived(reviews, problems).filter((r) => isDue(r)).length + classicalStats.spacedDue;
-
-  // 1. Hero 首屏宣言区
-  const hero = h(
+function subjectCard({ title, subtitle, iconName, entries }) {
+  return h(
     'section',
-    { className: 'hero' },
+    { className: 'subject-card' },
     h(
       'div',
-      { className: 'hero-eyebrow' },
-      h('span', { className: 'dot', 'aria-hidden': 'true' }),
-      '纯前端 · 暖纸质教研讲义 · 零后端隐私留存本机'
+      { className: 'subject-head' },
+      h(
+        'div',
+        { className: 'subject-head-main' },
+        h('span', { className: 'subject-icon', html: icon(iconName) }),
+        h(
+          'div',
+          null,
+          h('h2', { className: 'subject-title' }, title),
+          h('p', { className: 'subject-sub' }, subtitle)
+        )
+      )
     ),
     h(
-      'h1',
-      { className: 'hero-title' },
-      '自学卡住了，',
-      h('br'),
-      '就来',
-      h('em', null, '学明白。')
-    ),
-    h(
-      'p',
-      { className: 'hero-sub' },
-      '从一道题、一个知识点或一篇文章开始，跟着讲解，看懂每一步的依据。'
+      'div',
+      { className: 'subject-list' },
+      ...entries.map((e) =>
+        e.disabled
+          ? h(
+              'div',
+              { className: 'subject-row is-disabled' },
+              h('span', { className: 'subject-row-title' }, e.label),
+              h('span', { className: 'subject-plan' }, '筹备中')
+            )
+          : h(
+              'a',
+              { href: e.href, className: 'subject-row', 'data-testid': e.testid },
+              h(
+                'span',
+                { className: 'subject-row-text' },
+                h('span', { className: 'subject-row-title' }, e.label),
+                e.desc ? h('span', { className: 'subject-row-desc' }, e.desc) : null
+              ),
+              h('span', { className: 'subject-row-arrow', html: icon('arrowRight') })
+            )
+      )
     )
   );
+}
 
-  // 2. 三大功能入口卡片
-  const entries = h(
+export async function renderHomeView(rootEl) {
+  let disposed = false;
+  const metricsEl = h('p', { className: 'hub-metrics', 'data-testid': 'home-pulse-metrics' }, '正在汇总今日学习脉搏…');
+
+  async function refreshPulse() {
+    if (disposed) return;
+    const [reviews, problems, cards, passages, classicalPoints, ledger] = await Promise.all([
+      db.getAll('reviews').catch(() => []),
+      db.getAll('problems').catch(() => []),
+      db.getAll('cards').catch(() => []),
+      db.getAll('passages').catch(() => []),
+      db.getAll('classicalPoints').catch(() => []),
+      loadUnifiedLedger().catch(() => ({ secondaryWarnings: [] })),
+    ]);
+    if (disposed) return;
+
+    const counts = computeGlobalCounts({
+      problems,
+      reviews,
+      cards,
+      passages,
+      classicalPoints,
+      ledger,
+    });
+    const warnings = counts.warningsCount;
+    const warningName = ledger.secondaryWarnings?.[0]?.key || '';
+    const todayFlashTotal = counts.day0PointsDue + counts.sciActiveCardsCount;
+    const flashPart = counts.pendingPassages > 0
+      ? `今日待快刷 ${todayFlashTotal} 项（含文言 ${counts.pendingPassages} 篇）`
+      : `今日待快刷 ${todayFlashTotal} 项`;
+    metricsEl.textContent = `${flashPart} · 4 轮与 3 轮到期 ${counts.fourRoundDue} 项 · ${warnings ? `${warningName}预警 ${warnings} 项` : '暂无高频模型预警'}`;
+  }
+
+  await refreshPulse();
+
+  const pulse = h(
     'section',
-    { className: 'entries', 'aria-label': '核心功能入口' },
+    { className: 'hub-card hub-pulse hub-pulse-full', 'data-testid': 'home-pulse' },
     h(
-      'a',
-      { href: '#/upload', className: 'entry' },
-      h('span', { className: 'entry-icon', html: icon('pen') }),
+      'div',
+      { className: 'hub-pulse-main' },
       h(
         'div',
-        null,
-        h('div', { className: 'entry-title' }, '教我做题'),
-        h('p', { className: 'entry-desc' }, '拍照或粘贴题目，全学科自动分科，跟着动态图与讲解看懂关键一步。')
+        { className: 'hub-heading' },
+        h('span', { className: 'hub-icon', html: icon('pulse') }),
+        h('h2', null, '今日学习脉搏')
       ),
-      h('span', { className: 'entry-arrow', html: icon('arrowRight') })
+      metricsEl
     ),
     h(
       'a',
-      { href: '#/library', className: 'entry' },
-      h('span', { className: 'entry-icon is-apricot', html: icon('list') }),
-      h(
-        'div',
-        null,
-        h(
-          'div',
-          { className: 'entry-title' },
-          '帮我梳理',
-          dueCount > 0
-            ? h('span', { className: 'pill pill-apricot', style: { height: '22px', fontSize: '11.5px' } }, `今日待复习 ${dueCount} 题`)
-            : null
-        ),
-        h('p', { className: 'entry-desc' }, '把做过的题按知识点和方法串起来，复习有重点。')
-      ),
-      h('span', { className: 'entry-arrow', html: icon('arrowRight') })
-    ),
-    h(
-      'a',
-      { href: '#/read', className: 'entry', 'data-testid': 'entry-read' },
-      h('span', { className: 'entry-icon', html: icon('book') }),
-      h(
-        'div',
-        null,
-        h(
-          'div',
-          { className: 'entry-title' },
-          '带我精读',
-          classicalStats.day0Due > 0
-            ? h('span', { className: 'pill pill-apricot', style: { height: '22px', fontSize: '11.5px' } }, `当天待快刷 ${classicalStats.day0Due} 条`)
-            : h('span', { className: 'pill pill-pine', style: { height: '22px', fontSize: '11px' } }, '文言文排雷')
-        ),
-        h('p', { className: 'entry-desc' }, '文言文拍照排查、挑选收集与当天快刷；后续 1/3/7/15 天自动进入「4 轮复习 · 语文」。')
-      ),
-      h('span', { className: 'entry-arrow', html: icon('arrowRight') })
+      { href: '#/train/today_flash', className: 'btn btn-primary hub-action', 'data-testid': 'home-goto-today-flash' },
+      '进入当天快刷',
+      h('span', { html: icon('arrowRight'), style: { display: 'inline-flex' } })
     )
   );
 
-  const foot = h(
-    'footer',
-    { className: 'home-foot' },
-    h('span', null, '思彦自学台 · 全学科互动自学平台（物理 / 数学 / 英语 / 语文 · 通用动态图形内核）'),
-    h('a', { href: 'dev/visual-gallery.html', target: '_blank', rel: 'noopener' }, '查看 15 类全学科交互动图模板自检页 ↗')
+  const cards = h(
+    'section',
+    { className: 'subject-grid', 'aria-label': '四学科入口' },
+    subjectCard({
+      title: '物理',
+      subtitle: '过程建模与临界分析',
+      iconName: 'seed',
+      entries: [
+        { label: '模型错题库', desc: '两级模型目录 · 四格决策与五步深析', href: '#/library/bank?subject=physics', testid: 'home-physics-model' },
+        { label: '原题与答案库', desc: '书本与自录底库 · 原图与完整解析', href: '#/library/bank?subject=physics&view=source', testid: 'home-physics-source' },
+        { label: '动作特训', desc: '审题转译 · 首步破题 · 单点连击 · 坑点狙击', href: '#/train/action?subject=physics', testid: 'home-physics-action' },
+      ],
+    }),
+    subjectCard({
+      title: '数学',
+      subtitle: '条件转化与模型拆解',
+      iconName: 'chart',
+      entries: [
+        { label: '模型错题库', desc: '两级模型目录 · 四格决策与五步深析', href: '#/library/bank?subject=math', testid: 'home-math-model' },
+        { label: '原题与答案库', desc: '书本与自录底库 · 原图与完整解析', href: '#/library/bank?subject=math&view=source', testid: 'home-math-source' },
+        { label: '动作特训', desc: '审题转译 · 首步破题 · 单点连击 · 坑点狙击', href: '#/train/action?subject=math', testid: 'home-math-action' },
+      ],
+    }),
+    subjectCard({
+      title: '语文',
+      subtitle: '结构精读与语言鉴赏',
+      iconName: 'book',
+      entries: [
+        { label: '文言文精读', desc: '单篇联动点亮 · 抽骨透视与论证脉络', href: '#/read/study?layer=classical', testid: 'home-classical' },
+        { label: '结构对比阅读', desc: '6 大论证母模归类 · 2~3 篇同结构照骨对比', href: '#/read/study?layer=compare', testid: 'home-compare' },
+        { label: '现代文精读', desc: '全文阅读与反常识妙句批注', href: '#/read/study?layer=modern', testid: 'home-modern' },
+        { label: '写作', disabled: true },
+      ],
+    }),
+    h(
+      'section',
+      { className: 'subject-card is-dormant', 'data-testid': 'home-english' },
+      h(
+        'div',
+        { className: 'subject-head' },
+        h(
+          'div',
+          { className: 'subject-head-main' },
+          h('span', { className: 'subject-icon', html: icon('book') }),
+          h(
+            'div',
+            null,
+            h('h2', { className: 'subject-title' }, '英语'),
+            h('p', { className: 'subject-sub' }, '模块规划中，敬请期待')
+          )
+        )
+      ),
+      h('div', { className: 'english-placeholder' }, h('span', null, '筹备中 · 模块规划中，敬请期待'))
+    )
   );
 
-  rootEl.appendChild(h('div', { className: 'container home' }, hero, entries, foot));
-  return () => {};
+  rootEl.appendChild(
+    h(
+      'div',
+      { className: 'container home', 'data-testid': 'home-view' },
+      pulse,
+      cards
+    )
+  );
+
+  const offs = [
+    bus.on('db:problems-changed', refreshPulse),
+    bus.on('db:cards-changed', refreshPulse),
+    bus.on('db:reviews-changed', refreshPulse),
+    bus.on('db:classical-changed', refreshPulse),
+    bus.on('chineseStudy:changed', refreshPulse),
+    bus.on('ledger:changed', refreshPulse),
+    bus.on('review:changed', refreshPulse),
+    bus.on('sync:merged', refreshPulse),
+  ];
+
+  return () => {
+    disposed = true;
+    offs.forEach((off) => off());
+  };
 }

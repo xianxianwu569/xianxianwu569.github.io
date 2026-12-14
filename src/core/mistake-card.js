@@ -1,0 +1,544 @@
+/**
+ * 「模型错题库」四格决策卡、主配角分层索引、逐行遮罩接力与《个人高频触发词总表》引擎（Task 2）
+ *
+ * 纯函数优先，零 DOM 副作用，便于 Node 单元测试与 Task 3 复用。
+ */
+import { escapeHTML } from './dom.js';
+import { renderRichText } from './tex.js';
+import { cleanStudyText, isNoiseOrChapterLabel } from './text-clean.js';
+import {
+  PATHOLOGIES,
+  PATHOLOGY_CODES,
+  DIFFICULTY_SCALE,
+  getSubjectDictionary,
+  normalizeSubjectKey,
+} from './taxonomy-dictionary.js';
+import { containsBannedFaultWord } from './bank-usage.js';
+import { resolveProblemLeadModel, resolveProblemSupportModels } from './weakness-stats.js';
+
+export const MISTAKE_STATUS_META = Object.freeze({
+  inbox: { key: 'inbox', label: '待整理', short: '待整理', desc: '刚录入尚未补全双链决策的错题' },
+  active: { key: 'active', label: '攻克中', short: '攻克中', desc: '正在检索轨攻坚的错题（占水位）' },
+  mastered: { key: 'mastered', label: '已掌握', short: '已掌握', desc: '过关清出的历史错题（不占水位）' },
+});
+
+const PATHOLOGY_MAP = new Map(PATHOLOGIES.map((p) => [p.code, p]));
+
+export function getPathologyMeta(code) {
+  return PATHOLOGY_MAP.get(code) || PATHOLOGY_MAP.get('B_retrieval');
+}
+
+export function getDifficultyMeta(level) {
+  const n = Math.max(1, Math.min(5, Math.round(Number(level) || 3)));
+  return DIFFICULTY_SCALE.find((d) => d.level === n) || DIFFICULTY_SCALE[2];
+}
+
+function cleanArr(val) {
+  if (Array.isArray(val)) return [...new Set(val.map((s) => String(s || '').trim()).filter(Boolean))];
+  return [...new Set(String(val || '').split(/\n|；|;|、|,|，/).map((s) => s.trim()).filter(Boolean))];
+}
+
+/**
+ * 从任意前台错题记录中规范化提取「四格决策卡」视图数据（向下兼容存量老错题）。
+ */
+export function normalizeMistakeCard(rec) {
+  const data = rec?.data || {};
+  const ext = rec?.mistakeCardExt || data?.mistakeCardExt || {};
+  const fp = data?.fingerprint || {};
+  const subject = normalizeSubjectKey(rec?.subject || data?.meta?.subject || fp?.subject) || 'physics';
+
+  const leadModel = resolveProblemLeadModel(rec) || '未归类模型';
+  const supportModels = resolveProblemSupportModels(rec);
+
+  const pickCleanChain = (...candidates) => {
+    for (const c of candidates) {
+      const cleaned = cleanStudyText(c, { stripMarkdownHeading: true, stripTrailingDangle: false });
+      if (cleaned && !isNoiseOrChapterLabel(cleaned)) return cleaned;
+    }
+    return '';
+  };
+
+  const wrongChain = pickCleanChain(
+    ext.wrongChain,
+    Array.isArray(data?.calculation?.pitfallSummary) ? data.calculation.pitfallSummary[0] : '',
+    Array.isArray(fp.pitfalls) ? fp.pitfalls[0] : ''
+  );
+
+  const rightChain = pickCleanChain(
+    ext.rightChain,
+    fp.skeleton,
+    data?.choice?.modeling?.motherModel,
+    Array.isArray(data?.calculation?.derivation?.steps) ? data.calculation.derivation.steps[0]?.skeleton : ''
+  );
+
+  const triggerSignals = cleanArr(
+    ext.triggerSignals?.length ? ext.triggerSignals : fp.triggerSignals
+  )
+    .map((s) => cleanStudyText(s, { stripTrailingDangle: false }))
+    .filter((s) => s && !isNoiseOrChapterLabel(s));
+
+  // 逐行遮罩接力步骤（优先读 mistakeCardExt.relaySteps，缺失时从既有精析推演兜底）
+  let relaySteps = Array.isArray(ext.relaySteps)
+    ? ext.relaySteps.map((s) => cleanStudyText(s, { stripMarkdownHeading: true, stripTrailingDangle: false })).filter((s) => s && !isNoiseOrChapterLabel(s))
+    : [];
+  if (!relaySteps.length && Array.isArray(data?.calculation?.derivation?.steps)) {
+    relaySteps = data.calculation.derivation.steps
+      .map((st) => cleanStudyText(st?.skeleton || st?.title || '', { stripMarkdownHeading: true, stripTrailingDangle: false }))
+      .filter((s) => s && !isNoiseOrChapterLabel(s))
+      .slice(0, 5);
+  }
+  if (!relaySteps.length && Array.isArray(data?.choice?.optionAnalyses)) {
+    relaySteps = data.choice.optionAnalyses
+      .map((oa) => cleanStudyText(`${oa.key} 项（${oa.verdict ? '✓' : '✗'}）：${(oa.derivation || []).join(' ')}`, { stripTrailingDangle: false }))
+      .filter(Boolean)
+      .slice(0, 5);
+  }
+  if (!relaySteps.length && rightChain) {
+    relaySteps = [rightChain];
+  }
+
+  const rawStatus = String(ext.cardStatus || '').trim();
+  const cardStatus = ['inbox', 'active', 'mastered'].includes(rawStatus)
+    ? rawStatus
+    : (wrongChain || rightChain || data?.calculation || data?.choice ? 'active' : 'inbox');
+
+  const pathology = PATHOLOGY_CODES.includes(ext.pathology) ? ext.pathology : 'B_retrieval';
+  const difficulty = Math.max(1, Math.min(5, Math.round(Number(ext.difficulty ?? fp.difficulty ?? 3) || 3)));
+
+  return {
+    id: rec?.id || data?.meta?.id || '',
+    subject,
+    title: rec?.title || data?.meta?.title || '未命名错题',
+    cardStatus,
+    pathology,
+    pathologyMeta: getPathologyMeta(pathology),
+    difficulty,
+    difficultyMeta: getDifficultyMeta(difficulty),
+    leadModel,
+    supportModels,
+    wrongChain,
+    rightChain,
+    triggerSignals,
+    relaySteps,
+    generalizable: Boolean(ext.generalizable),
+    isClassicMaster: Boolean(ext.isClassicMaster),
+    sourceArchiveOnly: Boolean(rec?.sourceArchiveOnly || ext.sourceArchiveOnly),
+    deepWorkbenchEnabled: Boolean(ext.deepWorkbenchEnabled),
+    customVisual: ext.customVisual && typeof ext.customVisual === 'object' ? ext.customVisual : null,
+    masterAnatomy: ext.masterAnatomy && typeof ext.masterAnatomy === 'object' ? ext.masterAnatomy : null,
+    fiveStepAnatomy: ext.fiveStepAnatomy && typeof ext.fiveStepAnatomy === 'object' ? ext.fiveStepAnatomy : null,
+    originalAnalysis: String(
+      ext.originalAnalysis || rec?.originalAnalysis || data?.problem?.originalAnalysis || data?.calculation?.analysis || rec?.analysis || ''
+    ).trim(),
+    originalAnalysisImages: Array.isArray(ext.originalAnalysisImages) ? ext.originalAnalysisImages : [],
+    stemImages: Array.isArray(ext.stemImages) ? ext.stemImages : [],
+    sourceBankId: String(ext.sourceBankId || rec?.sourceBankId || '').trim(),
+    pitfallExamples: Array.isArray(ext.pitfallExamples) ? ext.pitfallExamples : [],
+    reviewTrack: ext.reviewTrack || 'retrieval_1_7_30',
+  };
+}
+
+/**
+ * 纯函数：生成更新后的错题记录（修改主/配角模型、病灶、双链、触发词、通用性自检或状态）。
+ * 严禁包含“粗心/马虎”。
+ */
+export function applyMistakeCardPatch(rec, patch = {}, now = Date.now()) {
+  if (!rec || typeof rec !== 'object') throw new Error('无效的错题记录');
+  const cur = normalizeMistakeCard(rec);
+  const nextLead = patch.leadModel !== undefined ? String(patch.leadModel || '').trim() : cur.leadModel;
+  const nextSupports = patch.supportModels !== undefined
+    ? cleanArr(patch.supportModels).filter((m) => m && m !== nextLead)
+    : cur.supportModels.filter((m) => m && m !== nextLead);
+  const nextWrong = patch.wrongChain !== undefined ? String(patch.wrongChain || '').trim() : cur.wrongChain;
+  const nextRight = patch.rightChain !== undefined ? String(patch.rightChain || '').trim() : cur.rightChain;
+  const nextSignals = patch.triggerSignals !== undefined ? cleanArr(patch.triggerSignals) : cur.triggerSignals;
+  const nextSteps = patch.relaySteps !== undefined
+    ? (Array.isArray(patch.relaySteps)
+      ? patch.relaySteps.map((s) => String(s || '').trim()).filter(Boolean)
+      : String(patch.relaySteps || '').split(/\n+/).map((s) => s.trim()).filter(Boolean))
+    : cur.relaySteps;
+  const nextPathology = patch.pathology !== undefined && PATHOLOGY_CODES.includes(patch.pathology)
+    ? patch.pathology
+    : cur.pathology;
+  const nextStatus = patch.cardStatus !== undefined && ['inbox', 'active', 'mastered'].includes(patch.cardStatus)
+    ? patch.cardStatus
+    : cur.cardStatus;
+  const nextDifficulty = patch.difficulty !== undefined
+    ? Math.max(1, Math.min(5, Math.round(Number(patch.difficulty) || cur.difficulty)))
+    : cur.difficulty;
+  const nextGeneralizable = patch.generalizable !== undefined ? Boolean(patch.generalizable) : cur.generalizable;
+  const nextIsClassicMaster = patch.isClassicMaster !== undefined ? Boolean(patch.isClassicMaster) : cur.isClassicMaster;
+  const nextDeepWorkbenchEnabled = patch.deepWorkbenchEnabled !== undefined ? Boolean(patch.deepWorkbenchEnabled) : cur.deepWorkbenchEnabled;
+  const nextCustomVisual = patch.customVisual !== undefined ? patch.customVisual : cur.customVisual;
+  const nextMasterAnatomy = patch.masterAnatomy !== undefined ? patch.masterAnatomy : cur.masterAnatomy;
+  const nextFiveStepAnatomy = patch.fiveStepAnatomy !== undefined ? patch.fiveStepAnatomy : cur.fiveStepAnatomy;
+  const nextOriginalAnalysis = patch.originalAnalysis !== undefined ? String(patch.originalAnalysis || '').trim() : cur.originalAnalysis;
+  const nextOriginalAnalysisImages = patch.originalAnalysisImages !== undefined
+    ? (Array.isArray(patch.originalAnalysisImages) ? patch.originalAnalysisImages : [])
+    : cur.originalAnalysisImages;
+  const nextStemImages = patch.stemImages !== undefined
+    ? (Array.isArray(patch.stemImages) ? patch.stemImages : [])
+    : cur.stemImages;
+  const nextSourceBankId = patch.sourceBankId !== undefined ? String(patch.sourceBankId || '').trim() : cur.sourceBankId;
+
+  for (const txt of [nextWrong, nextRight, ...nextSignals]) {
+    if (containsBannedFaultWord(txt)) {
+      throw new Error('全站禁用“粗心 / 马虎”，请填写具体触发条件或失误环节');
+    }
+  }
+
+  const mistakeCardExt = {
+    cardStatus: nextStatus,
+    pathology: nextPathology,
+    leadModel: nextLead,
+    supportModels: nextSupports,
+    wrongChain: nextWrong,
+    rightChain: nextRight,
+    triggerSignals: nextSignals,
+    relaySteps: nextSteps,
+    pitfallExamples: cur.pitfallExamples,
+    reviewTrack: cur.reviewTrack,
+    generalizable: nextGeneralizable,
+    isClassicMaster: nextIsClassicMaster,
+    ...(nextDeepWorkbenchEnabled ? { deepWorkbenchEnabled: true } : {}),
+    ...(nextCustomVisual ? { customVisual: nextCustomVisual } : {}),
+    ...(nextMasterAnatomy ? { masterAnatomy: nextMasterAnatomy } : {}),
+    ...(nextFiveStepAnatomy ? { fiveStepAnatomy: nextFiveStepAnatomy } : {}),
+    ...(nextOriginalAnalysis ? { originalAnalysis: nextOriginalAnalysis } : {}),
+    ...(nextOriginalAnalysisImages.length ? { originalAnalysisImages: nextOriginalAnalysisImages } : {}),
+    ...(nextStemImages.length ? { stemImages: nextStemImages } : {}),
+    ...(nextSourceBankId ? { sourceBankId: nextSourceBankId } : {}),
+    difficulty: nextDifficulty,
+  };
+
+  const nextData = rec.data ? { ...rec.data } : {};
+  nextData.mistakeCardExt = mistakeCardExt;
+  if (nextOriginalAnalysis) {
+    nextData.problem = { ...(nextData.problem || {}), originalAnalysis: nextOriginalAnalysis };
+    if (nextData.calculation && typeof nextData.calculation === 'object') {
+      nextData.calculation = { ...nextData.calculation, analysis: nextOriginalAnalysis };
+    }
+  }
+  if (nextData.fingerprint && typeof nextData.fingerprint === 'object') {
+    nextData.fingerprint = {
+      ...nextData.fingerprint,
+      leadModel: nextLead,
+      supportModels: nextSupports,
+      triggerSignals: nextSignals,
+      difficulty: nextDifficulty,
+    };
+  }
+  if (nextData.meta && typeof nextData.meta === 'object') {
+    nextData.meta = {
+      ...nextData.meta,
+      modules: nextLead ? [nextLead, ...nextSupports] : nextSupports,
+    };
+  }
+
+  return {
+    ...rec,
+    mistakeCardExt,
+    data: nextData,
+    updatedAt: now,
+  };
+}
+
+/**
+ * 构建「主配角分层索引」（纯函数）：
+ * - 只统计前台题（isReserve !== true）；
+ * - 主角完整卡（leadCards）占该模型水位；
+ * - 配角自动关联索引（supportRefs）挂在对应模型名下，**绝不重复占活性水位**；
+ * - 修改某题的 `supportModels` 后重新调用即实时联动。
+ */
+export function buildModelIndex(problems, { subject = 'all', status = 'active' } = {}) {
+  const foreground = (Array.isArray(problems) ? problems : []).filter(
+    (p) => p && p.isReserve !== true && p.sourceArchiveOnly !== true && p.mistakeCardExt?.sourceArchiveOnly !== true
+  );
+  const allCards = foreground.map((rec) => ({ rec, card: normalizeMistakeCard(rec) }));
+
+  const subjFiltered = subject === 'all'
+    ? allCards
+    : allCards.filter((x) => x.card.subject === subject);
+
+  const statusCounts = { inbox: 0, active: 0, mastered: 0 };
+  for (const x of subjFiltered) {
+    if (statusCounts[x.card.cardStatus] !== undefined) statusCounts[x.card.cardStatus] += 1;
+  }
+
+  const visible = status === 'all'
+    ? subjFiltered
+    : subjFiltered.filter((x) => x.card.cardStatus === status);
+
+  /** @type {Map<string, {leadCards: Array, supportRefs: Array}>} */
+  const byModel = new Map();
+  const ensure = (modelName) => {
+    const k = String(modelName || '').trim() || '未归类模型';
+    if (!byModel.has(k)) byModel.set(k, { model: k, leadCards: [], supportRefs: [] });
+    return byModel.get(k);
+  };
+
+  for (const item of visible) {
+    ensure(item.card.leadModel).leadCards.push(item);
+    for (const sup of item.card.supportModels) {
+      if (!sup || sup === item.card.leadModel) continue;
+      ensure(sup).supportRefs.push({
+        id: item.card.id,
+        title: item.card.title,
+        ownerLeadModel: item.card.leadModel,
+        supportModel: sup,
+        difficulty: item.card.difficulty,
+        difficultyMeta: item.card.difficultyMeta,
+        pathologyMeta: item.card.pathologyMeta,
+        cardStatus: item.card.cardStatus,
+        rec: item.rec,
+      });
+    }
+  }
+
+  // 构建标准模型树（按封闭词典专题分组 + 兜底未归类）
+  const subjectsToBuild = subject === 'all' ? ['physics', 'math'] : [subject];
+  const tree = [];
+  const listedModels = new Set();
+
+  for (const sk of subjectsToBuild) {
+    const dict = getSubjectDictionary(sk);
+    if (!dict?.topics) continue;
+    for (const topic of dict.topics) {
+      const nodes = [];
+      for (const m of topic.leadModels) {
+        listedModels.add(m);
+        const bucket = byModel.get(m);
+        nodes.push({
+          model: m,
+          subject: sk,
+          topicName: topic.name,
+          isSupportOnly: false,
+          leadCount: bucket ? bucket.leadCards.length : 0,
+          supportCount: bucket ? bucket.supportRefs.length : 0,
+        });
+      }
+      tree.push({ subject: sk, topicId: topic.id, topicName: topic.name, nodes });
+    }
+    // 独立的配角接口节点（不在主角列表中、但被某题挂为配角接口）
+    const extraSupports = [];
+    for (const sm of dict.supportModels || []) {
+      if (listedModels.has(sm)) continue;
+      listedModels.add(sm);
+      const bucket = byModel.get(sm);
+      extraSupports.push({
+        model: sm,
+        subject: sk,
+        topicName: `${dict.label} · 配角接口`,
+        isSupportOnly: true,
+        leadCount: bucket ? bucket.leadCards.length : 0,
+        supportCount: bucket ? bucket.supportRefs.length : 0,
+      });
+    }
+    if (extraSupports.length) {
+      tree.push({
+        subject: sk,
+        topicId: `${sk}_supports`,
+        topicName: `${dict.label} · 通用配角接口`,
+        nodes: extraSupports,
+      });
+    }
+  }
+
+  // 历史未在封闭词典中的老标签兜底展示，避免静默消失
+  const uncategorized = [];
+  for (const [m, bucket] of byModel.entries()) {
+    if (listedModels.has(m)) continue;
+    uncategorized.push({
+      model: m,
+      subject: 'other',
+      topicName: '其他 / 待标准归类',
+      isSupportOnly: false,
+      leadCount: bucket.leadCards.length,
+      supportCount: bucket.supportRefs.length,
+    });
+  }
+  if (uncategorized.length) {
+    tree.push({ subject: 'other', topicId: 'other', topicName: '其他 / 待归类', nodes: uncategorized });
+  }
+
+  return {
+    statusCounts,
+    activeWatermark: statusCounts.active, // 严格只计主角完整卡，不重复算配角索引
+    visibleLeadCards: visible,
+    byModel,
+    tree,
+  };
+}
+
+/** 四格决策卡的盲测格键，顺序与 01~04 展示一致。 */
+export const BLIND_CELL_KEYS = Object.freeze(['model', 'pathology', 'chains', 'triggers']);
+
+function normalizeBlindCells(value) {
+  if (value === true) return new Set(BLIND_CELL_KEYS);
+  if (value === false || value == null) return new Set();
+  if (value instanceof Set) return new Set(BLIND_CELL_KEYS.filter((k) => value.has(k)));
+  if (Array.isArray(value)) return new Set(BLIND_CELL_KEYS.filter((k) => value.includes(k)));
+  if (typeof value === 'object') return new Set(BLIND_CELL_KEYS.filter((k) => value[k] === true));
+  return new Set();
+}
+
+/**
+ * 逐行遮罩接力 + 四格独立盲测状态机（纯函数）：
+ * - mode: 'create'（建档态全不遮）| 'browse'（查库态四格不遮、步骤默认全遮）| 'blind'（盲测自查四格全遮）
+ * - blindCards 可显式传入需遮盖的格键集合，支持逐格揭晓/重新遮盖
+ * - blindCard / setBlindCard 为旧调用方保留的兼容入口
+ */
+export function createRelayMaskState(steps = [], { mode = 'browse', blindCards } = {}) {
+  const list = Array.isArray(steps) ? steps.filter(Boolean) : [];
+  let revealedCount = mode === 'create' ? list.length : 0;
+  let blindCells = normalizeBlindCells(blindCards !== undefined ? blindCards : mode === 'blind');
+
+  const maskedCount = () => BLIND_CELL_KEYS.reduce((n, key) => n + (blindCells.has(key) ? 1 : 0), 0);
+  const maskAllCells = () => { blindCells = new Set(BLIND_CELL_KEYS); return maskedCount(); };
+  const revealAllCells = () => { blindCells.clear(); return maskedCount(); };
+
+  return {
+    total: list.length,
+    get revealedCount() { return revealedCount; },
+    get blindCard() { return maskedCount() > 0; },
+    get allRevealed() { return revealedCount >= list.length; },
+    get blindCellKeys() { return BLIND_CELL_KEYS.filter((key) => blindCells.has(key)); },
+    get revealedCellKeys() { return BLIND_CELL_KEYS.filter((key) => !blindCells.has(key)); },
+    get maskedCellCount() { return maskedCount(); },
+    get revealedCellCount() { return BLIND_CELL_KEYS.length - maskedCount(); },
+    get allCellsMasked() { return maskedCount() === BLIND_CELL_KEYS.length; },
+    get allCellsRevealed() { return maskedCount() === 0; },
+    isCellBlind(key) { return blindCells.has(key); },
+    isCellRevealed(key) { return !blindCells.has(key); },
+    revealCell(key) {
+      blindCells.delete(key);
+      return !blindCells.has(key);
+    },
+    maskCell(key) {
+      if (BLIND_CELL_KEYS.includes(key)) blindCells.add(key);
+      return blindCells.has(key);
+    },
+    revealAllCells,
+    maskAllCells,
+    revealNext() {
+      if (revealedCount < list.length) revealedCount += 1;
+      return revealedCount;
+    },
+    revealAll() {
+      revealedCount = list.length;
+      return revealedCount;
+    },
+    resetSteps() {
+      revealedCount = 0;
+      return revealedCount;
+    },
+    setBlindCard(flag) {
+      if (flag) maskAllCells();
+      else revealAllCells();
+      return maskedCount() > 0;
+    },
+    isStepVisible(idx) {
+      return idx < revealedCount;
+    },
+  };
+}
+
+/**
+ * 自动汇总《个人高频触发词总表》（纯函数）：
+ * 从全部前景非储备错题的 `triggerSignals` + `rightChain` 聚合去重并按出现频次降序。
+ */
+export function buildTriggerSignalsTable(problems, { subject = 'all' } = {}) {
+  const foreground = (Array.isArray(problems) ? problems : []).filter((p) => p && p.isReserve !== true);
+  /** @type {Map<string, {signal: string, firstMove: string, leadModels: Set<string>, problemIds: string[], count: number, subjects: Set<string>}>} */
+  const map = new Map();
+
+  for (const rec of foreground) {
+    const card = normalizeMistakeCard(rec);
+    if (subject !== 'all' && card.subject !== subject) continue;
+    for (const rawSig of card.triggerSignals) {
+      const sig = String(rawSig || '').trim();
+      if (!sig) continue;
+      if (!map.has(sig)) {
+        map.set(sig, {
+          signal: sig,
+          firstMove: card.rightChain || `调用【${card.leadModel}】标准模型切入`,
+          leadModels: new Set(),
+          problemIds: [],
+          count: 0,
+          subjects: new Set(),
+        });
+      }
+      const row = map.get(sig);
+      row.count += 1;
+      row.subjects.add(card.subject);
+      if (card.leadModel) row.leadModels.add(card.leadModel);
+      if (card.id && !row.problemIds.includes(card.id)) row.problemIds.push(card.id);
+      if (card.rightChain && (!row.firstMove || row.firstMove.startsWith('调用【'))) {
+        row.firstMove = card.rightChain;
+      }
+    }
+  }
+
+  return [...map.values()]
+    .map((r) => ({
+      signal: r.signal,
+      firstMove: r.firstMove,
+      leadModels: [...r.leadModels],
+      problemIds: r.problemIds,
+      count: r.count,
+      subjects: [...r.subjects],
+    }))
+    .sort((a, b) => b.count - a.count || a.signal.localeCompare(b.signal, 'zh-CN'));
+}
+
+/**
+ * 构建《个人高频触发词总表》A4 打印 HTML（考前双栏速查纸，支持隐藏右栏自测版）。
+ */
+export function buildTriggerTablePrintHtml(rows, { hideRight = false, title = '思彦自学 · 个人高频触发词总表' } = {}) {
+  const today = new Date().toLocaleDateString('zh-CN');
+  const trs = (Array.isArray(rows) ? rows : [])
+    .map(
+      (r, idx) => `
+      <tr>
+        <td class="pr-trig-col-l">
+          <span class="pr-no-badge">${idx + 1}</span>
+          <strong class="pr-trig-word">${escapeHTML(r.signal)}</strong>
+          <div class="pr-trig-meta">${r.leadModels.map((m) => `<span class="pr-tag">${escapeHTML(m)}</span>`).join('')} <span class="pr-trig-freq">×${r.count}</span></div>
+        </td>
+        <td class="pr-trig-col-r">
+          ${
+            hideRight
+              ? '<div class="pr-blank-cell">考前自测：写出条件反射第一刀</div>'
+              : `<div class="pr-trig-move">${renderRichText(r.firstMove)}</div>`
+          }
+        </td>
+      </tr>`
+    )
+    .join('');
+
+  return `
+    <div class="a4-sheet">
+      <div class="pr-doc">
+        <header class="pr-header">
+          <h1>${escapeHTML(title)}</h1>
+          <div class="pr-header-meta">
+            <span>共 ${rows.length} 条高频触发词</span>
+            <span>${hideRight ? '遮右栏·考前默写版' : '双栏对照·考前速查版'}</span>
+            <span>日期：${today}</span>
+          </div>
+        </header>
+        <table class="pr-table pr-trig-table">
+          <thead>
+            <tr>
+              <th class="pr-trig-col-l">题干伪装触发词（左列 · 看到立刻警觉）</th>
+              <th class="pr-trig-col-r">${hideRight ? '条件反射第一刀（默写留白）' : '条件反射第一刀（右列 · 正确切入动作）'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${trs || '<tr><td colspan="2" style="text-align:center;color:#8D948F;">暂无触发词记录</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}

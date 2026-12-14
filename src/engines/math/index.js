@@ -440,7 +440,7 @@ export async function renderMathEngine({
   renderSteps();
   rightBlocks.push(unit3);
 
-  // ==================== 单元 4 · 决策链回写与病灶诊断（含 C 病 4 项细分） ====================
+  // ==================== 单元 4 · 决策链回写与病灶诊断（含 4 类执行失误细分） ====================
   const remedySection = createMistakeRemedySection(problemData, {
     title: '四 · 决策链回写与病灶诊断（病历 + 处方）',
     initialMistakes: saved.mistakes,

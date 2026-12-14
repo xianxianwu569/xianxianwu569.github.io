@@ -1,0 +1,105 @@
+/* ==========================================================
+   思彦自学 · V1.6 五色编辑视觉系统（全站唯一权威设计令牌）
+   画布与表层 + 五色功能语义 + 排版与秩序，全站唯一 tokens.css。
+   ========================================================== */
+:root {
+  /* 画布与表层 */
+  --canvas: #F7F5F0;                   /* 宣纸底 */
+  --bg: var(--canvas);                 /* 兼容别名 */
+  --paper: var(--canvas);
+  --surface: #FCFBF9;                  /* 暖白卡 */
+  --card: var(--surface);
+  --paper-2: #F4F1EA;
+  --mist: #EDF3EF;                     /* 浅松雾底 */
+  --dormant: #F1EFE9;                  /* 休眠卡 */
+  --chip: var(--dormant);
+
+  /* 品牌与主文字（色 1：深松绿） */
+  --pine: #1D4D3C;                     /* 主按钮、激活标签、主角模型 */
+  --pine-hover: #153A2D;
+  --ink: #1C2220;
+  --ink-2: #5E6864;
+  --ink-3: #949C98;
+
+  /* 五色功能语义（各司其职） */
+  /* 色 2：柔和浅松绿（文言中心句/分论点、正确触发路径、结构图主节点） */
+  --mist-green-bg: #EBF4EE;
+  --mist-green-ink: #1D4D3C;
+
+  /* 色 3：暖琥珀黄（二次暴露预警、审题转译高亮、论据/配角/触发词、★4~★5星级胶囊、顶栏角标） */
+  --amber-bg: #FBF3E0;
+  --amber-ink: #B57C2A;
+  --amber-ink-deep: #9A5B13;
+
+  /* 色 4：浅天青蓝（文言逻辑枢纽） */
+  --sky-bg: #E8F1FA;
+  --sky-ink: #2B5B84;
+
+  /* 色 5：低饱和柔粉 / 朱砂红（四格卡「我当时想错了」底纹与高频预警红点） */
+  --rose-bg: #FDF0EE;
+  --vermilion: #C84B31;
+
+  /* 发丝边框 */
+  --line: rgba(29, 77, 60, 0.11);
+  --line-2: rgba(29, 77, 60, 0.18);
+
+  /* 兼容旧组件语义的别名 */
+  --pine-soft: var(--mist-green-bg);
+  --pine-soft-2: #DDEAE1;
+  --err: var(--vermilion);
+  --err-bg: var(--rose-bg);
+  --clay: #A65233;
+  --indigo: var(--sky-ink);
+  --crit-bg: var(--amber-bg);
+  --crit-bar: var(--amber-ink);
+  --apricot: var(--amber-ink-deep);
+  --apricot-soft: var(--amber-bg);
+
+  /* 字体与阅读节奏 */
+  --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Hiragino Sans GB", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  --reading-size: 16.5px;
+  --reading-leading: 1.95;
+
+  /* 尺寸与秩序 */
+  --tap: 44px;
+  --topbar-h: 64px;
+  --container: 1180px;
+  --card-pad: 26px;
+  --radius: 16px;
+  --radius-sm: 12px;
+  --radius-xs: 8px;
+
+  /* 克制阴影与动效 */
+  --shadow-1: 0 1px 2px rgba(29, 77, 60, .04), 0 4px 16px rgba(29, 77, 60, .045);
+  --shadow-2: 0 18px 48px rgba(29, 77, 60, .16);
+  --ease: cubic-bezier(.2, .7, .2, 1);
+
+  /* 物理对象专属色板（按领域切换，不属于界面功能色） */
+  --d1: #A65233;
+  --d2: #386B8C;
+  --d3: #4A7D58;
+  --d-aux: #7A828A;
+  --d-trace: #A65233;
+  --d-tint: rgba(56, 107, 140, .05);
+}
+
+[data-domain="em_field"],
+[data-domain="em_induction"] {
+  --d1: #B87A28;
+  --d2: #3F6A8A;
+  --d3: #B5493A;
+  --d-aux: #3B424A;
+  --d-trace: #B5493A;
+  --d-tint: rgba(63, 106, 138, .06);
+}
+
+[data-domain="math_visual"] {
+  --d1: var(--pine);
+  --d2: #386B8C;
+  --d3: #A65233;
+  --d-aux: #7A828A;
+  --d-trace: #A65233;
+  --d-tint: rgba(29, 77, 60, .05);
+}

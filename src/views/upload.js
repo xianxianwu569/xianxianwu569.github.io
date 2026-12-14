@@ -881,7 +881,7 @@ export async function renderUploadView(rootEl) {
     'div',
     { className: 'container upload-page' },
     h('div', { className: 'page-head' }, h('a', { href: '#/', className: 'back-link' }, h('span', { html: icon('arrowLeft'), style: { display: 'inline-flex' } }), '返回首页')),
-    h('div', { className: 'upload-intro', style: { marginBottom: '18px' } }, h('h1', null, '录入新题 · 教我做题'), h('p', null, '物理 / 数学 / 英语 / 语文全科统一入口：方式一拍照或传图录题，方式二直接从电子书按页码与题号选题。')),
+    h('div', { className: 'upload-intro', style: { marginBottom: '18px' } }, h('h1', null, '完整切题台 · 深度拆解'), h('p', null, '物理 / 数学 / 英语 / 语文全科统一入口：方式一拍照或传图录题，方式二直接从电子书按页码与题号选题。')),
     h('div', { className: 'tabs', role: 'tablist' }, tabApiBtn, tabBookBtn, tabPasteBtn),
     cameraInput, albumInput, refInput, pasteImgInput, bookImportInput,
     panelHost,

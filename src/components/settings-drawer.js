@@ -276,6 +276,29 @@ export function openSettingsDrawer() {
     h('option', { value: '3', selected: (settings.get().weaknessThreshold || 2) === 3 }, '累计出错 ≥ 3 次（更严格）')
   );
 
+  const curExposure = settings.get().exposureThreshold ?? 3;
+  const exposureSelect = h(
+    'select',
+    { className: 'input', 'aria-label': '统一病灶总账二次暴露预警阈值', 'data-testid': 'exposure-threshold' },
+    h('option', { value: '3', selected: curExposure !== 2 }, '累计失误 ≥ 3 次触发预警（默认）'),
+    h('option', { value: '2', selected: curExposure === 2 }, '累计失误 ≥ 2 次触发预警（敏感）')
+  );
+
+  const curSprint = Boolean(settings.get().examSprintMode);
+  const sprintCb = h('input', {
+    type: 'checkbox',
+    checked: curSprint,
+    'data-testid': 'exam-sprint-toggle',
+  });
+
+  const curDailyCap = Number(settings.get().dailyBlindCap) === 10 ? 10 : 8;
+  const dailyCapSelect = h(
+    'select',
+    { className: 'input', 'aria-label': '单日 60 秒盲测推荐上限', 'data-testid': 'daily-blind-cap' },
+    h('option', { value: '8', selected: curDailyCap !== 10 }, '单日推荐 8 题（防待办雪崩 · 推荐）'),
+    h('option', { value: '10', selected: curDailyCap === 10 }, '单日推荐 10 题（高强度冲刺）')
+  );
+
   const saveBtn = h(
     'button',
     {
@@ -288,6 +311,9 @@ export function openSettingsDrawer() {
           model: mdl,
           baseUrl: baseUrlInput.value.trim() || DEFAULT_BASE_URL,
           weaknessThreshold: Number(thresholdSelect.value) === 3 ? 3 : 2,
+          exposureThreshold: Number(exposureSelect.value) === 2 ? 2 : 3,
+          examSprintMode: sprintCb.checked,
+          dailyBlindCap: Number(dailyCapSelect.value) === 10 ? 10 : 8,
         });
         const sk = syncKeyInput.value.trim() || 'siyan-2026';
         setSyncConfig({ syncKey: sk });
@@ -410,17 +436,81 @@ export function openSettingsDrawer() {
           { className: 'field-help', style: { marginTop: '6px' } },
           '导入与恢复均采用「只并集、不覆盖」策略，绝不会删除本机已有数据。'
         ),
+        h(
+          'div',
+          { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' } },
+          h('a', { href: '#/library/cards?filter=mastered', className: 'btn btn-outline btn-sm', onClick: close }, '查看已掌握词卡归档 →'),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-outline btn-sm',
+              'data-testid': 'legacy-classical-archive',
+              onClick: async () => {
+                const pts = await db.getAll('classicalPoints').catch(() => []);
+                pts.sort((a, b) => (b.startAt || 0) - (a.startAt || 0));
+                openModal({
+                  title: `旧词卡只读归档（共 ${pts.length} 条 · 本地无损保留）`,
+                  large: true,
+                  body: pts.length
+                    ? h(
+                        'div',
+                        { className: 'stack', style: { maxHeight: '58vh', overflowY: 'auto', gap: '8px' } },
+                        ...pts.map((pt) =>
+                          h(
+                            'div',
+                            {
+                              style: {
+                                padding: '10px 12px',
+                                borderRadius: '10px',
+                                background: 'var(--canvas)',
+                                border: '1px solid var(--line)',
+                                fontSize: '13px',
+                              },
+                            },
+                            h(
+                              'div',
+                              { className: 'row-between', style: { gap: '8px', marginBottom: '4px' } },
+                              h('strong', { style: { color: 'var(--pine)' } }, `「${pt.term || '未命名'}」`),
+                              h('span', { className: 'muted', style: { fontSize: '12px' } }, `${pt.passageTitle || '文言篇目'} · ${pt.day0Done ? `第 ${Math.min((pt.round || 0) + 1, pt.totalRounds || 4)}/${pt.totalRounds || 4} 轮` : '待快刷'}`)
+                            ),
+                            pt.sentence ? h('div', { style: { fontFamily: 'var(--serif)', marginBottom: '4px' } }, pt.sentence) : null,
+                            h('div', { className: 'muted' }, `释义：${pt.meaning || '—'}`)
+                          )
+                        )
+                      )
+                    : h('p', { className: 'muted', style: { fontSize: '14px' } }, '本地暂无旧版文言实词卡片归档记录。'),
+                  actions: [{ label: '关闭', variant: 'btn-outline' }],
+                });
+              },
+            },
+            '旧词卡只读归档'
+          )
+        ),
         backupImportInput
       ),
       h(
         'div',
         { style: { marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed var(--line-2)' } },
-        h('div', { className: 'field-label', style: { marginBottom: '8px' } }, '屡错雷达'),
-        h('label', { className: 'field' }, h('span', { className: 'field-label' }, '高频顽固点判定阈值'), thresholdSelect),
+        h('div', { className: 'field-label', style: { marginBottom: '8px' } }, '统一病灶总账 & 屡错雷达'),
+        h('label', { className: 'field' }, h('span', { className: 'field-label' }, '二次暴露预警阈值（跨主卡 / 配角 / 自测本 / 失误动作）'), exposureSelect),
+        h('label', { className: 'field', style: { marginTop: '8px' } }, h('span', { className: 'field-label' }, '类似题检索顽固点阈值'), thresholdSelect),
         h(
           'div',
           { className: 'field-help', style: { marginTop: '6px' } },
-          '某个模型 / 坑点 / 知识点累计出错达到该次数即标记为「高频顽固点」，会在错题本与详情页弹出预警横幅，并在类似题检索时自动拉高该坑点的匹配权重。'
+          '统一总账在主卡、配角接口、认知自测本与失误动作间合并计次，达到阈值即自动亮起「二次暴露预警」。'
+        )
+      ),
+      h(
+        'div',
+        { style: { marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed var(--line-2)' } },
+        h('div', { className: 'field-label', style: { marginBottom: '8px' } }, '双轨复习与考前冲刺'),
+        h('label', { className: 'switch', style: { marginBottom: '10px' } }, sprintCb, h('span', { className: 'switch-track' }), h('span', null, '考前冲刺压缩（将检索轨第 30 天临时压缩为第 15 天）')),
+        h('label', { className: 'field' }, h('span', { className: 'field-label' }, '防积压单日盲测推荐上限'), dailyCapSelect),
+        h(
+          'div',
+          { className: 'field-help', style: { marginTop: '6px' } },
+          '断更恢复时自动按「暴露次数高 → 逾期最早」排序，超出上限的题目平滑延后，避免待办雪崩。'
         )
       ),
       h(

@@ -124,8 +124,8 @@ export function excludeReserveDerived(records, problems = null, keyField = 'prob
   return list.filter((r) => {
     if (isReserveRecord(r)) return false;
     const owner = r?.[keyField];
-    // 无归属字段的记录（如文言文考点）不属于任何储备题，保留
-    if (owner === undefined || owner === null) return true;
+    // 无归属字段或独立录入（如文言文考点、极速录入概念闪卡 problemId: ''）不属于任何储备题，保留
+    if (owner === undefined || owner === null || owner === '') return true;
     return fgIds.has(owner);
   });
 }

@@ -1,0 +1,477 @@
+/* ==========================================================
+   Task 3：「今日训练台」双引擎样式（盲牌 60s 裸题考场屏 + 异法混排 + 明牌 2×3 动作纸）
+   ========================================================== */
+
+.tr-page { padding: 22px 0 48px; display: flex; flex-direction: column; gap: 16px; }
+.tr-header h1 { font-family: var(--serif); font-size: 26px; font-weight: 800; margin: 0 0 4px; color: var(--ink); }
+.tr-header p { margin: 0; font-size: 13.5px; }
+
+/* 顶部 5 大独立训练模式卡片（彻底隔离理数 A 类闪卡与语文 4 轮复习） */
+.tr-mode-grid {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px;
+}
+.tr-mode-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 12px 13px; border-radius: 14px; border: 1px solid #E6E2D8;
+  background: #FFFFFF; color: var(--ink); text-align: left; cursor: pointer;
+  transition: all .18s var(--ease); min-width: 0;
+}
+.tr-mode-card:hover { border-color: var(--pine); background: #FAF8F3; }
+.tr-mode-card.is-on {
+  background: var(--pine-soft); border-color: var(--pine);
+  box-shadow: 0 2px 10px rgba(43, 110, 91, .12);
+}
+.tr-mode-card.is-cn.is-on {
+  background: #F6F2E8; border-color: #B48A4E;
+  box-shadow: 0 2px 10px rgba(180, 138, 78, .14);
+}
+.tr-mode-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }
+.tr-mode-title { font-family: var(--serif); font-size: 14px; font-weight: 800; color: var(--ink); }
+.tr-mode-card.is-on .tr-mode-title { color: var(--pine); }
+.tr-mode-card.is-cn.is-on .tr-mode-title { color: #7C5318; }
+.tr-mode-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  font-family: var(--mono); font-size: 11px; font-weight: 800;
+  background: #EFECE3; color: #6E7771;
+}
+.tr-mode-badge.has-num { background: #2B6E5B; color: #FFFFFF; }
+.tr-mode-card.is-cn .tr-mode-badge.has-num { background: #B5493A; color: #FFFFFF; }
+.tr-mode-sub { font-size: 11.5px; color: var(--ink-3); }
+.tr-mode-card.is-on .tr-mode-sub { color: #2B6E5B; opacity: .88; }
+.tr-mode-card.is-cn.is-on .tr-mode-sub { color: #7C5318; opacity: .88; }
+
+.tr-subbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+/* ---------- 引擎 A：沉浸式 60 秒裸题考场屏（最大宽 760px） ---------- */
+.tr-exam-wrap { display: flex; justify-content: center; }
+.tr-exam-card {
+  width: 100%; max-width: 760px; padding: 26px 30px;
+  background: #FFFFFF; border: 1px solid #E6E2D8; border-radius: 18px;
+  display: flex; flex-direction: column; gap: 18px;
+  box-shadow: 0 4px 20px rgba(30, 46, 38, .05);
+}
+.tr-exam-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding-bottom: 12px; border-bottom: 1px solid #EFECE4;
+}
+.tr-exam-prog { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tr-exam-step { font-family: var(--mono); font-size: 13px; font-weight: 800; color: var(--ink); }
+.tr-exam-kicker {
+  font-size: 12px; font-weight: 600; color: var(--pine);
+  background: var(--pine-soft); padding: 2px 10px; border-radius: 999px;
+}
+
+.tr-timer-box { display: inline-flex; align-items: center; gap: 8px; }
+.tr-ring { width: 34px; height: 34px; transform: rotate(-90deg); }
+.tr-ring-bg { fill: none; stroke: #ECE8DE; stroke-width: 3; }
+.tr-ring-fg { fill: none; stroke: #2B6E5B; stroke-width: 3; stroke-linecap: round; transition: stroke-dashoffset .8s linear; }
+.tr-timer-num { font-family: var(--mono); font-size: 18px; font-weight: 800; color: var(--ink); min-width: 56px; }
+.tr-timer-num.is-urgent { color: #B5493A; }
+
+.tr-exam-stem {
+  font-size: 16px; line-height: 1.9; color: var(--ink);
+  padding: 6px 2px; min-height: 110px;
+}
+
+.tr-exam-actions {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  padding-top: 8px;
+}
+.tr-big-btn { height: 48px; font-size: 14.5px; font-weight: 700; border-radius: 12px; }
+
+.tr-reveal-panel {
+  display: flex; flex-direction: column; gap: 14px;
+  padding-top: 14px; border-top: 1px dashed #DCD8CC;
+  animation: bj-fade-up .22s var(--ease) both;
+}
+.tr-reveal-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tr-rate-bar {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
+  padding-top: 6px;
+}
+.tr-rate-hint { font-size: 12.5px; color: var(--ink-2); margin-right: auto; }
+
+.tr-done-card { text-align: center; align-items: center; padding: 38px 24px; }
+.tr-done-kicker { font-size: 12px; font-weight: 700; color: var(--pine); letter-spacing: .04em; }
+.tr-done-stats { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+/* ---------- 同专题异法混排控制条 ---------- */
+.tr-mix-bar { margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; background: #FAF8F3; }
+.tr-mix-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tr-inline-sel { width: auto; min-width: 170px; height: 36px; padding: 0 10px; font-size: 13px; }
+.tr-mix-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- 引擎 B：明牌动作纸（6 题网格） ---------- */
+.tr-action-ctrl { background: #FAF8F3; gap: 12px; }
+.tr-action-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px; border-radius: 10px; background: var(--pine-soft);
+  border: 1px solid #CBE0D6; color: #1E4A3C; font-size: 13px;
+}
+.tr-action-grid {
+  margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+}
+.tr-action-card {
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;
+  background: #FFFFFF; border: 1.5px solid #E6E2D8; border-radius: 14px;
+  transition: border-color .16s var(--ease), background .16s var(--ease), opacity .16s var(--ease);
+}
+.tr-action-card.is-checked { border-color: #2B6E5B; background: #F9FCFA; }
+.tr-action-card.is-unchecked { opacity: .68; background: #FAF9F6; }
+.tr-ac-head { display: flex; align-items: center; gap: 8px; }
+.tr-ac-src { font-size: 12px; color: var(--ink-3); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-ac-pick {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px;
+  border-radius: 8px; background: #F0F6F3; border: 1px solid #C8E0D5;
+  font-size: 11.5px; font-weight: 700; color: #2B6E5B; cursor: pointer; flex-shrink: 0; user-select: none;
+}
+.tr-action-card.is-unchecked .tr-ac-pick { background: #F2F0EA; border-color: #DFDBD0; color: #6E7771; }
+.tr-ac-checkbox { width: 15px; height: 15px; accent-color: #2B6E5B; cursor: pointer; margin: 0; }
+.tr-ac-stem { font-size: 13.5px; line-height: 1.7; color: var(--ink); }
+.tr-ac-fig {
+  border: 1px solid #ECE8DE; border-radius: 8px; padding: 6px; background: #FAF8F3;
+  cursor: zoom-in; display: flex; justify-content: center;
+}
+.tr-ac-fig img { max-height: 150px; max-width: 100%; object-fit: contain; }
+
+/* ---------- 模式 4：理数 A 类概念闪卡 ---------- */
+.tr-sci-bar { background: #FFFFFF; border: 1px solid #E6E2D8; flex-wrap: wrap; gap: 10px; }
+.tr-fc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tr-fc-card { padding: 15px 17px; display: flex; flex-direction: column; gap: 10px; }
+.tr-fc-q { font-size: 14.5px; font-weight: 700; color: var(--ink); line-height: 1.65; }
+.tr-fc-a {
+  padding: 10px 12px; border-radius: 10px; background: #EDF6F2; border-left: 3px solid #2B6E5B;
+  font-size: 13.5px; line-height: 1.65; color: #1E4A3C;
+}
+
+/* ---------- 模式 5：语文 4 轮复习（干净网格平铺） ---------- */
+.tr-cn-banner {
+  background: var(--mist); border: 1px solid var(--line);
+  flex-wrap: wrap; gap: 10px;
+}
+.tr-cn-flat-group { min-width: 0; }
+.tr-cn-group {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.tr-cn-group-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding-bottom: 10px; border-bottom: 1px solid var(--line);
+}
+.tr-cn-passage-title {
+  margin: 0; font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--ink);
+}
+.tr-cn-count-pill {
+  font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+  background: var(--amber-bg); color: var(--amber-ink); border: 1px solid var(--line);
+}
+.tr-cn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tr-cn-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 15px 16px;
+  display: flex; flex-direction: column; gap: 9px; min-width: 0;
+}
+.tr-cn-term-badge {
+  font-family: var(--serif); font-size: 15px; font-weight: 600; color: var(--ink);
+  border-bottom: 2px solid var(--vermilion); padding-bottom: 1px;
+}
+.tr-cn-sentence {
+  font-family: var(--serif); font-size: 16.5px; line-height: 1.95; color: var(--ink);
+}
+.tr-cn-meaning {
+  padding: 9px 12px; border-radius: 8px; background: var(--mist-green-bg); border-left: 1px solid var(--line);
+  font-size: 13.5px; line-height: 1.7; color: var(--ink);
+}
+.tr-cn-source-link {
+  font-size: 11px; color: var(--ink-3); text-decoration: none; white-space: nowrap;
+}
+.tr-cn-source-link:hover { color: var(--pine); }
+
+/* ---------- 390px 移动端适配 ---------- */
+@media (max-width: 1024px) {
+  .tr-mode-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 820px) {
+  .tr-mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tr-action-grid, .tr-fc-grid, .tr-cn-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .tr-exam-card { padding: 18px 16px; }
+  .tr-exam-actions { grid-template-columns: 1fr; }
+  .tr-exam-stem { font-size: 15px; }
+  .tr-inline-sel { width: 100%; }
+  .tr-mode-card { padding: 10px 12px; }
+  .tr-mode-title { font-size: 13.5px; }
+}
+
+/* ==================== V1.5 今日训练台 4 独立标签 + 单点训练底部悬浮打印栏 ==================== */
+.tr-mode-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+.tr-blind-subbar {
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm, 12px);
+  background: var(--surface, #FCFBF9);
+  border: 1px solid var(--line, rgba(29, 77, 60, 0.11));
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tr-sticky-print-bar {
+  position: sticky;
+  bottom: 14px;
+  z-index: 45;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius, 16px);
+  background: rgba(252, 251, 249, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line-2, rgba(29, 77, 60, 0.18));
+  box-shadow: var(--shadow-2, 0 8px 24px rgba(29, 77, 60, 0.08));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tr-sticky-print-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--ink, #1C2220);
+}
+.tr-sticky-print-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 820px) {
+  .tr-mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 640px) {
+  .tr-page { padding-bottom: 110px; }
+  .tr-sticky-print-bar { bottom: 68px; padding: 10px 12px; }
+}
+
+/* ==================== V1.6 裸题快辨 3 轮 + 动作特训 4 大子栏样式 ==================== */
+.tr-blind-toolbar,
+.tr-action-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  background: var(--surface, #FCFBF9);
+  border: 1px solid var(--line, rgba(29, 77, 60, 0.11));
+  border-radius: var(--radius-sm, 12px);
+}
+.tr-blind-toolbar-right,
+.tr-action-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tr-sprint-switch { font-size: 12.5px; min-height: 34px; }
+.tr-exam-kicker.is-amber {
+  background: var(--amber-bg, #FBF3E0);
+  color: var(--amber-ink-deep, #9A5B13);
+}
+.tr-exam-card.is-boss-task {
+  border-color: rgba(181, 124, 42, 0.35);
+}
+.tr-verdict-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* 审题转译 3 秒限时 + 暖琥珀高亮 + 浅松绿竖条标准转译 */
+.tr-3s-clock {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--amber-bg, #FBF3E0);
+  color: var(--amber-ink-deep, #9A5B13);
+}
+.tr-3s-clock.is-over {
+  background: var(--rose-bg, #FDF0EE);
+  color: var(--vermilion, #C84B31);
+}
+.tr-trans-cue-box {
+  padding: 18px 20px;
+  border-radius: var(--radius-sm, 12px);
+  background: var(--amber-bg, #FBF3E0);
+  border: 1px solid rgba(181, 124, 42, 0.25);
+}
+.tr-trans-cue-box.tr-trans-inline-box {
+  background: var(--canvas, #F7F5F0);
+  border-color: var(--line, rgba(29, 77, 60, 0.14));
+}
+.tr-trans-stem {
+  font-size: 16px;
+  line-height: 1.9;
+  color: var(--ink, #1C2220);
+}
+.tr-amber-mark {
+  background: var(--amber-bg, #FBF3E0);
+  color: var(--amber-ink-deep, #9A5B13);
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border-bottom: 2px solid var(--amber-ink, #B57C2A);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.tr-trans-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--amber-ink-deep, #9A5B13);
+  margin-bottom: 8px;
+}
+.tr-trans-cue {
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink, #1C2220);
+  line-height: 1.6;
+}
+.tr-std-translate-box {
+  padding: 14px 16px;
+  border-radius: var(--radius-sm, 12px);
+  background: var(--mist-green-bg, #EBF4EE);
+  border-left: 4px solid var(--pine, #1D4D3C);
+}
+.tr-std-text {
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: var(--ink, #1C2220);
+}
+.tr-firststep-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mb-star-badge.is-amber {
+  background: var(--amber-bg, #FBF3E0);
+  color: var(--amber-ink-deep, #9A5B13);
+  border: 1px solid rgba(181, 124, 42, 0.26);
+}
+
+/* ==================== V1.6 模块六：今日训练与动作特训移动端（≤640px / ≤430px）适配 ==================== */
+.tr-action-subtabs {
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  /* 顶部 4 张训练模式卡严格排为 2×2 田字格 */
+  .tr-mode-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+  .tr-mode-card {
+    min-height: 76px;
+    padding: 11px 12px;
+  }
+  .tr-mode-title {
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+  .tr-mode-sub {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  /* 动作特训 4 个子栏：单行可横向滑动的紧凑胶囊栏（零挤压、零溢出） */
+  .tr-action-topbar,
+  .tr-blind-toolbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .tr-action-subtabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    width: 100%;
+    max-width: 100%;
+    padding: 4px;
+    gap: 4px;
+  }
+  .tr-action-subtabs::-webkit-scrollbar { display: none; }
+  .tr-action-subtabs .qc-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 44px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+  }
+
+  /* 裸题快辨 3 轮工具条同步支持紧凑单行横滑与 44px 触控 */
+  .tr-blind-toolbar .qc-pill-group {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    max-width: 100%;
+  }
+  .tr-blind-toolbar .qc-pill-group::-webkit-scrollbar { display: none; }
+  .tr-blind-toolbar .qc-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 40px;
+    padding: 0 12px;
+  }
+  .tr-blind-toolbar-right,
+  .tr-action-topbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .tr-verdict-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .tr-verdict-bar .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+  .tr-trans-cue {
+    font-size: 16.5px;
+  }
+  .tr-sticky-print-bar {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 430px) {
+  .tr-mode-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 7px;
+  }
+  .tr-mode-card {
+    padding: 10px;
+  }
+  .tr-exam-card {
+    padding: 16px 14px;
+  }
+  .tr-big-btn {
+    min-height: 46px;
+  }
+}

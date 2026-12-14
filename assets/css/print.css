@@ -228,6 +228,84 @@
 .pr-topic-line { margin-top: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pr-blank-cell { min-height: 22mm; color: #B8B4A8; font-size: 11px; }
 
+/* 个人高频触发词总表 A4 双栏打印 */
+.pr-trig-table .pr-trig-col-l { width: 42%; }
+.pr-trig-table .pr-trig-col-r { width: 58%; }
+.pr-trig-word { color: #B5493A; font-weight: 800; }
+.pr-trig-meta { margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.pr-trig-freq { font-size: 10.5px; color: #8D948F; font-family: var(--mono); }
+.pr-trig-move { color: #1E4A3C; line-height: 1.65; }
+
+/* 印刷级 A4 2×3 单页无提示动作画图纸（严防跨页溢出与 Chrome 空白页） */
+.a4-2x3-sheet { padding: 14px; }
+.pr-2x3-page {
+  width: 100%;
+  height: 263mm;
+  background: #FFFFFF;
+}
+.pr-2x3-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 2.5mm;
+  margin-bottom: 2.5mm;
+  border-bottom: 1.2px solid #1E2E26;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.pr-2x3-title { font-family: var(--serif); font-size: 13.5px; font-weight: 800; color: #1E2E26; }
+.pr-2x3-date { font-size: 10.5px; color: #5E6862; font-family: var(--mono); }
+.pr-2x3-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, 80mm);
+  border-top: 1px solid #C8C4B8;
+  border-left: 1px solid #C8C4B8;
+}
+.pr-2x3-cell {
+  border-right: 1px solid #C8C4B8;
+  border-bottom: 1px solid #C8C4B8;
+  padding: 2.8mm 3.2mm;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5mm;
+  overflow: hidden;
+  height: 80mm;
+  box-sizing: border-box;
+  background: #FFFFFF;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.pr-2x3-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; flex: none; }
+.pr-2x3-no { font-family: var(--mono); font-size: 11px; font-weight: 800; color: #1E2E26; }
+.pr-2x3-src { font-size: 9.5px; color: #7A828A; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-2x3-stem { font-size: 10.2px; line-height: 1.45; color: #1E2E26; flex: none; }
+.pr-2x3-fig { flex: 0 0 auto; text-align: center; }
+.pr-2x3-fig img { max-height: 24mm; max-width: 100%; width: auto; height: auto; object-fit: contain; display: inline-block; }
+.pr-2x3-canvas { flex: 1 1 auto; min-height: 16mm; background: #FFFFFF; }
+.a4-2x3-sheet + .a4-2x3-sheet {
+  break-before: page;
+  page-break-before: always;
+}
+.pr-2x3-empty-notice {
+  padding: 28mm 12mm;
+  text-align: center;
+  border: 1px dashed #C8C4B8;
+  border-radius: 6px;
+  color: #5E6862;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+/* 卷尾另起一页附解析（Task 4 A4 专项练习卷） */
+.pr-page-break {
+  break-before: page;
+  page-break-before: always;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 2px dashed #D8D4C8;
+}
+
 /* 配置窗表单 */
 .pr-cfg-grid { display: grid; gap: 12px; }
 .pr-mode-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -257,18 +335,38 @@
     background: #FFFFFF !important;
     margin: 0 !important;
     padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
     overflow: visible !important;
     print-color-adjust: exact !important;
     -webkit-print-color-adjust: exact !important;
   }
-  .no-print, #topbar, #view, #overlay-root { display: none !important; }
-  #print-root { display: block !important; width: 100% !important; }
+  .no-print, #topbar, #view, #overlay-root, #mobile-bottom-nav, #toast-root, #snackbar-root, .fab { display: none !important; }
+  #print-root { display: block !important; position: static !important; width: 100% !important; height: auto !important; visibility: visible !important; opacity: 1 !important; }
   #print-root .a4-sheet {
     box-shadow: none !important;
     padding: 0 !important;
+    margin: 0 !important;
     max-width: none !important;
+    width: 100% !important;
     border-radius: 0 !important;
   }
+  .pr-2x3-page {
+    height: auto !important;
+    max-height: 260mm !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+  .a4-2x3-sheet + .a4-2x3-sheet {
+    break-before: page !important;
+    page-break-before: always !important;
+  }
+  .pr-2x3-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-rows: repeat(3, 80mm) !important;
+  }
+  .pr-2x3-cell { height: 80mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
   .pr-item.is-small, .pr-figure, .pr-eq, .pr-crit, .pr-ai, .pr-opt-row, .pr-blank, .pr-table tr {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
@@ -276,5 +374,12 @@
   .pr-header, .pr-qhead, .pr-sec-title, .pr-cat-head {
     break-after: avoid !important;
     page-break-after: avoid !important;
+  }
+  .pr-page-break {
+    break-before: page !important;
+    page-break-before: always !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    border-top: 0 !important;
   }
 }

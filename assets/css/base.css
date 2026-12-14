@@ -27,7 +27,7 @@ img { display: block; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--pine); text-decoration: none; }
 a:hover { color: var(--pine-hover); }
-h1, h2, h3, h4 { font-family: var(--serif); color: var(--ink); margin: 0; line-height: 1.3; letter-spacing: .01em; }
+h1, h2, h3, h4 { font-family: var(--serif); font-weight: 600; color: var(--ink); margin: 0; line-height: 1.35; letter-spacing: .01em; }
 p { margin: 0; }
 ul, ol { margin: 0; padding-left: 1.3em; }
 ::selection { background: var(--pine-soft-2); }
@@ -91,20 +91,27 @@ ul, ol { margin: 0; padding-left: 1.3em; }
 .pill-line { background: transparent; border: 1px solid var(--line-2); }
 .badge {
   display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
-  border-radius: 999px; background: var(--pine); color: #fff; font-size: 11.5px; font-weight: 700; line-height: 1;
+  border-radius: 999px; background: var(--mist-green-bg); color: var(--pine); font-size: 11.5px; font-weight: 700; line-height: 1;
+  font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
+}
+.badge-warm {
+  background: var(--amber-bg, #FBF3E0);
+  color: var(--amber-ink-deep, #9A5B13);
+  font-weight: 800;
+  border: 1px solid rgba(154, 91, 19, 0.22);
 }
 
 /* ---------- 卡片 ---------- */
 .card {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
-  box-shadow: var(--shadow-1);
+  box-shadow: none;
 }
-.card-pad { padding: 22px 24px; }
+.card-pad { padding: var(--card-pad); }
 .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .card-title { font-family: var(--serif); font-size: 20px; font-weight: 700; }
 .card-sub { font-size: 12.5px; color: var(--ink-3); }
 .section-label {
-  font-size: 12px; font-weight: 700; letter-spacing: .14em; color: var(--ink-3); text-transform: uppercase;
+  font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--ink-2);
 }
 
 /* ---------- 表单 ---------- */

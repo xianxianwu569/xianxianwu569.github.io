@@ -644,7 +644,7 @@ function renderFingerprintDetail({ entry, query }) {
         'tr',
         { className: 'is-warn' },
         h('th', { scope: 'row' }, '去壳骨架'),
-        h('td', { className: 'ladder-fp-cell', colSpan: '2' }, '⚠️ 本题原始数据未提供去壳骨架（骨架待补），不影响其余三维打分')
+        h('td', { className: 'ladder-fp-cell', colSpan: '2' }, '本题原始数据未提供去壳骨架（骨架待补），不影响其余三维打分')
       )
     );
   }
@@ -763,7 +763,7 @@ export function openLadderPracticeModal({ title, query = {}, onBankChanged } = {
     const res = advanceOnCorrect(state, id);
     state = res.state;
     if (res.allCleared) {
-      toast('🎉 五阶全部通关！后台同类题已刷完', 'ok', 3600);
+      toast('五阶全部通关！后台同类题已刷完', 'ok', 3600);
     } else if (res.reachedTop && res.nextLevel === state.level) {
       toast('第五阶已击穿，可继续挑战本阶剩余题', 'ok', 2600);
     } else {
@@ -945,13 +945,13 @@ export function openLadderPracticeModal({ title, query = {}, onBankChanged } = {
         paper.isAiVariant ? h('span', { className: 'pill pill-line' }, 'AI 现场改编') : null
       ),
       hits.length
-        ? h('div', { className: 'ladder-hits', 'data-testid': 'ladder-hits' }, ...hits.map((x) => h('span', { className: `ladder-hit${x.startsWith('🔥') ? ' is-boosted' : ''}` }, x)))
+        ? h('div', { className: 'ladder-hits', 'data-testid': 'ladder-hits' }, ...hits.map((x) => h('span', { className: `ladder-hit${x.startsWith('顽固') ? ' is-boosted' : ''}` }, x)))
         : null,
       h('h3', { className: 'ladder-title' }, paper.title || '同类题'),
       h('div', { className: 'ladder-stem', html: renderRichText(paper.stem || '（本题题面待补）') }),
       renderQuestionImages(stemImgs, 'ladder-stem-images'),
       paper.missingImages
-        ? h('div', { className: 'ladder-note' }, `⚠️ 原题含 ${paper.missingImages} 张 MinerU 原图，尚未绑定到本地（见 APP_SPEC 待办交接备忘）`)
+        ? h('div', { className: 'ladder-note' }, `原题含 ${paper.missingImages} 张 MinerU 原图，尚未绑定到本地（见 APP_SPEC 待办交接备忘）`)
         : null,
       renderFingerprintDetail({ entry, query }),
       paper.analysis
@@ -1040,7 +1040,7 @@ export function openLadderPracticeModal({ title, query = {}, onBankChanged } = {
         h(
           'div',
           { className: 'ladder-empty', 'data-testid': 'ladder-all-clear' },
-          h('div', { className: 'ladder-empty-title' }, '🎉 五阶全部通关'),
+          h('div', { className: 'ladder-empty-title' }, '五阶全部通关'),
           h('p', { className: 'muted' }, '后台同类题已全部击穿。可让 AI 按任意阶难度现场改编，或回到错题本继续复习。'),
           h(
             'div',

@@ -22,6 +22,10 @@ function firstPrintText(...vals) {
 import { blobToDataURL } from './image-utils.js';
 import { CARD_GROUPS, normalizeCardCategory } from './knowledge-extract.js';
 import { sanitizeSVG } from '../visual/svg-sanitize.js';
+import { filterRealSubQuestions } from './text-clean.js';
+import { getReservePool } from './reserve-bank.js';
+import { resolveProblemStemImages } from './image-resolver.js';
+import { normalizeMasterRichText } from './master-anatomy.js';
 import { openModal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
 
@@ -34,14 +38,23 @@ function ensurePrintRoot() {
   return root;
 }
 
-async function resolveProblemFigureHtml(rec) {
+async function resolveProblemFigureHtml(rec, reservePool = null) {
   const data = rec.data || {};
-  // 优先读取本地上传原图
+  // 1. 优先读取本地上传原图（排除 role === 'answer' 的答案图）
   const imgs = await db.getAll('images').catch(() => []);
-  const matched = imgs.find((im) => im.problemId === rec.id || im.id === data.problem?.originalImage);
-  if (matched?.blob) {
-    const dataUrl = await blobToDataURL(matched.blob);
-    return `<div class="pr-figure"><img src="${dataUrl}" alt="原题图" /></div>`;
+  const matched = imgs.filter((im) => im && im.blob && im.role !== 'answer' && (im.problemId === rec.id || im.id === data.problem?.originalImage));
+  if (matched.length) {
+    const parts = [];
+    for (const m of matched) {
+      const dataUrl = await blobToDataURL(m.blob);
+      parts.push(`<img src="${dataUrl}" alt="原题图" />`);
+    }
+    return `<div class="pr-figure">${parts.join('')}</div>`;
+  }
+  // 2. 书本原图 / 离线回查 full_md_books.json 614 张原图
+  const resolved = resolveProblemStemImages(rec, { reservePool });
+  if (resolved.length) {
+    return `<div class="pr-figure">${resolved.map((im) => `<img src="${escapeHTML(im.src)}" alt="${escapeHTML(im.name || '原题图')}" />`).join('')}</div>`;
   }
   if (data.problem?.figure?.type === 'svg') {
     const clean = sanitizeSVG(data.problem.figure.svg);
@@ -91,11 +104,12 @@ export async function buildProblemsPrintHtml(records, opts = {}) {
   const blankCalcMm = Number(opts.blankCalcMm ?? 95);
   const dotted = opts.dotted !== false;
   const showAnnotations = opts.showAnnotations !== false;
-  const title = opts.sheetTitle || (mode === 'blank' ? '剥茧物理 · 空白重做练习卷' : '剥茧物理 · 精析复盘讲义');
+  const title = opts.sheetTitle || (mode === 'blank' ? '思彦自学 · 空白重做练习卷' : '思彦自学 · 精析复盘讲义');
   const today = new Date().toLocaleDateString('zh-CN');
 
   const progresses = mode === 'review' ? await db.getAll('progress').catch(() => []) : [];
   const progMap = new Map(progresses.map((p) => [p.problemId, p]));
+  const reservePool = await getReservePool().catch(() => []);
 
   const blocks = [];
   for (let i = 0; i < records.length; i++) {
@@ -103,13 +117,14 @@ export async function buildProblemsPrintHtml(records, opts = {}) {
     const d = rec.data || {};
     const p = d.problem || {};
     const isCalc = d.meta?.type === 'calculation';
-    const figHtml = await resolveProblemFigureHtml(rec);
-    const stemHtml = renderRichText((p.sentences || []).map((s) => stripLeadingQuestionIndex(s.text)).join(''));
-    const subQHtml = (p.subQuestions || []).length
-      ? `<div class="pr-subq">${p.subQuestions.map((q, k) => `<div><b>(${k + 1})</b> ${renderRichText(stripLeadingQuestionIndex(q.text))}</div>`).join('')}</div>`
+    const figHtml = await resolveProblemFigureHtml(rec, reservePool);
+    const stemHtml = renderRichText(normalizeMasterRichText((p.sentences || []).map((s) => stripLeadingQuestionIndex(s.text)).join('\n')));
+    const realSubQs = filterRealSubQuestions(p.subQuestions || []);
+    const subQHtml = realSubQs.length
+      ? `<div class="pr-subq">${realSubQs.map((q, k) => `<div><b>(${k + 1})</b> ${renderRichText(normalizeMasterRichText(stripLeadingQuestionIndex(q.text)))}</div>`).join('')}</div>`
       : '';
     const optsHtml = (p.options || []).length
-      ? `<div class="pr-opts">${p.options.map((o) => `<div><b>${escapeHTML(o.key)}.</b> ${renderRichText(o.text)}</div>`).join('')}</div>`
+      ? `<div class="pr-opts">${p.options.map((o) => `<div><b>${escapeHTML(o.key)}.</b> ${renderRichText(normalizeMasterRichText(o.text))}</div>`).join('')}</div>`
       : '';
 
     if (mode === 'blank') {
@@ -231,9 +246,14 @@ export async function buildProblemsPrintHtml(records, opts = {}) {
  */
 export function buildCardsPrintHtml(cards, { hideAnswers = false } = {}) {
   const today = new Date().toLocaleDateString('zh-CN');
+  const classicalGroups = [
+    { key: '核心实词', desc: '高频易错实词与语境真义' },
+    { key: '词类活用', desc: '名作动、使动、意动、名作状等活用' },
+    { key: '特殊句式', desc: '倒装、被动、省略、判断等特殊句式' },
+    { key: '语法逻辑', desc: '主谓方向与句间逻辑关系辨析' },
+  ];
 
-  const sections = CARD_GROUPS.map((grp) => {
-    const list = cards.filter((c) => normalizeCardCategory(c.category) === grp.key);
+  const renderGroupSection = (grp, list) => {
     if (!list.length) return '';
     const rows = list
       .map(
@@ -247,7 +267,7 @@ export function buildCardsPrintHtml(cards, { hideAnswers = false } = {}) {
               ${
                 hideAnswers
                   ? '<div class="pr-blank-cell">自测默写区</div>'
-                  : `<div>${renderRichText(c.a)}</div><div class="pr-topic-line"><span class="pr-tag is-pine">${escapeHTML(c.topic || '物理综合')}</span><span style="color:#8D948F;font-size:10.5px;">${escapeHTML(c.problemTitle || '')}</span></div>`
+                  : `<div>${renderRichText(c.a)}</div><div class="pr-topic-line"><span class="pr-tag is-pine">${escapeHTML(c.topic || '综合')}</span><span style="color:#8D948F;font-size:10.5px;">${escapeHTML(c.problemTitle || '')}</span></div>`
               }
             </td>
           </tr>`
@@ -263,7 +283,17 @@ export function buildCardsPrintHtml(cards, { hideAnswers = false } = {}) {
         <tbody>${rows}</tbody>
       </table>
     `;
-  })
+  };
+
+  const classicalDimKeys = new Set(classicalGroups.map((g) => g.key));
+  const isClassicalCard = (c) => Boolean(c?.isClassical || classicalDimKeys.has(c?.category));
+  const sciCards = (Array.isArray(cards) ? cards : []).filter((c) => !isClassicalCard(c));
+  const clCards = (Array.isArray(cards) ? cards : []).filter((c) => isClassicalCard(c));
+
+  const sections = [
+    ...CARD_GROUPS.map((grp) => renderGroupSection(grp, sciCards.filter((c) => normalizeCardCategory(c.category) === grp.key))),
+    ...classicalGroups.map((grp) => renderGroupSection(grp, clCards.filter((c) => c.category === grp.key))),
+  ]
     .filter(Boolean)
     .join('');
 
@@ -271,30 +301,163 @@ export function buildCardsPrintHtml(cards, { hideAnswers = false } = {}) {
     <div class="a4-sheet">
       <div class="pr-doc">
         <header class="pr-header">
-          <h1>剥茧物理 · 错题公式与知识点速记清单</h1>
+          <h1>思彦自学 · 认知自测清单</h1>
           <div class="pr-header-meta">
-            <span>共 ${cards.length} 条</span>
+            <span>共 ${(Array.isArray(cards) ? cards : []).length} 条</span>
             <span>${hideAnswers ? '隐藏答案·考前默写版' : '问答对照·考前速记版'}</span>
             <span>日期：${today}</span>
           </div>
         </header>
-        ${sections}
+        ${sections || '<p style="text-align:center;color:#8D948F;padding:24px 0;">暂无选中的认知自测卡片</p>'}
       </div>
     </div>
   `;
 }
 
-function triggerSystemPrint(html) {
+/** 等待打印容器内的图片全部加载完成（带超时保护，避免断图卡死打印） */
+function waitForImages(root, timeoutMs = 1800) {
+  const imgs = Array.from(root.querySelectorAll('img'));
+  if (!imgs.length) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    let pending = 0;
+    for (const img of imgs) {
+      if (img.complete) continue;
+      pending += 1;
+      const done = () => {
+        pending -= 1;
+        if (pending <= 0) {
+          clearTimeout(timer);
+          finish();
+        }
+      };
+      img.addEventListener('load', done, { once: true });
+      img.addEventListener('error', done, { once: true });
+    }
+    if (pending === 0) {
+      clearTimeout(timer);
+      finish();
+    }
+  });
+}
+
+export function triggerSystemPrint(html) {
   const root = ensurePrintRoot();
   root.innerHTML = html;
-  const cleanup = () => {
-    clear(root);
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.add('is-printing');
+    // 强制同步重排，确保 Chrome/Edge 在捕获打印预览快照前已完成完整渲染
+    void root.offsetHeight;
+  }
+  const startedAt = Date.now();
+  let cleaned = false;
+  const finishCleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.body?.classList.remove('is-printing');
     window.removeEventListener('afterprint', cleanup);
   };
+  const cleanup = () => {
+    // 防止某些 Webview 同步触发 afterprint 把打印预览提前清空，同时保证延迟后仍会清理不泄漏
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < 400) {
+      setTimeout(finishCleanup, 450 - elapsed);
+      return;
+    }
+    finishCleanup();
+  };
   window.addEventListener('afterprint', cleanup);
-  requestAnimationFrame(() => {
-    window.print();
+
+  waitForImages(root).then(() => {
+    void root.offsetHeight;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.print();
+      });
+    });
   });
+}
+
+/**
+ * 构建完全自包含的独立 A4 打印 HTML 文档（供新窗口打印预览或离线下载兜底）。
+ */
+export function buildStandalonePrintDocument(bodyHtml, { title = '思彦自学 · A4 打印预览' } = {}) {
+  const baseHref = typeof location !== 'undefined' && location.href
+    ? location.href.replace(/#.*$/, '').replace(/[^/]*$/, '')
+    : '';
+  const baseTag = baseHref ? `<base href="${escapeHTML(baseHref)}" />` : '';
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHTML(title)}</title>
+  ${baseTag}
+  <link rel="stylesheet" href="vendor/katex/katex.min.css" />
+  <link rel="stylesheet" href="src/styles/tokens.css?v=4" />
+  <link rel="stylesheet" href="assets/css/base.css?v=2" />
+  <link rel="stylesheet" href="assets/css/print.css?v=4" />
+  <style>
+    body { background: #E5E2D7; padding: 18px 14px 40px; min-height: 0; }
+    .sp-bar {
+      max-width: 794px; margin: 0 auto 14px; padding: 10px 16px;
+      background: #FFFFFF; border: 1px solid #DCD7CA; border-radius: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .sp-bar-title { font-family: var(--serif); font-weight: 800; font-size: 14.5px; color: #1E2E26; }
+    .sp-bar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    @media print {
+      body { background: #FFFFFF !important; padding: 0 !important; }
+      .sp-bar { display: none !important; }
+      .a4-sheet { box-shadow: none !important; padding: 0 !important; max-width: none !important; border-radius: 0 !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sp-bar no-print">
+    <span class="sp-bar-title">${escapeHTML(title)}</span>
+    <div class="sp-bar-actions">
+      <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">立即打印 / 另存为 PDF</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="window.close()">关闭窗口</button>
+    </div>
+  </div>
+  ${bodyHtml}
+</body>
+</html>`;
+}
+
+/**
+ * 新窗口打开独立 A4 打印页（若弹窗被拦截则自动降级为下载独立 HTML 文件，彻底兜底内置 Webview）。
+ */
+export function openStandalonePrintWindow(bodyHtml, { title = '思彦自学 · A4 打印预览', filename = 'siyan-print-sheet.html' } = {}) {
+  const docHtml = buildStandalonePrintDocument(bodyHtml, { title });
+  let win = null;
+  try {
+    win = window.open('', '_blank');
+  } catch {
+    win = null;
+  }
+  if (win && win.document) {
+    win.document.open();
+    win.document.write(docHtml);
+    win.document.close();
+    return { ok: true, mode: 'window' };
+  }
+  // 兜底下载独立打印 HTML
+  const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return { ok: true, mode: 'download' };
 }
 
 /**

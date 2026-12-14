@@ -9,17 +9,19 @@
 import { db } from './core/db.js';
 import { initCloudSync, pullFromCloud } from './core/cloud-sync.js';
 import { backfillFourRoundReview } from './core/review-backfill.js';
-import { mountTopbar } from './components/topbar.js?v=7';
+import { mountTopbar } from './components/topbar.js?v=22';
 import { toast } from './components/toast.js';
 import { createRouter } from './router.js';
-import { renderHomeView } from './views/home.js?v=5';
-import { renderUploadView } from './views/upload.js?v=11';
+import { renderHomeView } from './views/home.js?v=18';
+import { renderTrainView } from './views/train/index.js?v=21';
+import { renderUploadView } from './views/upload.js?v=12';
 import { renderLearnView } from './views/learn.js?v=10';
-import { renderLibraryView } from './views/library/index.js?v=36';
-import { renderProblemDetailView } from './views/library/detail.js';
-import { renderRetestView } from './views/library/retest.js?v=5';
-import { renderReadView } from './views/read/index.js?v=11';
-import { renderPassageDetailView } from './views/read/passage.js?v=4';
+import { renderLibraryView } from './views/library/index.js?v=50';
+import { renderProblemDetailView } from './views/library/detail.js?v=20';
+import { renderMasterAnatomyView } from './views/library/master-anatomy.js?v=5';
+import { renderRetestView } from './views/library/retest.js?v=6';
+import { renderReadView } from './views/read/index.js?v=13';
+import { renderChineseStudyRoomView } from './views/read/study-room.js?v=20';
 
 async function boot() {
   const { fallbackMode } = await db.init();
@@ -43,12 +45,15 @@ async function boot() {
 
   const router = createRouter(viewEl, [
     { pattern: /^\/?$/, render: renderHomeView },
+    { pattern: /^\/train(?:\/(?<mode>[a-z0-9_-]+))?\/?$/, render: renderTrainView },
     { pattern: /^\/upload\/?$/, render: renderUploadView },
     { pattern: /^\/learn\/(?<id>[^/]+)\/?$/, render: renderLearnView },
     { pattern: /^\/library\/problem\/(?<id>[^/]+)\/?$/, render: renderProblemDetailView },
+    { pattern: /^\/library\/master\/(?<id>[^/]+)\/?$/, render: renderMasterAnatomyView },
     { pattern: /^\/library\/retest\/(?<id>[^/]+)\/?$/, render: renderRetestView },
     { pattern: /^\/library(?:\/(?<tab>[a-z]+))?\/?$/, render: renderLibraryView },
-    { pattern: /^\/read\/passage\/(?<id>[^/]+)\/?$/, render: renderPassageDetailView },
+    { pattern: /^\/read\/study\/?$/, render: renderChineseStudyRoomView },
+    { pattern: /^\/read\/passage\/(?<id>[^/]+)\/?$/, render: renderChineseStudyRoomView },
     { pattern: /^\/read(?:\/(?<tab>[a-z]+))?\/?$/, render: renderReadView },
   ]);
 

@@ -3,6 +3,7 @@
  * 正式 4 轮排期：第 1 天（+1天，只复盘思路）、第 3 天（+3天，从头做一遍）、第 7 天（+7天，从头做一遍）、第 15 天（+15天，从头做一遍）
  */
 import { db } from './db.js';
+import { bus } from './bus.js';
 import { applyReviewStatus, excludeReserveDerived } from './review-enroll.js';
 import { buildSnapshot, SNAPSHOT_KEY } from './review-snapshot.js';
 
@@ -10,28 +11,57 @@ export const OFFSETS_DAYS = [1, 3, 7, 15];
 export const TOTAL_ROUNDS = 4;
 export const DAY = 86400000;
 
+function readExamSprintFlag() {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    const raw = localStorage.getItem('bojian.settings.v1');
+    return raw ? Boolean(JSON.parse(raw)?.examSprintMode) : false;
+  } catch {
+    return false;
+  }
+}
+
 export function startOfDay(ts) {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
 
-export function scheduleOf(rev) {
+export function scheduleOf(rev, { examSprint } = {}) {
   const start = startOfDay(rev.startAt || rev.nextDue || Date.now());
+  if (rev?.reviewTrack === 'retrieval_1_7_30') {
+    const sprint = examSprint !== undefined ? Boolean(examSprint) : readExamSprintFlag();
+    const offsets = sprint ? [1, 7, 15] : [1, 7, 30];
+    return offsets.map((o) => start + o * DAY);
+  }
   return OFFSETS_DAYS.map((o) => start + o * DAY);
 }
 
 export function getTotalRounds(rev) {
+  if (rev?.reviewTrack === 'retrieval_1_7_30') return 3;
   return Math.min(TOTAL_ROUNDS, rev?.totalRounds || TOTAL_ROUNDS);
 }
 
 export function isFinished(rev) {
+  if (!rev) return false;
+  if (rev.reviewStatus === 'graduated' || rev.mastered === true) return true;
   return (rev.round || 0) >= getTotalRounds(rev);
 }
 
-export function isDue(rev, now = Date.now()) {
+export function isDue(rev, now = Date.now(), { examSprint } = {}) {
   if (!rev || isFinished(rev) || !rev.nextDue) return false;
-  return rev.nextDue <= startOfDay(now) + DAY - 1;
+  if (rev.inReview === false || rev.reviewStatus === 'not_enrolled' || rev.reviewStatus === 'graduated' || rev.mastered === true) {
+    return false;
+  }
+  let dueTs = rev.nextDue;
+  if (rev.reviewTrack === 'retrieval_1_7_30' && (rev.round || 0) === 2) {
+    const sprint = examSprint !== undefined ? Boolean(examSprint) : readExamSprintFlag();
+    if (sprint) {
+      const anchor = startOfDay(rev.startAt || rev.createdAt || dueTs - 30 * DAY);
+      dueTs = Math.min(dueTs, anchor + 15 * DAY);
+    }
+  }
+  return dueTs <= startOfDay(now) + DAY - 1;
 }
 
 export function fmtDate(ts) {
@@ -56,6 +86,7 @@ export async function markTodayChecked(problemId, now = Date.now()) {
     now
   );
   await db.put('reviews', next);
+  bus.emit('review:changed', { store: 'reviews', id: problemId, kind: 'today-check', at: now });
   return next;
 }
 
@@ -95,6 +126,7 @@ export async function passRound(problemId, now = Date.now()) {
   // nextDue 定稿后刷新复习状态（inReview / reviewStatus）
   const finalRec = applyReviewStatus(next, now);
   await db.put('reviews', finalRec);
+  bus.emit('review:changed', { store: 'reviews', id: problemId, kind: 'round-pass', at: now });
   return { ...finalRec, jumpedToFinal };
 }
 
@@ -117,6 +149,7 @@ export async function resetRound(problemId, now = Date.now()) {
     now
   );
   await db.put('reviews', next);
+  bus.emit('review:changed', { store: 'reviews', id: problemId, kind: 'round-reset', at: now });
   return next;
 }
 

@@ -8,6 +8,14 @@
 import { h } from '../../core/dom.js';
 import { db } from '../../core/db.js';
 import { passRound, resetRound, fmtDate, scheduleOf, getTotalRounds } from '../../core/review.js';
+import {
+  TRACK_RETRIEVAL,
+  CONSECUTIVE_CLEAR_TARGET,
+  readExamSprintFromSettings,
+  passRetrievalReview,
+  failRetrievalReview,
+  recordPureCalcCheckin,
+} from '../../core/dual-track-review.js';
 import { createProblemCard } from '../../engines/shared/problem-card.js';
 import { createReviewCardsSection } from '../../engines/shared/verify-sheet.js';
 import { renderRichText } from '../../core/tex.js';
@@ -68,29 +76,40 @@ export async function renderRetestView(rootEl, { id }) {
     }
   }
 
+  const isRetrieval = rev.reviewTrack === TRACK_RETRIEVAL;
+  const examSprint = readExamSprintFromSettings();
   const total = getTotalRounds(rev);
   const round = Math.min(rev.round || 0, total);
+  const consecutive = Number(rev.consecutivePasses) || 0;
   const isFirstIdeaRound = round === 0; // 第 1 天：60 秒裸题思路检索，不算只说路线
-  const isDay3Round = round === 1; // 第 3 天：从头到尾重做一遍，做对直跳第 15 天
+  const isDay3Round = !isRetrieval && round === 1; // 记忆轨第 3 天：从头到尾重做一遍，做对直跳第 15 天
   const card = createProblemCard(rec.data, { originalImageUrl: imgUrl });
 
   const passBtn = h(
     'button',
     { type: 'button', className: 'btn btn-primary', 'data-testid': 'pass-btn' },
-    isFirstIdeaRound
-      ? '思路已回顾 · 进入第 3 天'
-      : isDay3Round
-        ? (!rev.r2Failed ? '第 3 天做对了 · 直跳第 15 天' : '第 3 天过关 · 进入第 7 天')
-        : '独立做对 · 过关 +1'
+    isRetrieval
+      ? isFirstIdeaRound
+        ? '60 秒挑刀过关 · 进入第 7 天整题验收'
+        : consecutive + 1 >= CONSECUTIVE_CLEAR_TARGET || round + 1 >= total
+          ? '独立全对 · 触发自动清出归档'
+          : `独立全对 · 进入 ${examSprint ? '第 15 天冲刺' : '第 30 天抽查'}`
+      : isFirstIdeaRound
+        ? '思路已回顾 · 进入第 3 天'
+        : isDay3Round
+          ? (!rev.r2Failed ? '第 3 天做对了 · 直跳第 15 天' : '第 3 天过关 · 进入第 7 天')
+          : '独立做对 · 过关 +1'
   );
   const stuckBtn = h(
     'button',
     { type: 'button', className: 'btn btn-outline', 'data-testid': 'stuck-btn' },
-    isFirstIdeaRound
-      ? '思路卡壳 · 重置本轮'
-      : isDay3Round
-        ? '第 3 天做错 / 卡壳 · 走 7→15 天'
-        : '卡壳 / 做错 · 重置本轮'
+    isRetrieval
+      ? '卡壳 / 做错 · 退回第 1 天'
+      : isFirstIdeaRound
+        ? '思路卡壳 · 重置本轮'
+        : isDay3Round
+          ? '第 3 天做错 / 卡壳 · 走 7→15 天'
+          : '卡壳 / 做错 · 重置本轮'
   );
 
   // 打卡后 5 秒内可撤销；错过也没关系，错题详情页与复习列表都有「撤销上次打卡」
@@ -105,16 +124,54 @@ export async function renderRetestView(rootEl, { id }) {
     });
   };
 
+  // 轻量执行失误把关：草稿纸规范勾选 + 10 分钟纯计算打卡
+  const draftCheckCb = h('input', { type: 'checkbox', checked: true, 'data-testid': 'retest-draft-cb' });
+  const calcCheckBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-outline btn-sm',
+      'data-testid': 'retest-calc-checkin',
+      onClick: () => {
+        recordPureCalcCheckin({
+          subject: rec.subject || 'physics',
+          minutes: 10,
+          draftClean: draftCheckCb.checked,
+          problemId: id,
+        });
+        calcCheckBtn.disabled = true;
+        calcCheckBtn.textContent = '✓ 已记 10 分钟纯计算打卡';
+        toast('已记录本次 10 分钟纯计算打卡与草稿纸规范自检', 'ok');
+      },
+    },
+    '10 分钟纯计算打卡'
+  );
+  const cHabitBar = h(
+    'div',
+    { className: 'card card-pad row-between', style: { marginTop: '14px', flexWrap: 'wrap', gap: '10px', background: '#FAF8F3' }, 'data-testid': 'retest-c-habit' },
+    h('label', { className: 'row', style: { gap: '8px', fontSize: '13px', cursor: 'pointer' } }, draftCheckCb, h('span', null, '草稿纸规范自检（分区书写 · 单位/符号核对，防执行失误）')),
+    calcCheckBtn
+  );
+
   passBtn.addEventListener('click', async () => {
     passBtn.disabled = true;
     stuckBtn.disabled = true;
-    const next = await passRound(id);
-    if (next && (next.round || 0) >= total) {
-      toast(`🎉 四轮全部过关！《${rec.title}》已彻底掌握`, 'ok', 4200);
-    } else if (next?.jumpedToFinal) {
-      toast(`🎯 第 3 天一次做对！已跳过第 7 天，直达第 15 天复习（${fmtDate(next.nextDue)}）`, 'ok', 4000);
-    } else if (next) {
-      toast(`过关 +1（${next.round}/${total} 轮），下次复习 ${fmtDate(next.nextDue)}`, 'ok', 3600);
+    if (isRetrieval) {
+      const res = await passRetrievalReview(id, { independent: !isFirstIdeaRound, examSprint });
+      if (res?.autoCleared) {
+        toast(`《${rec.title}》已攻克，转入「已掌握」`, 'ok', 4200);
+      } else if (res?.record) {
+        toast(`检索轨推进至 ${res.record.round}/${total} 轮，下次检视 ${fmtDate(res.record.nextDue)}`, 'ok', 3600);
+      }
+    } else {
+      const next = await passRound(id);
+      if (next && (next.round || 0) >= total) {
+        toast(`四轮全部过关！《${rec.title}》已彻底掌握`, 'ok', 4200);
+      } else if (next?.jumpedToFinal) {
+        toast(`第 3 天一次做对！已跳过第 7 天，直达第 15 天复习（${fmtDate(next.nextDue)}）`, 'ok', 4000);
+      } else if (next) {
+        toast(`过关 +1（${next.round}/${total} 轮），下次复习 ${fmtDate(next.nextDue)}`, 'ok', 3600);
+      }
     }
     offerUndo();
     location.hash = '#/library/review';
@@ -123,14 +180,19 @@ export async function renderRetestView(rootEl, { id }) {
   stuckBtn.addEventListener('click', async () => {
     passBtn.disabled = true;
     stuckBtn.disabled = true;
-    await resetRound(id);
-    toast(
-      isDay3Round
-        ? '已记录第 3 天做错：明天重测过关后将按第 7 天和第 15 天完整巩固，先回精析页核对要点'
-        : '已重置本轮（明天再练一次），先回精析页核对锚点与工具箱',
-      'info',
-      3800
-    );
+    if (isRetrieval) {
+      await failRetrievalReview(id, { reason: 'fail', examSprint });
+      toast('已退回第 1 天重新检索，先回错题卡核对双链触发词', 'info', 3800);
+    } else {
+      await resetRound(id);
+      toast(
+        isDay3Round
+          ? '已记录第 3 天做错：明天重测过关后将按第 7 天和第 15 天完整巩固，先回精析页核对要点'
+          : '已重置本轮（明天再练一次），先回精析页核对锚点与工具箱',
+        'info',
+        3800
+      );
+    }
     offerUndo();
     location.hash = `#/learn/${encodeURIComponent(id)}`;
   });
@@ -239,6 +301,7 @@ export async function renderRetestView(rootEl, { id }) {
       h('div', { style: { marginTop: '12px' } }, card.el),
       ideaReviewSection,
       reviewCards ? h('div', { style: { marginTop: '14px' } }, reviewCards) : null,
+      cHabitBar,
       h('div', { className: 'retest-actions' }, passBtn, stuckBtn)
     )
   );

@@ -18,6 +18,7 @@ import {
 import { fmtDate } from '../../core/review.js';
 import { toast } from '../../components/toast.js';
 import { snackbar } from '../../components/snackbar.js';
+import { icon } from '../../components/icons.js';
 import { undoLastCheckin } from '../../core/review-undo.js';
 
 /**
@@ -95,7 +96,7 @@ export function renderRedPointCard(pt, { showPassageLink = false, hideCategory =
         ? h(
             'a',
             {
-              href: `#/read/passage/${encodeURIComponent(pt.passageId)}`,
+              href: `#/read/study?id=${encodeURIComponent(pt.passageId)}`,
               className: 'muted',
               style: { fontSize: '12.5px', textDecoration: 'underline' },
             },
@@ -119,7 +120,7 @@ export function renderRedPointCard(pt, { showPassageLink = false, hideCategory =
  * 交互式闪卡速刷舞台
  * @param {{ items: Array, modeLabel: string, practiceOnly?: boolean, onClose?: Function, onUpdated?: Function }} opts
  */
-export function createFlashcardStage({ items, modeLabel = '红灯区速刷', practiceOnly = false, onClose, onUpdated }) {
+export function createFlashcardStage({ items, modeLabel = '文言文速刷', practiceOnly = false, onClose, onUpdated }) {
   const host = h('section', { className: 'cl-stage', 'data-testid': 'cl-drill-stage' });
   const queue = items.map((x) => ({ ...x }));
   const totalCount = queue.length;
@@ -164,7 +165,7 @@ export function createFlashcardStage({ items, modeLabel = '红灯区速刷', pra
         h(
           'div',
           { style: { textAlign: 'center', padding: '18px 8px', display: 'grid', gap: '12px', justifyItems: 'center' } },
-          h('div', { style: { fontSize: '34px' } }, '🎯'),
+          h('span', { html: icon('check'), style: { display: 'inline-flex', color: 'var(--pine)' } }),
           h('h3', { style: { fontFamily: 'var(--serif)', fontSize: '21px', margin: 0 } }, `本轮 ${totalCount} 条考点全部过关！`),
           h(
             'p',
@@ -313,9 +314,9 @@ export function createFlashcardStage({ items, modeLabel = '红灯区速刷', pra
                   if (res?.completedDay0) {
                     toast(`✓ 「${pt.term}」当天快刷过关，已排入第 1 天（${fmtDate(res.nextDue)}）`, 'ok', 2800);
                   } else if (res?.jumpedToFinal) {
-                    toast(`🎯 「${pt.term}」第 3 天秒懂！跳过第 7 天，直跳第 15 天（${fmtDate(res.nextDue)}）`, 'ok', 3400);
+                    toast(`「${pt.term}」第 3 天秒懂！跳过第 7 天，直跳第 15 天（${fmtDate(res.nextDue)}）`, 'ok', 3400);
                   } else if (res && res.round >= (res.totalRounds || 4)) {
-                    toast(`🎉 「${pt.term}」四轮全部掌握！`, 'ok', 3000);
+                    toast(`「${pt.term}」四轮全部掌握！`, 'ok', 3000);
                   } else if (res) {
                     toast(`✓ 「${pt.term}」过关 +1，下次复刷 ${fmtDate(res.nextDue)}`, 'ok', 2800);
                   }

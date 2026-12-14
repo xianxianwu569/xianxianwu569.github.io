@@ -39,7 +39,7 @@ function extractBalancedJson(raw) {
   return s.slice(start);
 }
 
-async function callGemini({ contents, systemInstruction = null, responseMimeType = null, temperature = 0.3, signal } = {}) {
+export async function callGemini({ contents, systemInstruction = null, responseMimeType = null, temperature = 0.3, signal } = {}) {
   const cfg = settings.get();
   if (!cfg.apiKey) return { ok: false, error: '尚未配置 Gemini API Key，请点击右上角「设置」填写' };
 

@@ -154,12 +154,15 @@ export function pointScheduleOf(pt) {
 }
 
 export function isPointFinished(pt) {
-  return Boolean(pt?.day0Done) && (pt.round || 0) >= (pt.totalRounds || CLASSICAL_TOTAL_ROUNDS);
+  if (!pt) return false;
+  if (pt.reviewStatus === 'graduated' || pt.mastered === true) return true;
+  return Boolean(pt.day0Done) && (pt.round || 0) >= (pt.totalRounds || CLASSICAL_TOTAL_ROUNDS);
 }
 
 export function isPointDue(pt, now = Date.now()) {
   if (!pt || isPointFinished(pt)) return false;
   if (!pt.day0Done) return true;
+  if (pt.inReview === false || pt.reviewStatus === 'not_enrolled') return false;
   if (!pt.nextDue) return false;
   return pt.nextDue <= startOfDay(now) + DAY - 1;
 }
@@ -233,6 +236,7 @@ export async function passPoint(pointId, now = Date.now()) {
     );
     await db.put('classicalPoints', next);
     await syncPassageDay0Flag(pt.passageId, now);
+    bus.emit('review:changed', { store: 'classicalPoints', id: pointId, kind: 'day0-pass', at: now });
     return { ...next, completedDay0: true, jumpedToFinal: false };
   }
 
@@ -265,6 +269,7 @@ export async function passPoint(pointId, now = Date.now()) {
   // nextDue 定稿后再刷新一次复习状态
   const finalRec = applyReviewStatus(next, now);
   await db.put('classicalPoints', finalRec);
+  bus.emit('review:changed', { store: 'classicalPoints', id: pointId, kind: 'round-pass', at: now });
   return { ...finalRec, completedDay0: false, jumpedToFinal };
 }
 
@@ -288,6 +293,7 @@ export async function failPoint(pointId, now = Date.now()) {
     now
   );
   await db.put('classicalPoints', next);
+  bus.emit('review:changed', { store: 'classicalPoints', id: pointId, kind: 'point-fail', at: now });
   return { ...next, markedDay3Fail: isDay3 };
 }
 
