@@ -161,12 +161,26 @@
 | **V2.3.14 逻辑词彻底无框无底色 + 朱砂红 `#B9382C` 加粗文字** | 逻辑词（`logicWord`）彻底移除边框/背景/阴影：原文 `background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 1px; color: #B9382C; font-weight: 600`；行内小标 `background: transparent !important; border: none !important; padding: 0 2px; color: #B9382C; font-size: 11px; font-weight: 600`；顶部图例圆点 `#B9382C`；其余 4 类配色、行高 2.15、选中态不变 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.14」 |
 | **V2.3.15 逻辑词恢复扁平单层圆角底框 + 五类视觉完整统合（逻辑词莫兰迪柔粉）** | 逻辑词（`logicWord`）与其余四类完全同构（仅纯底色、无边框/阴影/嵌套框）：原文 `#F9EBEE` 底、行内小标 `#ECCCD3` 底 + 深黑字 `#111827`、顶部图例圆点 `#B57884`；五类色值完整统合（绿 `#E8F5EE`/`#BCE3CE`/`#268058`、黄 `#FEF6DC`/`#F8DF96`/`#C98A16`、浅蓝 `#EAF5FF`/`#BEE0FA`/`#3E8BC7`、浅紫 `#F4EFFB`/`#DDD1F3`/`#795BB0`）；行高 2.15 与选中态不变 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.15」 |
 | **V2.3.16 修复录入台页码/教材 + 题号同行「题号竖排挤扁 + 下拉溢出卡片」** | 根因：`.qc-workbench-modal .field{width:100%}`（0,2,0）压过 `.qc-doc-page-field`，页码列占满整行把题号列挤成 0 宽；行容器 `flex-wrap:nowrap` 无法折行。修复：行容器改 `flex-wrap:wrap; box-sizing:border-box; width:100%`；高权重覆盖行内字段 `width:auto` + 题号列 `flex:1 1 160px; min-width:120px`；书目/教材下拉 `min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis`；题号/页码标签 `white-space:nowrap; flex-shrink:0`；题号下拉 `min-width:88px; max-width:100%` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.16」 |
+| **V2.3.17 现代文尾部配套习题彻底截断（`stripModernReadingQuestions`）** | 新增通用现代文尾部题目清洗函数：识别 `6. 下列对小说相关内容的理解与分析，不恰当的一项是（）（3分）` + `A/B/C/D` 选项 + `7. …` 连续区块、`【题目】/【阅读训练】/【思考与练习】` 分隔标记、`一、选择题/二、简答题` 分类标题，从正文末尾完整截断；**安全防误杀**：完整保留 `（节选自《……》，有删改）` 出处，不误删正文内部 `1./2.` 叙事小节号。**双层生效**：录入层（`doc-picker.js` 的 `stripChineseExercises` 收尾 + `chinese-study.js` 的 `createModernEssay`）+ 渲染层（`study-room.js` 左栏渲染前兜底），旧篇目刷新页面即去题无需重录 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.17」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 03:05] V2.3.17 现代文尾部配套习题彻底截断（WorkBuddy）
+
+* **背景**：现代文精读室左栏展示原文时，正文结尾后方夹带原卷配套习题（如 `6. 下列对小说相关内容的理解与分析，不恰当的一项是（）（3分）` + `A/B/C/D` + `7. …`），干扰精读。
+* **核心实现**（`src/core/doc-picker.js` 新增 `stripModernReadingQuestions` 并导出）：
+  * 题号起始行 `MODERN_QUESTION_STEM_RE`（`6. 下列…`、`7．下列…`、`6、下列…`、`6) 下列…`）+ 题干信号词 `MODERN_STEM_LEAD_RE`/`MODERN_STEM_SIGNAL_RE`（`下列/不恰当的一项/理解与分析/艺术技巧/（\d+分）` 等）；
+  * 选择题选项行 `MODERN_OPTION_LINE_RE`（`A.`/`B．`/`C、`/`D)`）、分隔标记 `MODERN_QUESTION_MARKER_RE`（`【题目】/【阅读训练】/【思考与练习】`）、分类标题 `MODERN_QUESTION_SECTION_RE`（`一、选择题/二、简答题`）；
+  * **算法**：从末尾向前收集「连续题目区块」（题干/选项/标记/分类标题），遇到第一个非题目类行（正文/出处）即停止，一次截断整段；**防误杀**：正文内部 `1./2.` 叙事小节号（无题干信号词）不触发、文末 `（有删改）`/`（节选自《…》）` 完整保留。
+* **双层生效**：
+  * 录入层：`stripChineseExercises` 末尾追加 `stripModernReadingQuestions` 收尾（现代文+文言文共用，对无题干文本零副作用）；`chinese-study.js` 的 `createModernEssay` 清洗 `cleanRawClassicalText` 后再过一遍（`import { stripModernReadingQuestions }` + `export` 透传）。
+  * 渲染层：`study-room.js` 左栏渲染 `essay.rawText`/`essay.paragraphs` 前先过 `stripModernReadingQuestions`，**旧篇目刷新页面即去题，无需删掉重录**。
+* **测试**：新增 `tests/v27-modern-reading-strip.test.mjs`（9 项：题干+选项+下一题彻底截断、`【思考与练习】`/`一、选择题`/`【题目】` 标记截断、正文内 `1./2.` 小节号与 `（有删改）` 出处不误删、空输入安全）；`node --test tests/*.test.mjs` → **64 套全部通过、0 失败 0 跳过**。
+* **红线与缓存**：`full_md_books.json` SHA256 `CAC2A631…F957D00F` 未变、614 张 `.webp` 原图与 `src/core/merge.js` 零改动；刷新静态缓存 `main.js?v=78`、`study-room.js?v=34`、`quick-capture-modal.js?v=35`（cards.js/model-bank.js/study-room.js/train-index.js 四处）。
 
 ### [2026-12-15 02:53] V2.3.16 修复录入台页码/教材 + 题号同行布局（WorkBuddy）
 

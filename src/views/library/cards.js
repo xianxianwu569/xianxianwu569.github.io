@@ -18,7 +18,7 @@ import { excludeReserveDerived } from '../../core/review-enroll.js';
 import { buildCognitiveNotebookEntries } from '../../core/train-engine.js';
 import { toast } from '../../components/toast.js';
 import { openDeleteConfirmModal } from '../../components/modal.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=34';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=35';
 
 const NOTEBOOK_SUBJECTS = [
   { key: 'physics', label: '物理', desc: 'A · 概念公式' },

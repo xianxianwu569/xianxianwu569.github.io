@@ -11,6 +11,8 @@
 import { escapeHTML } from './dom.js';
 import { db } from './db.js';
 import { bus } from './bus.js';
+import { stripModernReadingQuestions } from './doc-picker.js';
+export { stripModernReadingQuestions };
 import {
   CHINESE,
   CLASSICAL_ARGUMENT_STRUCTURES,
@@ -1356,7 +1358,8 @@ export function createModernEssay(
   } = {},
   now = Date.now()
 ) {
-  const cleanRaw = cleanRawClassicalText(rawText);
+  // 现代文尾部配套习题彻底截断（防正文末尾夹带题干/选项进入数据库与 AI）
+  const cleanRaw = stripModernReadingQuestions(cleanRawClassicalText(rawText));
   const paragraphs = cleanRaw
     .split(/\n+/)
     .map((s) => s.trim())

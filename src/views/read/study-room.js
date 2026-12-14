@@ -63,8 +63,9 @@ import {
   summarizeModernReadingFaults,
   buildModernPreScreenPrompt,
   parseModernScreenJson,
+  stripModernReadingQuestions,
 } from '../../core/chinese-study.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=34';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=35';
 import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
@@ -1758,9 +1759,21 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     };
     renderSelActionBar();
 
+    // 左栏渲染现代文原文前，先剥离尾部配套习题（覆盖已入库旧篇目，无需删掉重录）
+    const modernBodyText = stripModernReadingQuestions(String(essay.rawText || ''));
     const paragraphs = Array.isArray(essay.paragraphs) && essay.paragraphs.length
-      ? essay.paragraphs
-      : String(essay.rawText || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      ? essay.paragraphs.map((p) => String(p || '')).filter(Boolean)
+      : modernBodyText.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+
+    // 若 paragraphs 来自旧数据且末段仍夹带题干/选项，逐段再过一遍清洗兜底
+    if (paragraphs.length) {
+      const cleanedJoined = stripModernReadingQuestions(paragraphs.join('\n\n'));
+      const cleanedParas = cleanedJoined.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      if (cleanedParas.length && cleanedParas.length !== paragraphs.length) {
+        paragraphs.length = 0;
+        paragraphs.push(...cleanedParas);
+      }
+    }
 
     const buildModernAnnCard = (rawAnn) => {
       const ann = normalizeModernAnnotation(rawAnn);

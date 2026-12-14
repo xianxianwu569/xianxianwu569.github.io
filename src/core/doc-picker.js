@@ -480,6 +480,83 @@ export function stripChineseExercises(rawText) {
     kept.push(ln);
   }
 
+  // 现代文尾部题目二次兜底截断（对文言文无副作用，命中现代文题干/选项特征才截）
+  return stripModernReadingQuestions(kept.join('\n\n')).trim();
+}
+
+/* ==================== 现代文尾部配套习题彻底截断（专用） ==================== */
+
+/** 现代文阅读题干信号词（出现在题号之后，判定为「题目」而非正文小节号） */
+const MODERN_STEM_LEAD_RE = /(?:下列|阅读|结合|根据|请|分析|赏析|概括|简析|理解|联系|文章|小说|散文|作者|文本|材料|试|如何|为什么|怎样|赏析|判断|选出|下列各项|对(?:文中|材料|小说|散文|文章))/;
+/** 现代文题干特征：分值、选择/判断、艺术技巧/内容理解等典型表述 */
+const MODERN_STEM_SIGNAL_RE = /(?:（\s*\d+\s*分\s*）|\(\s*\d+\s*分\s*\)|不恰当的一项|不正确的一项|正确的一项|恰当的一项|理解与分析|理解和分析|艺术技巧|手法|思想内容|表达效果|有何作用|概括|赏析|简析|下列|选出|判断)/;
+/** 现代文题号起始行：`6. 下列…`、`7．下列…`、`6、下列…`、`6) 下列…` */
+const MODERN_QUESTION_STEM_RE = /^\s*(\d{1,2})\s*[.、．:：)）]\s*(?:\*\*)?\s*(.+)$/;
+/** 选择题选项行：`A. …`、`B．…`、`C、…`、`D) …` */
+const MODERN_OPTION_LINE_RE = /^\s*[A-D]\s*[.、．:：)）]\s*\S/;
+/** 试题分隔/标题标记行 */
+const MODERN_QUESTION_MARKER_RE = /^\s*[【\[]\s*(?:题目|阅读训练|思考与练习|思考·练习|练习题|随堂练习|课后练习|问题|习题|训练题)\s*[】\]]\s*$/;
+/** 分类题目标题行（如「一、选择题」「二、简答题」「三、判断题」） */
+const MODERN_QUESTION_SECTION_RE = /^\s*[一二三四五六七八九十]{1,2}\s*[、.．]\s*(?:选择|判断|简答|问答|填空|论述|阅读理解)题?\s*$/;
+/** 现代文正文末尾出处/删改说明（严禁误删，须完整保留） */
+const MODERN_SOURCE_LINE_RE = /(?:节选|摘编|摘|选|录|出)\s*自|有删改|有改动|有增删|（[^）]*删改[^）]*）|\([^)]*删改[^)]*\)|——\s*(?:选|摘自)/;
+
+/**
+ * 现代文尾部题目清洗：在正文末尾识别并完整截断配套试题区块。
+ *
+ * 覆盖常见高考/中考现代文阅读出题格式：
+ * - 题号起始行：`6. 下列对小说相关内容的理解与分析，不恰当的一项是（）（3分）`
+ * - 选择题选项：连续 `A.` / `B.` / `C.` / `D.`
+ * - 分隔标记：`【题目】`、`【阅读训练】`、`【思考与练习】`、`一、选择题`、`二、简答题` 等
+ *
+ * 安全防误杀：
+ * - 完整保留正文末尾出处与删改说明（`（节选自《……》，有删改）`、`——选自《……》`）；
+ * - 绝不误伤正文内部的小节号（`一`、`（一）`、`1`/`2`/`3` 后跟正常文学段落而不带题干/分值/选项特征）。
+ *
+ * 判定策略：仅当某行「题号 + 题干信号」同时成立、且该行之后到文末**全部**为
+ * 题目类行（题干 / 选项 / 分隔标记 / 分类标题 / 分值残留）时，才在此处截断；
+ * 若其后仍出现正常正文段落，则视为正文内小节号，不予截断。
+ */
+export function stripModernReadingQuestions(rawText) {
+  let s = String(rawText || '').replace(/\r\n?/g, '\n');
+  if (!s.trim()) return '';
+  // 基础 Markdown 噪音清洗（行首井号、HTML 注释、图片语法）
+  s = s.replace(/<!--[\s\S]*?-->/g, '').replace(/!\[[^\]]*\]\([^)]+\)/g, '');
+  const lines = s
+    .split('\n')
+    .map((l) => l.replace(/^\s*#{1,6}\s+/, '').trim());
+
+  const isStem = (ln) => {
+    if (!MODERN_QUESTION_STEM_RE.test(ln)) return false;
+    const m = ln.match(MODERN_QUESTION_STEM_RE);
+    const body = m ? String(m[2] || '').trim() : '';
+    if (!body) return false;
+    return MODERN_STEM_LEAD_RE.test(body) || MODERN_STEM_SIGNAL_RE.test(body);
+  };
+  const isOption = (ln) => MODERN_OPTION_LINE_RE.test(ln);
+  const isMarker = (ln) => MODERN_QUESTION_MARKER_RE.test(ln) || MODERN_QUESTION_SECTION_RE.test(ln);
+  const isQuestionish = (ln) => isStem(ln) || isOption(ln) || isMarker(ln);
+
+  // 从末尾向前扫描，收集「连续的题目区块」：
+  // 只要当前行是题目类行（题干 / 选项 / 分隔标记 / 分类标题），就归入题目区并继续向前；
+  // 遇到第一个非题目类行（正文 / 出处说明）即停止，截断点 = 该行之后。
+  // 这样可一次截断「题干 + 选项 + 下一题 + 选项 …」的完整连续区块，
+  // 同时正文内部的小节号（无题干信号词）不会触发误判。
+  let cut = lines.length;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const ln = lines[i];
+    if (!ln) continue; // 跳过空行（保留在正文/题目区之外不影响）
+    if (isQuestionish(ln)) {
+      cut = i; // 该行为题目区起点，继续向前找更早的题目行
+      continue;
+    }
+    // 遇到非题目类行 → 题目区到此结束
+    break;
+  }
+
+  // 截断点之前的正文需保留；截断点本身及其后全部丢弃
+  const kept = lines.slice(0, cut).filter(Boolean);
+  // 若截断点紧邻的前一行是正文末尾出处/删改说明，保留它（绝不误删）
   return kept.join('\n\n').trim();
 }
 
