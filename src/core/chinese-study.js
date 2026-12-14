@@ -1953,6 +1953,27 @@ function locateTolerantQuoteSpan(paraText, rawQuote) {
   const quote = String(rawQuote || '').trim();
   if (!text || !quote) return null;
 
+  // Tier 0: 省略号跨句兜底 —— AI 偶发把「开头句……结尾句」写成一整条 quote 时，
+  // 分别定位开头句起点与结尾句终点，把这段完整区间精准标亮（绝不整条丢弃）。
+  const ellipsisParts = quote.split(/[.。]{3,}|…{1,3}|…|\.\.\./);
+  if (ellipsisParts.length > 1) {
+    const head = ellipsisParts[0].trim();
+    const tail = ellipsisParts[ellipsisParts.length - 1].trim();
+    if (head && tail) {
+      const headSpan = locateTolerantQuoteSpan(text, head);
+      const tailSpan = locateTolerantQuoteSpan(text, tail);
+      if (headSpan && tailSpan && tailSpan.end >= headSpan.start) {
+        // 结尾句从 head 之后开始向后查找，确保 tail 起点不早于 head 起点
+        const tailAfterHead = locateTolerantQuoteSpan(text.slice(headSpan.start), tail);
+        const tailStart = tailAfterHead ? headSpan.start + tailAfterHead.start : tailSpan.start;
+        const tailEnd = tailAfterHead ? headSpan.start + tailAfterHead.end : tailSpan.end;
+        if (tailEnd > headSpan.start) {
+          return { start: headSpan.start, end: tailEnd, tier: 0, ellipsis: true };
+        }
+      }
+    }
+  }
+
   // Tier 1: 原文精确连续匹配
   const exactIdx = text.indexOf(quote);
   if (exactIdx >= 0) {
@@ -2128,11 +2149,27 @@ export function matchHighlightSpans(paraText, highlights = [], { thesisQuote = '
         accepted[accepted.length - 1] = c;
         cursor = c.end;
       }
+      // V2.3.4 防丢兜底：完全嵌套在前一已接受区间内部的短片段（如逻辑词「虽」落在分论点句内）
+      // 不再静默丢弃，而是把父区间在嵌套片段边界处拆开，保证短片段独立成条、父区间其余部分仍保留。
+      else if (prev && c.start >= prev.start && c.end <= prev.end && c.start < prev.end) {
+        const head = { ...prev, end: c.start };
+        const tail = { ...prev, start: c.end };
+        accepted.pop();
+        // 仅保留含真实汉字（非纯标点/空白）的碎片，避免拆分出「，」「。」等无意义残片
+        const hasCjk = (s) => /[\u4e00-\u9fff]/.test(text.slice(s.start, s.end));
+        if (head.end > head.start && hasCjk(head)) accepted.push(head);
+        accepted.push(c);
+        if (tail.end > tail.start && hasCjk(tail)) accepted.push(tail);
+        cursor = tail.end > tail.start ? tail.end : c.end;
+      }
       continue;
     }
     accepted.push(c);
     cursor = c.end;
   }
+
+  // 嵌套拆分后 accepted 可能不再按起点严格有序，切分前重新按起点升序排列
+  accepted.sort((a, b) => a.start - b.start);
 
   const tokens = [];
   let pos = 0;
@@ -3656,6 +3693,7 @@ export function buildClassicalStructurePrompt(passage = '', options = {}) {
     '- 凡一段内**并列出现多个史例、多个事例或多个分论依据**（无论 2 个、3 个还是 4 个，例如连续列举「某某如此、某某如此、某某亦如此」），**必须为每一个独立事例单独输出一条 `highlight`**，逐一全覆盖，严禁只标第 1 个当代表、严禁把其余事例漏掉。',
     '- 每条 `quote` 必须是该事例在原文中的**独立连续原文片段**，**严禁使用 `……` 跳字合并多个事例为一整条**，也严禁把两个不同事例拼成一句长 `quote`。',
     '- 示例：若原文为「甲以X得之，乙以Y得之，丙以Z得之」，应输出 3 条 `{ category: "evidence", badge: "论据·史例", quote: "甲以X得之" }`、`{ quote: "乙以Y得之" }`、`{ quote: "丙以Z得之" }`，而非 1 条合并的 `quote: "甲以X得之……丙以Z得之"`。',
+    '- **Few-shot 正例（务必照做）**：若某段依次举了「汤武以百里昌」「桀纣以天下亡」「燕昭以破齐存」「管仲以霸诸侯」4 个史例，则 `highlights` 中必须包含 4 条**独立的** `{ "quote": "汤武以百里昌", "category": "evidence", "badge": "论据·史例" }`、`{ "quote": "桀纣以天下亡", "category": "evidence", "badge": "论据·史例" }`、`{ "quote": "燕昭以破齐存", "category": "evidence", "badge": "论据·史例" }`、`{ "quote": "管仲以霸诸侯", "category": "evidence", "badge": "论据·史例" }`。**严禁写成 `"quote": "汤武以百里昌……管仲以霸诸侯"` 一条合并，也严禁只保留「汤武」这一条而省略「桀纣 / 燕昭 / 管仲」**；即使该段总高亮数因此达到 8~12 条，也必须全部完整输出、一条都不能少。',
     '',
     '【六、逻辑词短词铁律（根治整句变蓝）】',
     '- `category: "logicWord"` 的 `quote` 必须**仅截取 1～4 字的标志性逻辑连接词本身**（如 `虽然`、`然则`、`然而`、`故`、`是故`、`况`、`且`、`向使`、`若`、`苟`、`何也`、`或曰`、`故曰`、`由此观之`），**严禁把整句长句（含逻辑词后面的主谓宾内容）标成 `logicWord`**。',

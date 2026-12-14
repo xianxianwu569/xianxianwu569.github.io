@@ -64,7 +64,7 @@ import {
   buildModernPreScreenPrompt,
   parseModernScreenJson,
 } from '../../core/chinese-study.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=33';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=34';
 import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
