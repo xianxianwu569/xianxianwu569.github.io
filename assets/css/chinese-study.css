@@ -3415,11 +3415,11 @@
   height: 9px;
   border-radius: 3px;
 }
-.cn-hl-dot.is-green { background: #5E8C75; }
-.cn-hl-dot.is-amber { background: #9C732B; }
-.cn-hl-dot.is-sand { background: #9E5B5E; }
-.cn-hl-dot.is-violet { background: #75688F; }
-.cn-hl-dot.is-blue { background: #4F7696; }
+.cn-hl-dot.is-green { background: #1E7E53; }
+.cn-hl-dot.is-amber { background: #C98A16; }
+.cn-hl-dot.is-sand { background: #4A94CC; }
+.cn-hl-dot.is-violet { background: #8E6EC8; }
+.cn-hl-dot.is-blue { background: #52667A; }
 
 /* 左栏纯净古文分段块 */
 .cn-prose-list {
@@ -3453,12 +3453,12 @@
   margin: 0;
   font-family: var(--serif);
   font-size: 15.5px;
-  line-height: 2.2;
+  line-height: 2.15;
   color: #1F2924;
   word-break: break-word;
 }
 
-/* 五色句内高亮 + 极简身份微标（莫兰迪中国矿物水彩：无边框，身份仅由水彩晕染底色与小标表达） */
+/* 五色句内高亮 + 实心身份小标（无边框圆角晕染底色；小标为同色系实心底 + 白字，与图例圆点严格同色） */
 .cn-hl-span {
   display: inline;
   padding: 2px 4px;
@@ -3473,19 +3473,19 @@
   filter: brightness(0.97);
 }
 .cn-hl-span.cn-hl-green {
-  background: #EAF2ED;
+  background: #E8F5EE;
 }
 .cn-hl-span.cn-hl-amber {
-  background: #F6EFE0;
+  background: #FEF5D9;
 }
 .cn-hl-span.cn-hl-sand {
-  background: #F6ECEB;
+  background: #EAF5FF;
 }
 .cn-hl-span.cn-hl-violet {
-  background: #F1EEF5;
+  background: #F6F1FE;
 }
 .cn-hl-span.cn-hl-blue {
-  background: #EBF1F5;
+  background: #EDF1F5;
 }
 
 .cn-hl-badge {
@@ -3500,26 +3500,22 @@
   line-height: 1.5;
   vertical-align: 1px;
   white-space: nowrap;
+  color: #FFFFFF;
 }
 .cn-hl-badge.cn-hl-green {
-  background: #D8E8DF;
-  color: #27543F;
+  background: #1E7E53;
 }
 .cn-hl-badge.cn-hl-amber {
-  background: #EBE0C7;
-  color: #7C5A21;
+  background: #C98A16;
 }
 .cn-hl-badge.cn-hl-sand {
-  background: #EAD8D6;
-  color: #7E4346;
+  background: #4A94CC;
 }
 .cn-hl-badge.cn-hl-violet {
-  background: #E4DFEC;
-  color: #564970;
+  background: #8E6EC8;
 }
 .cn-hl-badge.cn-hl-blue {
-  background: #DCE6EE;
-  color: #345875;
+  background: #52667A;
 }
 
 /* 右栏全篇结构网图 */

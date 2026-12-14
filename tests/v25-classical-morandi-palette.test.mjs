@@ -1,11 +1,11 @@
 /**
- * V2.3.3 文言文精读室「无边框莫兰迪中国矿物水彩」五色高亮专项验收测试
+ * 文言文精读室「无边框圆角高亮 + 实心白字小标」五色配色专项验收测试（V2.3.3 起，V2.3.5 更新配色）
  *
  * 覆盖：
- * [1] 五类原文高亮底色全部替换为低饱和矿物水彩色，且一律 `border: none`（彻底去掉硬边框）
- * [2] 五类行内微标为无边框浅色圆角块 + 同色系深字，字号 11px / 内距 1px 6px
- * [3] 左侧顶部图例圆点与对应高亮属同一色系且与实现一一对应
- * [4] 古文段落阅读呼吸感：正文行高 2.2、高亮水彩晕染圆角 4px + 内距 2px 4px
+ * [1] 五类原文高亮底色（绿/黄/浅蓝/浅紫/青灰），一律 `border: none`（彻底去掉硬边框）
+ * [2] 五类行内小标为无边框实心同色系圆角块 + 统一白字，字号 11px / 内距 1px 6px
+ * [3] 左侧顶部图例圆点与行内小标底色 100% 同色且一一对应
+ * [4] 古文段落阅读呼吸感：正文行高 2.15、高亮晕染圆角 4px + 内距 2px 4px
  * [5] 保留双向选中聚焦：左栏段落 `is-selected` 与右栏网图节点 `is-active` 仍有克制深林绿轮廓
  */
 import assert from 'node:assert/strict';
@@ -49,13 +49,13 @@ function lacks(sel, decl) {
   assert.ok(!body.includes(decl), `${sel} 不应包含 ${decl}`);
 }
 
-// ── [1] 五类高亮底色：矿物水彩色 + 无边框 ──
+// ── [1] 五类高亮底色（V2.3.5 配色）+ 无边框 ──
 const SPAN_COLORS = {
-  '.cn-hl-span.cn-hl-green': '#EAF2ED', // 竹青绿 · 总论点/归结
-  '.cn-hl-span.cn-hl-amber': '#F6EFE0', // 缃色暖杏 · 分论点
-  '.cn-hl-span.cn-hl-sand': '#F6ECEB', // 藕荷粉 · 论据
-  '.cn-hl-span.cn-hl-violet': '#F1EEF5', // 淡藤紫灰 · 论证方法
-  '.cn-hl-span.cn-hl-blue': '#EBF1F5', // 霁蓝灰 · 逻辑词
+  '.cn-hl-span.cn-hl-green': '#E8F5EE', // 绿 · 总论点/归结
+  '.cn-hl-span.cn-hl-amber': '#FEF5D9', // 黄 · 分论点
+  '.cn-hl-span.cn-hl-sand': '#EAF5FF', // 浅蓝 · 论据
+  '.cn-hl-span.cn-hl-violet': '#F6F1FE', // 浅紫 · 论证方法
+  '.cn-hl-span.cn-hl-blue': '#EDF1F5', // 青灰 · 逻辑词
 };
 
 for (const [sel, bg] of Object.entries(SPAN_COLORS)) {
@@ -76,21 +76,24 @@ test('高亮片段为水彩晕染：圆角 4px + 内距 2px 4px', () => {
   has('.cn-hl-span', 'box-decoration-break: clone');
 });
 
-// ── [2] 行内微标：无边框浅底 + 同色系深字 ──
+// ── [2] 行内实心小标：无边框实心底 + 统一白字（与图例圆点严格同色）──
 const BADGE = {
-  '.cn-hl-badge.cn-hl-green': ['#D8E8DF', '#27543F'],
-  '.cn-hl-badge.cn-hl-amber': ['#EBE0C7', '#7C5A21'],
-  '.cn-hl-badge.cn-hl-sand': ['#EAD8D6', '#7E4346'],
-  '.cn-hl-badge.cn-hl-violet': ['#E4DFEC', '#564970'],
-  '.cn-hl-badge.cn-hl-blue': ['#DCE6EE', '#345875'],
+  '.cn-hl-badge.cn-hl-green': '#1E7E53',
+  '.cn-hl-badge.cn-hl-amber': '#C98A16',
+  '.cn-hl-badge.cn-hl-sand': '#4A94CC',
+  '.cn-hl-badge.cn-hl-violet': '#8E6EC8',
+  '.cn-hl-badge.cn-hl-blue': '#52667A',
 };
 
-for (const [sel, [bg, color]] of Object.entries(BADGE)) {
-  test(`行内微标 ${sel} 为 ${bg} 底 + ${color} 字`, () => {
+for (const [sel, bg] of Object.entries(BADGE)) {
+  test(`行内实心小标 ${sel} 为 ${bg} 底 + 白字`, () => {
     has(sel, `background: ${bg}`);
-    has(sel, `color: ${color}`);
   });
 }
+
+test('行内小标文字统一白色 #FFFFFF（基础类声明）', () => {
+  has('.cn-hl-badge', 'color: #FFFFFF');
+});
 
 test('行内微标无边框 + 11px 字号 + 1px 6px 内距', () => {
   has('.cn-hl-badge', 'border: none');
@@ -102,18 +105,26 @@ test('行内微标无边框 + 11px 字号 + 1px 6px 内距', () => {
   }
 });
 
-// ── [3] 图例圆点同色系 ──
+// ── [3] 图例圆点：与行内小标底色 100% 同色 ──
 const DOTS = {
-  '.cn-hl-dot.is-green': '#5E8C75',
-  '.cn-hl-dot.is-amber': '#9C732B',
-  '.cn-hl-dot.is-sand': '#9E5B5E',
-  '.cn-hl-dot.is-violet': '#75688F',
-  '.cn-hl-dot.is-blue': '#4F7696',
+  '.cn-hl-dot.is-green': '#1E7E53',
+  '.cn-hl-dot.is-amber': '#C98A16',
+  '.cn-hl-dot.is-sand': '#4A94CC',
+  '.cn-hl-dot.is-violet': '#8E6EC8',
+  '.cn-hl-dot.is-blue': '#52667A',
 };
 
 for (const [sel, bg] of Object.entries(DOTS)) {
   test(`图例圆点 ${sel} 为 ${bg}`, () => has(sel, `background: ${bg}`));
 }
+
+test('图例圆点与行内小标底色 100% 统一', () => {
+  const dotByClass = Object.fromEntries(Object.entries(DOTS).map(([s, c]) => [s.replace('.cn-hl-dot.is-', ''), c]));
+  for (const [sel, bg] of Object.entries(BADGE)) {
+    const cls = sel.replace('.cn-hl-badge.cn-hl-', '');
+    assert.equal(dotByClass[cls], bg, `${cls} 图例圆点与小标底色必须完全一致`);
+  }
+});
 
 test('图例渲染与五色 class 一一对应（study-room.js）', () => {
   const js = read('src/views/read/study-room.js');
@@ -123,10 +134,10 @@ test('图例渲染与五色 class 一一对应（study-room.js）', () => {
 });
 
 // ── [4] 阅读呼吸感 ──
-test('古文正文行高 2.2', () => has('.cn-kg-para-text', 'line-height: 2.2'));
+test('古文正文行高 2.15', () => has('.cn-kg-para-text', 'line-height: 2.15'));
 
-test('行高足以容纳 11px 微标（不被上下行挤压）：2.2 × 15.5px ≥ 微标占用高度', () => {
-  const lineBox = 2.2 * 15.5; // ≈ 34.1px
+test('行高足以容纳 11px 微标（不被上下行挤压）：2.15 × 15.5px ≥ 微标占用高度', () => {
+  const lineBox = 2.15 * 15.5; // ≈ 33.3px
   const badgeBox = 11 * 1.5 + 2; // 字号 × 行高 + 上下内距 ≈ 18.5px
   assert.ok(lineBox > badgeBox + 12, `行盒 ${lineBox.toFixed(1)}px 应显著大于微标 ${badgeBox.toFixed(1)}px`);
 });
@@ -149,8 +160,8 @@ test('选中态由 activeParaIndex 驱动（双向聚焦未被删除）', () => 
 });
 
 // ── 缓存版本号 ──
-test('index.html 引用 chinese-study.css?v=31', () => {
-  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=31'));
+test('index.html 引用 chinese-study.css?v=32', () => {
+  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=32'));
 });
 
 // ── 红线 ──
