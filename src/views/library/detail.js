@@ -21,7 +21,7 @@ import { formatSize, compressImage } from '../../core/image-utils.js';
 import { isDue, fmtDate, scheduleOf } from '../../core/review.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
-import { openModal } from '../../components/modal.js';
+import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { openLightbox } from '../../components/lightbox.js';
 import { openProblemsPrintModal, triggerSystemPrint } from '../../core/print-engine.js';
 import { exportOfflineHtml } from '../../core/offline-export.js';
@@ -1839,21 +1839,15 @@ export async function renderProblemDetailView(rootEl, { id }) {
           className: 'btn btn-danger btn-sm',
           'data-testid': 'delete-problem',
           onClick: () =>
-            openModal({
+            openDeleteConfirmModal({
               title: '删除该题？',
-              body: h('p', { className: 'muted', style: { fontSize: '14px' } }, '将同时删除原图、复习计划、答题进度与认知卡片，并写入删除墓碑（另一台设备同步后也会移除）。此操作不可恢复。'),
-              actions: [
-                { label: '取消', variant: 'btn-outline' },
-                {
-                  label: '确认删除',
-                  variant: 'btn-danger',
-                  onClick: async () => {
-                    await db.deleteProblem(id, { confirmed: true });
-                    toast('已删除该题', 'ok');
-                    location.hash = '#/library/bank';
-                  },
-                },
-              ],
+              targetName: data.meta?.title || card.title || '当前错题',
+              message: '将同时删除原图、3 轮裸题快辨与复习计划、动作特训记录及认知自测卡，并写入删除墓碑（另一台设备同步后也会移除）。此操作不可恢复。',
+              onConfirm: async () => {
+                await db.deleteProblem(id, { confirmed: true });
+                toast('已删除该题', 'ok');
+                location.hash = '#/library/bank';
+              },
             }),
         },
         '删除该题'

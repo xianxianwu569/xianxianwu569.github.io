@@ -49,6 +49,7 @@ import {
   renderHighlightedStemHtml,
 } from '../../core/train-engine.js';
 import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=28';
+import { openDeleteConfirmModal } from '../../components/modal.js';
 import { openLightbox } from '../../components/lightbox.js';
 import { toast } from '../../components/toast.js';
 
@@ -586,11 +587,41 @@ export async function renderTrainView(rootEl, routeParams = {}) {
               { className: `tr-cn-card${isOpen ? ' is-open' : ''}`, 'data-testid': 'today-classical-card' },
               h(
                 'div',
-                { className: 'row-between' },
+                { className: 'row-between tr-card-head-row' },
                 h('span', { className: 'tr-cn-term-badge' }, `「${pt.term}」`),
-                isOpen
-                  ? h('a', { href: pt.passageId ? `#/read/study?id=${encodeURIComponent(pt.passageId)}` : '#/read/study', className: 'tr-cn-source-link' }, '查看出处')
-                  : h('span', { className: 'muted', style: { fontSize: '11.5px' } }, '今日文言考点')
+                h(
+                  'div',
+                  { className: 'row tr-card-head-right', style: { gap: '8px', alignItems: 'center' } },
+                  isOpen
+                    ? h('a', { href: pt.passageId ? `#/read/study?id=${encodeURIComponent(pt.passageId)}` : '#/read/study', className: 'tr-cn-source-link' }, '查看出处')
+                    : h('span', { className: 'muted', style: { fontSize: '11.5px' } }, '今日文言考点'),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'tr-card-del-btn',
+                      'data-testid': 'today-card-delete-btn',
+                      'aria-label': `删除文言考点 ${pt.term}`,
+                      title: '删除该文言考点（写墓碑防回弹）',
+                      onClick: (e) => {
+                        e.stopPropagation();
+                        openDeleteConfirmModal({
+                          title: '删除这张文言考点卡？',
+                          targetName: `「${pt.term}」${pt.sentence ? ` — ${pt.sentence.slice(0, 18)}` : ''}`,
+                          message: '删除后将彻底移出当天快刷、4 轮记忆复习与认知自测本，并写入同步墓碑（多端同步不回弹）。',
+                          onConfirm: async () => {
+                            await deleteClassicalPoint(pt.id, { confirmed: true });
+                            flipped.delete(item.id);
+                            await reloadDataFromDb();
+                            toast(`已删除文言考点「${pt.term}」（已写墓碑防回弹）`, 'ok');
+                            preserveScroll(() => renderStage());
+                          },
+                        });
+                      },
+                    },
+                    '删除'
+                  )
+                )
               ),
               h('div', { className: 'tr-cn-sentence' }, pt.sentence || pt.term),
               isOpen
@@ -673,9 +704,40 @@ export async function renderTrainView(rootEl, routeParams = {}) {
             { className: `card tr-fc-card${isOpen ? ' is-open' : ''}`, 'data-testid': 'today-sci-card' },
             h(
               'div',
-              { className: 'row-between' },
+              { className: 'row-between tr-card-head-row' },
               h('span', { className: 'mb-lead-pill' }, c.leadModel || c.topic || `${subjLbl}概念`),
-              h('span', { className: 'muted', style: { fontSize: '11.5px' } }, '今日新录 · A 类概念')
+              h(
+                'div',
+                { className: 'row tr-card-head-right', style: { gap: '8px', alignItems: 'center' } },
+                h('span', { className: 'muted', style: { fontSize: '11.5px' } }, '今日新录 · A 类概念'),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'tr-card-del-btn',
+                    'data-testid': 'today-card-delete-btn',
+                    'aria-label': `删除${subjLbl}概念卡`,
+                    title: '删除该知识点卡（写墓碑防回弹）',
+                    onClick: (e) => {
+                      e.stopPropagation();
+                      const label = String(c.q || c.leadModel || `${subjLbl}概念卡`).replace(/\$+/g, '').slice(0, 32);
+                      openDeleteConfirmModal({
+                        title: '删除这张知识点卡？',
+                        targetName: label,
+                        message: '删除后将彻底移出当天快刷、4 轮记忆复习与认知自测本，并写入同步墓碑（多端同步不回弹）。',
+                        onConfirm: async () => {
+                          await db.deleteCard(c.id, { confirmed: true });
+                          flipped.delete(c.id);
+                          await reloadDataFromDb();
+                          toast('已删除该知识点卡（已写墓碑防回弹）', 'ok');
+                          preserveScroll(() => renderStage());
+                        },
+                      });
+                    },
+                  },
+                  '删除'
+                )
+              )
             ),
             h('div', { className: 'tr-fc-q', html: renderRichText(c.q) }),
             isOpen
@@ -815,18 +877,24 @@ export async function renderTrainView(rootEl, routeParams = {}) {
                     'button',
                     {
                       type: 'button',
-                      className: 'link-btn',
+                      className: 'tr-card-del-btn',
                       'data-testid': 'memory-card-delete-btn',
+                      'aria-label': `删除文言考点 ${pt.term}`,
                       title: '永久删除此文言考点卡（带墓碑防回弹）',
-                      style: { fontSize: '11.5px', color: 'var(--crit-ink, #C84B31)', minHeight: '24px' },
-                      onClick: async () => {
-                        const ok = typeof window === 'undefined' || window.confirm(`确定删除文言考点「${pt.term}」？（写入墓碑，双端同步不回弹）`);
-                        if (!ok) return;
-                        await deleteClassicalPoint(pt.id, { confirmed: true });
-                        flipped.delete(pt.id);
-                        await reloadDataFromDb();
-                        toast('已删除该文言考点（带墓碑防回弹）', 'ok');
-                        renderStage();
+                      onClick: (e) => {
+                        e.stopPropagation();
+                        openDeleteConfirmModal({
+                          title: '删除这张文言考点卡？',
+                          targetName: `「${pt.term}」${pt.sentence ? ` — ${pt.sentence.slice(0, 18)}` : ''}`,
+                          message: '删除后将彻底移出 4 轮记忆复习、当天快刷与认知自测本，并写入同步墓碑（多端同步不回弹）。',
+                          onConfirm: async () => {
+                            await deleteClassicalPoint(pt.id, { confirmed: true });
+                            flipped.delete(pt.id);
+                            await reloadDataFromDb();
+                            toast('已删除该文言考点（带墓碑防回弹）', 'ok');
+                            preserveScroll(() => renderStage());
+                          },
+                        });
                       },
                     },
                     '删除'
@@ -933,18 +1001,25 @@ export async function renderTrainView(rootEl, routeParams = {}) {
                   'button',
                   {
                     type: 'button',
-                    className: 'link-btn',
+                    className: 'tr-card-del-btn',
                     'data-testid': 'memory-card-delete-btn',
+                    'aria-label': `删除${subjLabel}知识点卡`,
                     title: '永久删除此 4 轮记忆卡（带墓碑防回弹）',
-                    style: { fontSize: '11.5px', color: 'var(--crit-ink, #C84B31)', minHeight: '24px' },
-                    onClick: async () => {
-                      const ok = typeof window === 'undefined' || window.confirm('确定删除这张 4 轮记忆卡？（写入墓碑，双端同步不回弹）');
-                      if (!ok) return;
-                      await db.deleteCard(c.id, { confirmed: true });
-                      flipped.delete(c.id);
-                      await reloadDataFromDb();
-                      toast('已删除该 4 轮记忆卡（带墓碑防回弹）', 'ok');
-                      renderStage();
+                    onClick: (e) => {
+                      e.stopPropagation();
+                      const label = String(c.q || c.leadModel || `${subjLabel}概念卡`).replace(/\$+/g, '').slice(0, 32);
+                      openDeleteConfirmModal({
+                        title: '删除这张 4 轮记忆卡？',
+                        targetName: label,
+                        message: '删除后将彻底移出 4 轮记忆复习、当天快刷与认知自测本，并写入同步墓碑（多端同步不回弹）。',
+                        onConfirm: async () => {
+                          await db.deleteCard(c.id, { confirmed: true });
+                          flipped.delete(c.id);
+                          await reloadDataFromDb();
+                          toast('已删除该 4 轮记忆卡（带墓碑防回弹）', 'ok');
+                          preserveScroll(() => renderStage());
+                        },
+                      });
                     },
                   },
                   '删除'

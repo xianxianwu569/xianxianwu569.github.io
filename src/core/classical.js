@@ -869,29 +869,48 @@ export async function deleteClassicalPoint(pointId, { confirmed = false } = {}) 
     }
   }
   bus.emit('db:classical-changed');
+  bus.emit('review:changed', { store: 'classicalPoints', id: pointId, kind: 'delete-point', at: Date.now() });
   bus.emit('ledger:changed');
   return true;
 }
 
 /**
  * 【显式删除】仅在用户点击删除并通过二次确认后调用。
- * 写入墓碑（篇目 + 考点）后再本地移除，保证另一端同步时不会把它们合并回来。
+ * 写入墓碑（篇目 + 可选联动考点）后再本地移除，保证另一端同步时不会把它们合并回来。
  */
-export async function deleteClassicalPassage(passageId, { confirmed = false } = {}) {
+export async function deleteClassicalPassage(passageId, { confirmed = false, deleteLinkedPoints = true } = {}) {
   if (!confirmed) {
     throw new Error('删除文言文篇目必须经过用户二次确认（confirmed: true）');
   }
+  const now = Date.now();
   const passage = await db.get('passages', passageId);
   const pts = (await db.getAll('classicalPoints')).filter((p) => p.passageId === passageId);
-  await db.addTombstone('passages', passageId);
-  for (const pt of pts) {
-    await db.addTombstone('classicalPoints', pt.id);
-    await db.hardDelete('classicalPoints', pt.id);
+  await db.addTombstone('passages', passageId, now);
+  let deletedPointsCount = 0;
+  if (deleteLinkedPoints) {
+    for (const pt of pts) {
+      await db.addTombstone('classicalPoints', pt.id, now);
+      await db.hardDelete('classicalPoints', pt.id);
+      deletedPointsCount += 1;
+    }
+  } else {
+    // 若用户选择保留考点卡，解除与已删篇目的 passageId 级联绑定，防止同步时被 CASCADE_PARENT 误删
+    for (const pt of pts) {
+      await db.put('classicalPoints', {
+        ...pt,
+        passageId: '',
+        passageTitle: pt.passageTitle || passage?.title || '文言文核心考点',
+        updatedAt: now,
+      });
+    }
   }
   const imgs = (await db.getAll('images')).filter((im) => im.problemId === passageId);
   for (const im of imgs) await db.hardDelete('images', im.id);
   if (passage) await db.hardDelete('passages', passageId);
   bus.emit('db:classical-changed');
+  bus.emit('review:changed', { store: 'passages', id: passageId, kind: 'delete-passage', at: now });
+  bus.emit('ledger:changed');
+  return { deletedPassage: Boolean(passage), deletedPointsCount };
 }
 
 export async function countClassicalDue(now = Date.now()) {

@@ -9,6 +9,7 @@
  * - 右侧顶部遇预警亮起柔和暖琥珀「二次暴露预警横幅」+ 一键「去拆招」
  */
 import { h, clear } from '../../core/dom.js';
+import { preserveScroll } from '../../core/scroll-guard.js';
 import { db } from '../../core/db.js';
 import { bus } from '../../core/bus.js';
 import { renderRichText } from '../../core/tex.js';
@@ -40,7 +41,7 @@ import {
   normalizeMasterRichText,
 } from '../../core/master-anatomy.js';
 import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=28';
-import { openModal } from '../../components/modal.js';
+import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { toast } from '../../components/toast.js';
 import { renderSourceBankView } from './source-bank.js?v=1';
 
@@ -866,6 +867,37 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
                   onClick: rememberContextBeforeNav,
                 },
                 '四格解析 →'
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn-ghost btn-sm mb-row-del-btn',
+                  'data-testid': 'mb-delete-problem',
+                  'aria-label': `删除错题 ${formatMistakeTitle(rec)}`,
+                  title: '删除该错题（写入墓碑防回弹）',
+                  onClick: (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const dispTitle = formatMistakeTitle(rec);
+                    openDeleteConfirmModal({
+                      title: '删除这道错题？',
+                      targetName: dispTitle,
+                      message: '将同步清理该题在「3 轮裸题快辨」「动作特训」「复盘统计」与「认知自测本」中的关联记录，并写入云端同步墓碑（多端同步不回弹）。',
+                      onConfirm: async () => {
+                        await db.deleteProblem(rec.id, { confirmed: true });
+                        const idxPos = problems.findIndex((p) => p.id === rec.id);
+                        if (idxPos >= 0) problems.splice(idxPos, 1);
+                        revMap.delete(rec.id);
+                        selectedIds.delete(rec.id);
+                        ledger = await loadUnifiedLedger().catch(() => ledger);
+                        toast(`已删除《${dispTitle}》（已写墓碑防回弹）`, 'ok');
+                        preserveScroll(() => renderAll());
+                      },
+                    });
+                  },
+                },
+                '删除'
               )
             )
           )

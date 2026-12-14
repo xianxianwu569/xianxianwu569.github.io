@@ -656,7 +656,12 @@ export function mergeModernEssays(localList, remoteList, tombs) {
         aMap.set(item.id, merged);
       }
     }
-    return Array.from(aMap.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const outAnns = [];
+    for (const ann of aMap.values()) {
+      if (t.has(tombKey('modernAnnotations', ann.id))) continue;
+      outAnns.push(ann);
+    }
+    return outAnns.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   };
 
   for (const item of Array.isArray(localList) ? localList : []) {

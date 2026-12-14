@@ -1941,3 +1941,30 @@
   border-color: rgba(154, 59, 38, 0.28);
   font-weight: 700;
 }
+
+/* 模型错题库单条错题行右侧轻量删除按钮（390px 窄屏安全不挤标题） */
+.mb-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.mb-row-del-btn {
+  color: var(--crit-ink, #B8422C);
+  padding: 0 8px;
+  min-height: 32px;
+  font-size: 12.5px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.mb-row-del-btn:hover {
+  background: #FDF1EE;
+  color: #9A3B26;
+}
+@media (max-width: 480px) {
+  .mb-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-top: 4px;
+  }
+}

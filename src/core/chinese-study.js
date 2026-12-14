@@ -1425,6 +1425,58 @@ export function upsertModernEssay(essay, storage) {
 }
 
 /**
+ * 【显式删除整篇现代文】写入 modernEssays 墓碑防云端回弹 + 本地移除 + 广播刷新。
+ */
+export async function deleteModernEssay(essayId, { confirmed = false, storage = null } = {}) {
+  if (!confirmed) {
+    throw new Error('删除现代文篇目必须经过用户二次确认（confirmed: true）');
+  }
+  const id = String(essayId || '').trim();
+  if (!id) return { ok: false, remaining: loadModernEssays(storage) };
+  const now = Date.now();
+  await db.addTombstone('modernEssays', id, now);
+  const list = loadModernEssays(storage);
+  const target = list.find((e) => e.id === id);
+  if (target && Array.isArray(target.annotations)) {
+    for (const ann of target.annotations) {
+      if (ann?.id) await db.addTombstone('modernAnnotations', ann.id, now);
+    }
+  }
+  const next = list.filter((e) => e.id !== id);
+  saveModernEssays(next, storage);
+  bus.emit('ledger:changed');
+  return { ok: true, deletedId: id, remaining: next };
+}
+
+/**
+ * 【显式移除单条现代文细读批注卡】写入 modernAnnotations 墓碑防云端同步回弹 + 更新时间戳。
+ */
+export async function deleteModernAnnotation(essayId, annotationId, { confirmed = false, storage = null } = {}) {
+  if (!confirmed) {
+    throw new Error('移除现代文细读批注必须经过用户确认（confirmed: true）');
+  }
+  const eid = String(essayId || '').trim();
+  const aid = String(annotationId || '').trim();
+  if (!eid || !aid) return { ok: false, essay: null };
+  const now = Date.now();
+  await db.addTombstone('modernAnnotations', aid, now);
+  const list = loadModernEssays(storage);
+  let updatedEssay = null;
+  const next = list.map((e) => {
+    if (e.id !== eid) return e;
+    updatedEssay = {
+      ...e,
+      annotations: (Array.isArray(e.annotations) ? e.annotations : []).filter((a) => a?.id !== aid),
+      updatedAt: now,
+    };
+    return updatedEssay;
+  });
+  saveModernEssays(next, storage);
+  bus.emit('ledger:changed');
+  return { ok: Boolean(updatedEssay), essay: updatedEssay, remaining: next };
+}
+
+/**
  * 现代文已彻底脱离 7 天复习：保留此导出仅为兼容历史调用方。
  * 旧的 reviewIn7Days / pauseNoteId / restoredAt 字段一律静默忽略，不新增、不改写、不删除任何 pauseNotes，
  * 原有批注与【平话还原】内容始终完整保留。

@@ -464,6 +464,7 @@ export const db = {
     }
     await this.delete('cards', cardId);
     bus.emit('db:cards-changed');
+    bus.emit('review:changed', { store: 'cards', id: cardId, kind: 'delete-card', at: Date.now() });
     bus.emit('ledger:changed');
     return true;
   },
@@ -480,11 +481,37 @@ export const db = {
     const imgs = (await this.getAll('images')).filter((i) => i.problemId === id);
     for (const im of imgs) await this.hardDelete('images', im.id);
     const cards = (await this.getAll('cards')).filter((c) => c.problemId === id);
-    for (const c of cards) await this.hardDelete('cards', c.id);
+    for (const c of cards) {
+      await this.addTombstone('cards', c.id);
+      await this.hardDelete('cards', c.id);
+    }
     await this.hardDelete('reviews', id);
     await this.hardDelete('progress', id);
     await this.hardDelete('problems', id);
+    // 清理动作特训卡顿标记中关联本题的记录（若有）
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem('siyan.actionStuck.v1');
+        if (raw) {
+          const map = JSON.parse(raw);
+          if (map && typeof map === 'object') {
+            let dirty = false;
+            for (const k of Object.keys(map)) {
+              if (k === id || k.includes(String(id))) {
+                delete map[k];
+                dirty = true;
+              }
+            }
+            if (dirty) localStorage.setItem('siyan.actionStuck.v1', JSON.stringify(map));
+          }
+        }
+      }
+    } catch { /* ignore */ }
     bus.emit('db:problems-changed');
+    bus.emit('db:cards-changed');
+    bus.emit('db:reviews-changed');
+    bus.emit('review:changed', { store: 'problems', id, kind: 'delete-problem', at: Date.now() });
+    bus.emit('ledger:changed');
     if (!silentImport) bus.emit('db:changed', { storeName: 'problems' });
   },
 

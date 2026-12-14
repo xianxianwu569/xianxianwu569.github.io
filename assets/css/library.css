@@ -1212,3 +1212,35 @@
   .rt-table-wrap th,
   .rt-table-wrap td { padding: 4px 6px; }
 }
+
+/* 认知自测本每卡右上角克制删除小按钮（与答案「点击显示」分区防误触，390px 不溢出） */
+.kp-row-del-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  align-self: flex-start;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-3, #8A9490);
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  min-height: 28px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .15s, background .15s, border-color .15s;
+}
+.kp-row-del-btn:hover {
+  color: #B8422C;
+  background: #FDF1EE;
+  border-color: rgba(184, 66, 44, 0.2);
+}
+@media (max-width: 480px) {
+  .kp-q-cell {
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .kp-row-del-btn {
+    padding: 3px 6px;
+    font-size: 11.5px;
+  }
+}

@@ -595,3 +595,32 @@
   .tr-ready-title { font-size: 17px; }
   .tr-start-btn { width: 100%; }
 }
+
+/* 当天快刷 / 4 轮复习卡片右上角克制删除小按钮（与底部「揭晓释义/答案」严格分区防误触） */
+.tr-card-head-row {
+  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.tr-card-head-right {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.tr-card-del-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-3, #8A9490);
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  min-height: 26px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color .15s, background .15s, border-color .15s;
+}
+.tr-card-del-btn:hover {
+  color: #B8422C;
+  background: #FDF1EE;
+  border-color: rgba(184, 66, 44, 0.22);
+}

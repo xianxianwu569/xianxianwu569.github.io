@@ -2924,3 +2924,78 @@
   border-color: rgba(181, 124, 42, 0.28);
   background: #FCF8EF;
 }
+
+/* 文言文 / 现代文篇目删除入口 + 现代文篇目清单（390px 窄屏整齐不挤标题） */
+.cn-lib-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.cn-del-passage-btn {
+  color: #B8422C;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cn-del-passage-btn:hover {
+  background: #FDF1EE;
+  color: #9A3B26;
+}
+.cn-mini-action.is-danger {
+  color: #B8422C;
+}
+.cn-mod-essay-list {
+  padding: 10px 14px;
+  margin-bottom: 12px;
+}
+.cn-mod-essay-list-head {
+  margin-bottom: 6px;
+}
+.cn-mod-essay-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cn-mod-essay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line, rgba(29, 77, 60, 0.11));
+  background: var(--canvas, #F7F5F0);
+}
+.cn-mod-essay-row.is-active {
+  border-color: rgba(29, 77, 60, 0.34);
+  background: var(--pine-soft, #EDF3EF);
+}
+.cn-mod-essay-pick {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  padding: 2px 0;
+}
+.cn-mod-essay-title {
+  font-size: 13.5px;
+  color: var(--ink, #1C2220);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .cn-lib-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .cn-mod-essay-row {
+    padding: 6px 8px;
+  }
+}

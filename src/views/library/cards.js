@@ -6,6 +6,7 @@
  * - 支持全选、单组全选、单条勾选，一键打印所选（A4 问答对照速记版 / 隐藏答案默写版）
  */
 import { h, clear } from '../../core/dom.js';
+import { preserveScroll } from '../../core/scroll-guard.js';
 import { db } from '../../core/db.js';
 import { bus } from '../../core/bus.js';
 import { renderRichText } from '../../core/tex.js';
@@ -16,6 +17,7 @@ import { openCardsPrintModal } from '../../core/print-engine.js';
 import { excludeReserveDerived } from '../../core/review-enroll.js';
 import { buildCognitiveNotebookEntries } from '../../core/train-engine.js';
 import { toast } from '../../components/toast.js';
+import { openDeleteConfirmModal } from '../../components/modal.js';
 import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=28';
 
 const NOTEBOOK_SUBJECTS = [
@@ -725,37 +727,6 @@ export async function renderCardsTab(rootEl, { rerender } = {}) {
                 },
                 c.mastered ? '✓ 已熟记' : '标记已熟记'
               ),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'kp-mini-btn',
-                  'data-testid': 'card-delete-btn',
-                  style: { color: 'var(--crit-ink, #C84B31)' },
-                  onClick: async () => {
-                    const ok = typeof window === 'undefined' || window.confirm('确定永久删除这张卡片？（写入墓碑，双端同步不会回弹）');
-                    if (!ok) return;
-                    selfSaving = true;
-                    try {
-                      if (c.isClassical && Array.isArray(c.rawPts)) {
-                        for (const rp of c.rawPts) {
-                          await deleteClassicalPoint(rp.id, { confirmed: true });
-                        }
-                      } else {
-                        await db.deleteCard(c.id, { confirmed: true });
-                      }
-                      cards = cards.filter((x) => x.id !== c.id);
-                      selectedIds.delete(c.id);
-                      openSet.delete(c.id);
-                      toast('已删除卡片（已写入同步墓碑防回弹）', 'ok');
-                      render();
-                    } finally {
-                      selfSaving = false;
-                    }
-                  },
-                },
-                '删除'
-              ),
               !state.allOpen
                 ? h(
                     'button',
@@ -777,6 +748,36 @@ export async function renderCardsTab(rootEl, { rerender } = {}) {
             ansBox.appendChild(metaBar);
           }
         }
+
+        const triggerDeleteCard = (e) => {
+          e?.preventDefault?.();
+          e?.stopPropagation?.();
+          const label = String(c.q || c.termSortKey || '该知识点卡').replace(/\$+/g, '').slice(0, 36);
+          openDeleteConfirmModal({
+            title: '删除这张知识点卡？',
+            targetName: label,
+            message: '删除后将彻底移出认知自测本、当天快刷与 4 轮记忆复习，并写入同步墓碑（多端同步不会回弹）。',
+            onConfirm: async () => {
+              selfSaving = true;
+              try {
+                if (c.isClassical && Array.isArray(c.rawPts)) {
+                  for (const rp of c.rawPts) {
+                    await deleteClassicalPoint(rp.id, { confirmed: true });
+                  }
+                } else {
+                  await db.deleteCard(c.id, { confirmed: true });
+                }
+                cards = cards.filter((x) => x.id !== c.id);
+                selectedIds.delete(c.id);
+                openSet.delete(c.id);
+                toast('已删除卡片（已写入同步墓碑防回弹）', 'ok');
+                preserveScroll(() => render());
+              } finally {
+                selfSaving = false;
+              }
+            },
+          });
+        };
 
         const rowEl = h(
           'div',
@@ -804,6 +805,18 @@ export async function renderCardsTab(rootEl, { rerender } = {}) {
               },
               h('div', { html: renderRichText(c.q) }),
               c.isGroupedWord ? h('span', { className: 'kp-q-inline-tag', 'data-testid': 'cl-grouped-word-pill' }, `同词集中 ${c.rawPts.length} 处`) : null
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'kp-row-del-btn',
+                'data-testid': 'card-delete-btn',
+                'aria-label': `删除知识点卡 ${String(c.q || '').slice(0, 16)}`,
+                title: '删除该条知识点（写入墓碑防回弹）',
+                onClick: triggerDeleteCard,
+              },
+              '删除'
             )
           ),
           ansBox
