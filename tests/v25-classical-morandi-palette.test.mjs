@@ -1,10 +1,10 @@
 /**
- * 文言文精读室「无边框圆角高亮 + 浅彩深黑字小标」五色配色专项验收测试（V2.3.3 起，V2.3.7 更新配色）
+ * 文言文精读室「无边框圆角高亮 + 浅彩深黑字小标」五色配色专项验收测试（V2.3.3 起，V2.3.7/V2.3.12 更新配色）
  *
  * 覆盖：
- * [1] 五类原文高亮底色（绿/黄/浅蓝/浅紫/暖琥珀褐），一律 `border: none`（彻底去掉硬边框）
- * [2] 五类行内小标为无边框浅彩圆角块（比正文底色深一阶）+ 统一深黑字 `#111827`，字号 11px / 内距 1px 6px
- * [3] 左侧顶部图例圆点为同色系高辨识度深色，与对应小标/原文同色系且一一对应
+ * [1] 五类原文高亮：绿/黄/浅蓝/浅紫四类为无边框圆角底色；逻辑词无底框无边框无内距，纯 #925600 字色 + 加粗
+ * [2] 行内小标：四类为无边框浅彩圆角块 + 深黑字 `#111827`，字号 11px / 内距 1px 6px；逻辑词小标同为无框纯字色 #925600
+ * [3] 顶部图例圆点为同色系高辨识度深色；逻辑词圆点与文字统一 #925600
  * [4] 古文段落阅读呼吸感：正文行高 2.15、高亮晕染圆角 4px + 内距 2px 4px
  * [5] 保留双向选中聚焦：左栏段落 `is-selected` 与右栏网图节点 `is-active` 仍有克制深林绿轮廓
  */
@@ -49,18 +49,27 @@ function lacks(sel, decl) {
   assert.ok(!body.includes(decl), `${sel} 不应包含 ${decl}`);
 }
 
-// ── [1] 五类高亮底色（V2.3.7 配色）+ 无边框 ──
+// ── [1] 四类高亮底色（V2.3.7 配色）+ 逻辑词无底框纯字色（V2.3.12）+ 无边框 ──
+const LOGIC_COLOR = '#925600';
 const SPAN_COLORS = {
   '.cn-hl-span.cn-hl-green': '#E8F5EE', // 绿 · 总论点/归结
   '.cn-hl-span.cn-hl-amber': '#FEF6DC', // 黄 · 分论点
   '.cn-hl-span.cn-hl-sand': '#EAF5FF', // 浅蓝 · 论据
   '.cn-hl-span.cn-hl-violet': '#F4EFFB', // 浅紫 · 论证方法
-  '.cn-hl-span.cn-hl-blue': '#FBF2DF', // 暖琥珀褐 · 逻辑词
 };
 
 for (const [sel, bg] of Object.entries(SPAN_COLORS)) {
   test(`原文高亮 ${sel} 底色为 ${bg}`, () => has(sel, `background: ${bg}`));
 }
+
+test('逻辑词原文高亮无底框无边框无内距，纯 #925600 字色 + 加粗', () => {
+  const sel = '.cn-hl-span.cn-hl-blue';
+  has(sel, 'background: transparent');
+  has(sel, 'border: none');
+  has(sel, 'padding: 0');
+  has(sel, `color: ${LOGIC_COLOR}`);
+  has(sel, 'font-weight: 600');
+});
 
 test('五类原文高亮一律无硬边框（border: none）', () => {
   lacks('.cn-hl-span', 'border: 1px solid');
@@ -68,6 +77,7 @@ test('五类原文高亮一律无硬边框（border: none）', () => {
   for (const sel of Object.keys(SPAN_COLORS)) {
     assert.ok(!/border(-color)?\s*:/.test(blockOf(sel)), `${sel} 不应再声明任何边框`);
   }
+  has('.cn-hl-span.cn-hl-blue', 'border: none');
 });
 
 test('高亮片段为水彩晕染：圆角 4px + 内距 2px 4px', () => {
@@ -82,7 +92,6 @@ const BADGE = {
   '.cn-hl-badge.cn-hl-amber': '#F8DF96',
   '.cn-hl-badge.cn-hl-sand': '#BEE0FA',
   '.cn-hl-badge.cn-hl-violet': '#DDD1F3',
-  '.cn-hl-badge.cn-hl-blue': '#EDD6A8',
 };
 
 for (const [sel, bg] of Object.entries(BADGE)) {
@@ -90,6 +99,15 @@ for (const [sel, bg] of Object.entries(BADGE)) {
     has(sel, `background: ${bg}`);
   });
 }
+
+test('逻辑词行内小标无底框无边框，窄内距 + #925600 字色', () => {
+  const sel = '.cn-hl-badge.cn-hl-blue';
+  has(sel, 'background: transparent');
+  has(sel, 'border: none');
+  has(sel, 'padding: 0 2px');
+  has(sel, `color: ${LOGIC_COLOR}`);
+  lacks(sel, 'color: #111827');
+});
 
 test('行内小标文字统一深黑 #111827（基础类声明）', () => {
   has('.cn-hl-badge', 'color: #111827');
@@ -105,13 +123,13 @@ test('行内微标无边框 + 11px 字号 + 1px 6px 内距', () => {
   }
 });
 
-// ── [3] 图例圆点：同色系高辨识度深色（与小标浅彩底呼应）──
+// ── [3] 图例圆点：同色系高辨识度深色（与小标浅彩底呼应）；逻辑词圆点/文字统一 #925600 ──
 const DOTS = {
   '.cn-hl-dot.is-green': '#268058',
   '.cn-hl-dot.is-amber': '#C98A16',
   '.cn-hl-dot.is-sand': '#3E8BC7',
   '.cn-hl-dot.is-violet': '#795BB0',
-  '.cn-hl-dot.is-blue': '#925600',
+  '.cn-hl-dot.is-blue': LOGIC_COLOR,
 };
 
 for (const [sel, bg] of Object.entries(DOTS)) {
@@ -150,6 +168,14 @@ test('图例圆点与行内浅彩小标同色系（色相差 ≤ 20°）且更�
   }
 });
 
+test('逻辑词图例圆点与图例文字统一为 #925600（与原文/小标字色一致）', () => {
+  has('.cn-hl-dot.is-blue', `background: ${LOGIC_COLOR}`);
+  has('.cn-hl-legend-item.is-blue', `color: ${LOGIC_COLOR}`);
+  const js = read('src/views/read/study-room.js');
+  assert.ok(js.includes('cn-hl-legend-item is-blue'), '逻辑词图例项缺少 is-blue 样式钩子');
+  assert.ok(js.includes('cn-hl-dot is-blue'), '逻辑词图例缺少圆点 is-blue');
+});
+
 test('图例渲染与五色 class 一一对应（study-room.js）', () => {
   const js = read('src/views/read/study-room.js');
   for (const cls of ['is-green', 'is-amber', 'is-sand', 'is-violet', 'is-blue']) {
@@ -184,8 +210,8 @@ test('选中态由 activeParaIndex 驱动（双向聚焦未被删除）', () => 
 });
 
 // ── 缓存版本号 ──
-test('index.html 引用 chinese-study.css?v=37', () => {
-  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=37'));
+test('index.html 引用 chinese-study.css?v=38', () => {
+  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=38'));
 });
 
 // ── 红线 ──
