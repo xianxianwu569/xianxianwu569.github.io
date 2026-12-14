@@ -3503,29 +3503,27 @@
   line-height: 1.5;
   vertical-align: 1px;
   white-space: nowrap;
+  color: #1F2924;
 }
 .cn-hl-badge.cn-hl-green {
-  background: #1D5B45;
-  color: #FFFFFF;
+  background: #CFEBDC;
+  border-color: #B7DFC9;
 }
 .cn-hl-badge.cn-hl-amber {
   background: #FBEBB8;
   border-color: #F3DC9B;
-  color: #8F6010;
 }
 .cn-hl-badge.cn-hl-sand {
   background: #F9D8E4;
   border-color: #F4C4D4;
-  color: #9E335B;
 }
 .cn-hl-badge.cn-hl-violet {
   background: #EDE5FC;
   border-color: #DDCDF7;
-  color: #5E3F99;
 }
 .cn-hl-badge.cn-hl-blue {
-  background: #286291;
-  color: #FFFFFF;
+  background: #D8EAF9;
+  border-color: #BCDBF2;
 }
 
 /* 右栏全篇结构网图 */
