@@ -3419,7 +3419,7 @@
 .cn-hl-dot.is-amber { background: #C98A16; }
 .cn-hl-dot.is-sand { background: #3E8BC7; }
 .cn-hl-dot.is-violet { background: #795BB0; }
-.cn-hl-dot.is-blue { background: #B57884; }
+.cn-hl-dot.is-blue { background: #5C4033; }
 
 /* 左栏纯净古文分段块 */
 .cn-prose-list {
@@ -3458,7 +3458,7 @@
   word-break: break-word;
 }
 
-/* 五色句内高亮 + 浅彩身份小标（无边框圆角晕染底色；小标为比正文底色深一阶的浅彩底 + 深黑字，图例圆点为同色系高辨识度深色；逻辑词为莫兰迪藕荷粉，与绿/黄/浅蓝/浅紫明显区分） */
+/* 五色句内高亮 + 浅彩身份小标（无边框圆角晕染底色；小标为比正文底色深一阶的浅彩底 + 深黑字，图例圆点为同色系高辨识度深色；逻辑词为深褐色系，与绿/黄/浅蓝/浅紫明显区分） */
 .cn-hl-span {
   display: inline;
   padding: 2px 4px;
@@ -3485,7 +3485,7 @@
   background: #F4EFFB;
 }
 .cn-hl-span.cn-hl-blue {
-  background: #F7ECEE;
+  background: #F5EFEA;
 }
 
 .cn-hl-badge {
@@ -3515,7 +3515,7 @@
   background: #DDD1F3;
 }
 .cn-hl-badge.cn-hl-blue {
-  background: #EBD3D8;
+  background: #C8B09C;
 }
 
 /* 右栏全篇结构网图 */

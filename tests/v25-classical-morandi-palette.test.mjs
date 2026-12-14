@@ -2,7 +2,7 @@
  * 文言文精读室「无边框圆角高亮 + 浅彩深黑字小标」五色配色专项验收测试（V2.3.3 起，V2.3.7 更新配色）
  *
  * 覆盖：
- * [1] 五类原文高亮底色（绿/黄/浅蓝/浅紫/莫兰迪藕荷粉），一律 `border: none`（彻底去掉硬边框）
+ * [1] 五类原文高亮底色（绿/黄/浅蓝/浅紫/深褐色系），一律 `border: none`（彻底去掉硬边框）
  * [2] 五类行内小标为无边框浅彩圆角块（比正文底色深一阶）+ 统一深黑字 `#111827`，字号 11px / 内距 1px 6px
  * [3] 左侧顶部图例圆点为同色系高辨识度深色，与对应小标/原文同色系且一一对应
  * [4] 古文段落阅读呼吸感：正文行高 2.15、高亮晕染圆角 4px + 内距 2px 4px
@@ -55,7 +55,7 @@ const SPAN_COLORS = {
   '.cn-hl-span.cn-hl-amber': '#FEF6DC', // 黄 · 分论点
   '.cn-hl-span.cn-hl-sand': '#EAF5FF', // 浅蓝 · 论据
   '.cn-hl-span.cn-hl-violet': '#F4EFFB', // 浅紫 · 论证方法
-  '.cn-hl-span.cn-hl-blue': '#F7ECEE', // 莫兰迪藕荷粉 · 逻辑词
+  '.cn-hl-span.cn-hl-blue': '#F5EFEA', // 深褐色系 · 逻辑词
 };
 
 for (const [sel, bg] of Object.entries(SPAN_COLORS)) {
@@ -82,7 +82,7 @@ const BADGE = {
   '.cn-hl-badge.cn-hl-amber': '#F8DF96',
   '.cn-hl-badge.cn-hl-sand': '#BEE0FA',
   '.cn-hl-badge.cn-hl-violet': '#DDD1F3',
-  '.cn-hl-badge.cn-hl-blue': '#EBD3D8',
+  '.cn-hl-badge.cn-hl-blue': '#C8B09C',
 };
 
 for (const [sel, bg] of Object.entries(BADGE)) {
@@ -111,7 +111,7 @@ const DOTS = {
   '.cn-hl-dot.is-amber': '#C98A16',
   '.cn-hl-dot.is-sand': '#3E8BC7',
   '.cn-hl-dot.is-violet': '#795BB0',
-  '.cn-hl-dot.is-blue': '#B57884',
+  '.cn-hl-dot.is-blue': '#5C4033',
 };
 
 for (const [sel, bg] of Object.entries(DOTS)) {
@@ -184,8 +184,8 @@ test('选中态由 activeParaIndex 驱动（双向聚焦未被删除）', () => 
 });
 
 // ── 缓存版本号 ──
-test('index.html 引用 chinese-study.css?v=35', () => {
-  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=35'));
+test('index.html 引用 chinese-study.css?v=36', () => {
+  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=36'));
 });
 
 // ── 红线 ──
