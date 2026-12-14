@@ -11,6 +11,7 @@ import { DAY, startOfDay, fmtDate } from './review.js';
 import { buildSnapshot, SNAPSHOT_KEY } from './review-snapshot.js';
 import { compressImage } from './image-utils.js';
 import { CLASSICAL_GENRES, normalizeClassicalGenre } from './taxonomy-dictionary.js';
+import { parseTolerantJson } from './safe-json.js';
 
 /** 文言文 AI 精读「套话黑名单」：全仓统一单一真源 */
 export const CLASSICAL_CLICHE_BLACKLIST = Object.freeze([
@@ -154,55 +155,65 @@ function stripJsonFences(raw) {
 }
 
 export function parseClassicalJSON(raw) {
-  try {
-    const cleaned = stripJsonFences(raw);
-    const obj = JSON.parse(cleaned);
-    if (!obj || typeof obj !== 'object') return { ok: false, error: '返回内容不是合法对象' };
-    const rawPts = Array.isArray(obj.points) ? obj.points : [];
-    const points = rawPts
-      .map((p) => ({
-        category: normalizeCategory(p.category || p.type),
-        term: String(p.term || p.word || p.focus || '').trim(),
-        sentence: String(p.sentence || p.quote || p.context || '').trim(),
-        prompt: String(p.prompt || p.question || '').trim(),
-        misconception: String(p.misconception || p.trap || p.surface || '').trim(),
-        meaning: String(p.meaning || p.answer || p.explain || '').trim(),
-        hook: String(p.hook || p.tip || '').trim(),
-      }))
-      .filter((p) => p.term && p.meaning);
+  const res = parseTolerantJson(raw, { expect: 'object', label: '文言文精读 JSON' });
+  if (!res.ok) return { ok: false, error: res.error };
+  const obj = res.data;
 
-    if (!points.length) {
-      return { ok: false, error: '未提取到有效的红灯区考点（points 为空）' };
-    }
+  const rawPts = Array.isArray(obj.points)
+    ? obj.points
+    : Array.isArray(obj.corePoints)
+      ? obj.corePoints
+      : Array.isArray(obj.keyPoints)
+        ? obj.keyPoints
+        : [];
+  const points = rawPts
+    .filter((p) => p && typeof p === 'object')
+    .map((p) => ({
+      category: normalizeCategory(p.category || p.type),
+      term: String(p.term || p.word || p.focus || '').trim(),
+      sentence: String(p.sentence || p.quote || p.context || '').trim(),
+      prompt: String(p.prompt || p.question || '').trim(),
+      misconception: String(p.misconception || p.trap || p.surface || '').trim(),
+      meaning: String(p.meaning || p.answer || p.explain || '').trim(),
+      hook: String(p.hook || p.tip || '').trim(),
+    }))
+    .filter((p) => p.term && p.meaning);
 
-    const questionTraps = (Array.isArray(obj.questionTraps) ? obj.questionTraps : [])
-      .map((q) => ({
-        label: String(q.label || q.q || '题目排雷').trim(),
-        trap: String(q.trap || q.note || q.text || '').trim(),
-        linkedTerm: String(q.linkedTerm || '').trim(),
-      }))
-      .filter((q) => q.trap);
+  const layers = Array.isArray(obj.layers) ? obj.layers : [];
+  const argumentGraph = obj.argumentGraph && typeof obj.argumentGraph === 'object' ? obj.argumentGraph : null;
+  const summary = String(obj.summary || '').trim();
+  const flowChain = Array.isArray(obj.flowChain) ? obj.flowChain.map((s) => String(s || '').trim()).filter(Boolean) : [];
 
-    return {
-      ok: true,
-      data: {
-        title: String(obj.title || '未命名文言文精读').trim(),
-        source: String(obj.source || '').trim(),
-        genre: normalizeClassicalGenre(obj.genre || obj.structureModel || ''),
-        summary: String(obj.summary || '').trim(),
-        thesis: String(obj.thesis || obj.summary || '').trim(),
-        flowChain: Array.isArray(obj.flowChain) ? obj.flowChain.map((s) => String(s || '').trim()).filter(Boolean) : [],
-        layers: Array.isArray(obj.layers) ? obj.layers : [],
-        argumentGraph: obj.argumentGraph && typeof obj.argumentGraph === 'object' ? obj.argumentGraph : null,
-        boneProfile: obj.boneProfile && typeof obj.boneProfile === 'object' ? obj.boneProfile : null,
-        whiteZoneNote: String(obj.whiteZoneNote || '已过滤人名、地名、年号、官职等专有名词').trim(),
-        points,
-        questionTraps,
-      },
-    };
-  } catch (err) {
-    return { ok: false, error: `JSON 解析失败：${err.message}` };
+  if (!points.length && !layers.length && !argumentGraph && !summary && !flowChain.length) {
+    return { ok: false, error: '未提取到有效的文言文精读字段（points / layers / argumentGraph 均为空）' };
   }
+
+  const questionTraps = (Array.isArray(obj.questionTraps) ? obj.questionTraps : [])
+    .filter((q) => q && typeof q === 'object')
+    .map((q) => ({
+      label: String(q.label || q.q || '题目排雷').trim(),
+      trap: String(q.trap || q.note || q.text || '').trim(),
+      linkedTerm: String(q.linkedTerm || '').trim(),
+    }))
+    .filter((q) => q.trap);
+
+  return {
+    ok: true,
+    data: {
+      title: String(obj.title || '未命名文言文精读').trim(),
+      source: String(obj.source || '').trim(),
+      genre: normalizeClassicalGenre(obj.genre || obj.structureModel || ''),
+      summary,
+      thesis: String(obj.thesis || summary || '').trim(),
+      flowChain,
+      layers,
+      argumentGraph,
+      boneProfile: obj.boneProfile && typeof obj.boneProfile === 'object' ? obj.boneProfile : null,
+      whiteZoneNote: String(obj.whiteZoneNote || '已过滤人名、地名、年号、官职等专有名词').trim(),
+      points,
+      questionTraps,
+    },
+  };
 }
 
 export function pointScheduleOf(pt) {
@@ -374,8 +385,9 @@ export async function saveClassicalPassage(parsed, { imageBlobs = [], rawText = 
   }
 
   const pointIds = [];
-  for (let i = 0; i < parsed.points.length; i++) {
-    const p = parsed.points[i];
+  const rawPointsList = Array.isArray(parsed?.points) ? parsed.points : [];
+  for (let i = 0; i < rawPointsList.length; i++) {
+    const p = rawPointsList[i];
     const ptId = `${id}-pt-${i + 1}`;
     const ov = typeof pointOverrides === 'function' ? pointOverrides(i, now) : {};
     const record = enrollToFourRoundReview(

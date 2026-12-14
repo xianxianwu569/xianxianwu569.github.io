@@ -25,34 +25,119 @@ function stripCodeFence(raw) {
   return s;
 }
 
-function extractBalancedObject(s) {
-  const start = s.indexOf('{');
-  if (start === -1) return s;
+/**
+ * 仅在 JSON 结构位（非 ASCII 字符串内部）温和修复外部 AI 偶发输出的中文全角符号：
+ * - 结构位全角引号 “ ” → "（保护 ASCII 双引号字符串内部合法的中文引号如 "“以地事秦”"）
+ * - 结构位全角冒号 ： → :、全角逗号 ， → ,
+ */
+function normalizeStructuralChinesePunctuation(input) {
+  const s = String(input ?? '');
+  let out = '';
+  let inAsciiStr = false;
+  let inSmartStr = false;
+  let esc = false;
+
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inAsciiStr) {
+      out += ch;
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inAsciiStr = false;
+      continue;
+    }
+    if (inSmartStr) {
+      if (ch === '”' || ch === '"') {
+        // 向前看下一个非空白字符，若是 JSON 结构分隔符则视为闭合引号
+        let j = i + 1;
+        while (j < s.length && /\s/.test(s[j])) j++;
+        const nxt = s[j];
+        if (!nxt || nxt === ':' || nxt === '：' || nxt === ',' || nxt === '，' || nxt === '}' || nxt === ']') {
+          inSmartStr = false;
+          out += '"';
+          continue;
+        }
+      }
+      out += ch === '"' ? '\\"' : ch;
+      continue;
+    }
+    if (ch === '"') {
+      inAsciiStr = true;
+      out += '"';
+    } else if (ch === '“') {
+      inSmartStr = true;
+      out += '"';
+    } else if (ch === '：') {
+      out += ':';
+    } else if (ch === '，') {
+      out += ',';
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/**
+ * 栈平衡截取首个合法 JSON 对象或数组，返回截取片段与闭合诊断信息。
+ */
+function extractBalancedJsonToken(s, expect = 'object') {
+  const objIdx = s.indexOf('{');
+  const arrIdx = s.indexOf('[');
+  let start = -1;
+  let openChar = '{';
+  let closeChar = '}';
+
+  if (expect === 'object') {
+    start = objIdx;
+  } else if (expect === 'array') {
+    start = arrIdx;
+    openChar = '[';
+    closeChar = ']';
+  } else {
+    if (objIdx >= 0 && (arrIdx < 0 || objIdx < arrIdx)) {
+      start = objIdx;
+      openChar = '{';
+      closeChar = '}';
+    } else if (arrIdx >= 0) {
+      start = arrIdx;
+      openChar = '[';
+      closeChar = ']';
+    }
+  }
+
+  if (start === -1) {
+    return { found: false, text: s, unclosed: 0, openChar, closeChar };
+  }
+
   let depth = 0;
   let inStr = false;
   let esc = false;
   for (let i = start; i < s.length; i++) {
     const ch = s[i];
     if (inStr) {
-      if (esc) {
-        esc = false;
-      } else if (ch === '\\') {
-        esc = true;
-      } else if (ch === '"') {
-        inStr = false;
-      }
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
       continue;
     }
     if (ch === '"') {
       inStr = true;
-    } else if (ch === '{') {
+    } else if (ch === openChar) {
       depth++;
-    } else if (ch === '}') {
+    } else if (ch === closeChar) {
       depth--;
-      if (depth === 0) return s.slice(start, i + 1);
+      if (depth === 0) {
+        return { found: true, text: s.slice(start, i + 1), unclosed: 0, openChar, closeChar };
+      }
     }
   }
-  return s.slice(start);
+  return { found: true, text: s.slice(start), unclosed: Math.max(1, depth), openChar, closeChar };
+}
+
+function extractBalancedObject(s) {
+  const res = extractBalancedJsonToken(s, 'object');
+  return res.found ? res.text : s;
 }
 
 /**
@@ -165,6 +250,82 @@ function stripTrailingCommas(jsonText) {
     out += ch;
   }
   return out;
+}
+
+/**
+ * 全仓通用容错 JSON 解析器（供物理 / 数学 / 文言文 / 现代文免 API 与 API 回填共用）：
+ * 1. 自动剥离 ```json 围栏与首尾中文解释废话；
+ * 2. 兼容修复结构位中文全角引号/冒号/逗号（保护字符串内部合法中文引号）；
+ * 3. 栈平衡提取完整对象/数组，拦截截断粘贴并明确提示缺少几个闭合括号；
+ * 4. 修复 LaTeX 单反斜杠转义、裸换行与尾逗号；
+ * 5. 返回具体清晰的中文诊断报错，绝不返回模糊的「加载失败」。
+ */
+export function parseTolerantJson(rawText, { expect = 'object', label = 'JSON' } = {}) {
+  const raw = String(rawText ?? '').trim();
+  if (!raw) {
+    return { ok: false, error: `内容为空，请先粘贴外部 AI 返回的 ${label}` };
+  }
+
+  const unfenced = stripCodeFence(raw);
+  const attempts = [unfenced, normalizeStructuralChinesePunctuation(unfenced)];
+
+  let lastUnclosed = null;
+  let lastErr = null;
+  let foundAnyToken = false;
+
+  for (const textSrc of attempts) {
+    const tok = extractBalancedJsonToken(textSrc, expect);
+    if (!tok.found) continue;
+    foundAnyToken = true;
+    if (tok.unclosed > 0) {
+      lastUnclosed = tok;
+    }
+    const stripped = tok.text;
+    const candidates = [
+      stripTrailingCommas(repairBackslashesInStrings(stripped)),
+      stripTrailingCommas(stripped),
+      stripped,
+    ];
+    for (const cand of candidates) {
+      try {
+        const parsed = JSON.parse(cand);
+        if (expect === 'object' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
+          lastErr = new Error('期望 JSON 对象 {...}，但解析得到非对象类型');
+          continue;
+        }
+        if (expect === 'array' && !Array.isArray(parsed)) {
+          lastErr = new Error('期望 JSON 数组 [...]，但解析得到非数组类型');
+          continue;
+        }
+        if (!parsed || typeof parsed !== 'object') {
+          lastErr = new Error('解析结果不是合法 JSON 对象或数组');
+          continue;
+        }
+        return { ok: true, data: parsed, raw };
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+  }
+
+  if (!foundAnyToken) {
+    const need = expect === 'array' ? '中括号 [...]' : expect === 'any' ? '大括号 {...} 或中括号 [...]' : '大括号 {...}';
+    return {
+      ok: false,
+      error: `未检测到合法的 ${label}（缺少起始 ${need}）。请确认粘贴的是 AI 输出的 JSON 内容而非纯文字说明。`,
+    };
+  }
+  if (lastUnclosed && lastUnclosed.unclosed > 0) {
+    return {
+      ok: false,
+      error: `${label} 粘贴不完整，疑似被截断（缺少 ${lastUnclosed.unclosed} 个闭合符号「${lastUnclosed.closeChar}」），请回到外部 AI 重新完整复制。`,
+    };
+  }
+  const msg = String(lastErr?.message || '语法错误');
+  return {
+    ok: false,
+    error: `${label} 解析失败（${msg}）。请检查引号、逗号是否配对，或重新复制完整 JSON。`,
+  };
 }
 
 export function safeParsePhysicsJSON(rawText) {

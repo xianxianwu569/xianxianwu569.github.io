@@ -39,7 +39,7 @@ import {
   findClassicMasterForModel,
   normalizeMasterRichText,
 } from '../../core/master-anatomy.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=25';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=26';
 import { openModal } from '../../components/modal.js';
 import { toast } from '../../components/toast.js';
 import { renderSourceBankView } from './source-bank.js?v=1';

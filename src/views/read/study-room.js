@@ -19,7 +19,7 @@ import { h, clear } from '../../core/dom.js';
 import { db } from '../../core/db.js';
 import { bus } from '../../core/bus.js';
 import { settings } from '../../core/settings.js';
-import { passPoint, failPoint } from '../../core/classical.js';
+import { passPoint, failPoint, addPointToPassage } from '../../core/classical.js';
 import { getAllMdBooks, queryMdBookSlice, seedDemoClassicalBook } from '../../core/md-books.js';
 import { callGemini } from '../../core/gemini.js';
 import {
@@ -70,8 +70,11 @@ import {
   summarizeModernReadingFaults,
   buildModernPreScreenPrompt,
   parseModernScreenJson,
+  buildClassicalCapturePrompt,
+  parseClassicalDiagnosisJson,
+  filterClassicalWhiteZoneCorePoints,
 } from '../../core/chinese-study.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=25';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=26';
 import { openModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
@@ -94,9 +97,10 @@ function parseHashQuery() {
 
 export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
   const query = parseHashQuery();
-  let layer = query.layer === 'modern' ? 'modern' : query.layer === 'compare' ? 'compare' : 'classical';
+  const initLayer = query.layer || routeParams?.layer || '';
+  let layer = initLayer === 'modern' ? 'modern' : initLayer === 'compare' ? 'compare' : 'classical';
   let classicalSubView = query.id || routeParams?.id ? 'detail' : 'library'; // 'library' | 'detail'
-  let studyMode = 'link'; // 严格仅 'link' | 'skeleton'
+  let studyMode = (query.mode || routeParams?.mode) === 'skeleton' ? 'skeleton' : 'link'; // 严格仅 'link' | 'skeleton'
   let disposed = false;
   let timer = null;
 
@@ -117,7 +121,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
 
   // 现代文全文精读状态
   let modernEssays = ensureDefaultModernEssay();
-  let selectedEssayId = query.essayId || modernEssays[0]?.id || '';
+  let selectedEssayId = query.essayId || routeParams?.essayId || modernEssays[0]?.id || '';
   let modernBlindMode = false;
   let blindRevealedAnnIds = new Set();
   let activeAnnId = '';
@@ -262,7 +266,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     let sameStructureBtn = null;
     if (isClassicalDetail) {
       const myModel = inferClassicalStructureModel(passage);
-      const peersCount = passages.filter((p) => inferClassicalStructureModel(p).key === myModel.key).length;
+      const myKey = myModel?.key || '';
+      const peersCount = myKey
+        ? passages.filter((p) => inferClassicalStructureModel(p)?.key === myKey).length
+        : 0;
       sameStructureBtn = h(
         'button',
         {
@@ -271,11 +278,11 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           'data-testid': 'cn-same-structure-btn',
           onClick: () => {
             layer = 'compare';
-            libraryModelFilter = myModel.key;
+            libraryModelFilter = myKey || 'all';
             renderContent();
           },
         },
-        `同结构篇目 (${peersCount}) →`
+        myKey ? `同结构篇目 (${peersCount}) →` : '结构对比阅读 →'
       );
     }
 
@@ -1050,6 +1057,180 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     );
 
     content.appendChild(thesisCard);
+
+    // 原地免 API / AI 精读回填助手（用于状态 A：刚载入纯净原文、尚未做精读分析的文言文）
+    const applyClassicalRefineJson = async (rawJson) => {
+      const res = parseClassicalDiagnosisJson(rawJson, parsedDoc.cleanProse || passage.rawText || '');
+      if (!res.ok) {
+        toast(res.error || '文言文 JSON 解析失败', 'err', 4200);
+        return false;
+      }
+      const d = res.data;
+      const updatedPassage = {
+        ...passage,
+        title: d.title || passage.title,
+        source: d.source || passage.source,
+        genre: d.genre || passage.genre || '',
+        structureModel: d.structureModel || passage.structureModel || '',
+        summary: d.summary || passage.summary || '',
+        thesis: d.thesis || passage.thesis || '',
+        thread: d.thread || passage.thread || '',
+        flowChain: d.flowChain?.length ? d.flowChain : (passage.flowChain || []),
+        layers: d.layers?.length ? d.layers : (passage.layers || []),
+        layerTitles: d.layerTitles?.length ? d.layerTitles : (passage.layerTitles || []),
+        argumentGraph: d.argumentGraph || passage.argumentGraph || null,
+        boneProfile: d.boneProfile || passage.boneProfile || null,
+        updatedAt: Date.now(),
+      };
+      await db.put('passages', updatedPassage);
+
+      // 同步追加白区过滤后的新核心考点（按 term 去重）
+      const existingTerms = new Set(pts.map((x) => String(x.term || '').trim()));
+      const filteredPts = filterClassicalWhiteZoneCorePoints(parsedDoc.cleanProse || passage.rawText || '', d.points || [], { maxCount: 8 });
+      let addedPts = 0;
+      for (const pt of filteredPts) {
+        if (!pt.term || !pt.meaning || existingTerms.has(pt.term)) continue;
+        await addPointToPassage(passage.id, pt);
+        existingTerms.add(pt.term);
+        addedPts += 1;
+      }
+      bus.emit('db:classical-changed', { passageId: passage.id });
+      bus.emit('ledger:changed');
+      const graphHint = d.argumentGraph ? ` · 语义网图(${d.argumentGraph.nodes.length}节点/${d.argumentGraph.edges.length}边)` : '';
+      toast(`已完成本篇精读回填${d.structureModelLabel ? `（${d.structureModelLabel}）` : ''}${graphHint}${addedPts ? ` · 新增 ${addedPts} 个考点` : ''}`, 'ok', 4200);
+      await renderClassicalDetailView();
+      return true;
+    };
+
+    const openClassicalNoApiRefineModal = (reason = '') => {
+      const promptText = buildClassicalCapturePrompt(parsedDoc.cleanProse || passage.rawText || '');
+      const pasteTa = h('textarea', {
+        className: 'textarea',
+        rows: 7,
+        'data-testid': 'cn-cl-noapi-paste',
+        placeholder: '将外部 AI（豆包 / Kimi / DeepSeek / ChatGPT）返回的文言文 V2.0 精读 JSON 粘贴到这里…',
+      });
+      const dlg = openModal({
+        title: `免 API 精读助手 · ${cleanClassicalDisplayTitle(passage.title)}`,
+        body: h(
+          'div',
+          { className: 'stack', style: { gap: '10px' } },
+          reason ? h('div', { className: 'muted', style: { fontSize: '12.5px' } }, reason) : null,
+          h(
+            'div',
+            { className: 'row-between', style: { gap: '8px', flexWrap: 'wrap' } },
+            h('strong', { style: { fontSize: '13px' } }, '第 1 步：复制本篇三体裁反套路精读提示词发给外部 AI'),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-outline btn-sm',
+                'data-testid': 'cn-cl-noapi-copy',
+                onClick: async () => {
+                  try {
+                    await navigator.clipboard.writeText(promptText);
+                    toast('已复制文言文精读提示词！发给外部 AI 后把返回的 JSON 粘回下方即可', 'ok');
+                  } catch {
+                    toast('复制失败，请手动全选下方提示词复制', 'info');
+                  }
+                },
+              },
+              '一键复制提示词'
+            )
+          ),
+          h('textarea', { className: 'textarea', rows: 4, readOnly: true, value: promptText, style: { fontSize: '12px', opacity: '0.88' } }),
+          h('strong', { style: { fontSize: '13px' } }, '第 2 步：粘贴外部 AI 返回的 JSON 并原地回填本篇'),
+          pasteTa
+        ),
+        footer: h(
+          'div',
+          { className: 'row', style: { justifyContent: 'flex-end', gap: '8px' } },
+          h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => dlg.close() }, '取消'),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-primary btn-sm',
+              'data-testid': 'cn-cl-noapi-apply',
+              onClick: async () => {
+                const ok = await applyClassicalRefineJson(pasteTa.value);
+                if (ok) dlg.close();
+              },
+            },
+            '解析并回填精读'
+          )
+        ),
+      });
+    };
+
+    const hasRefinedData = Boolean(
+      passage.genre ||
+      passage.structureModel ||
+      (Array.isArray(passage.layers) && passage.layers.length > 0) ||
+      passage.argumentGraph
+    );
+    if (!hasRefinedData) {
+      content.appendChild(
+        h(
+          'div',
+          { className: 'cn-cl-unrefined-banner', 'data-testid': 'cn-cl-unrefined-banner' },
+          h(
+            'div',
+            { className: 'stack', style: { gap: '2px' } },
+            h('strong', { style: { fontSize: '13.5px', color: 'var(--pine)' } }, '当前为纯净原文状态 · 尚未生成三体裁精读与语义结构网图'),
+            h('span', { className: 'muted', style: { fontSize: '12.5px' } }, '系统坚持宁缺毋滥，绝不按段序伪造套话。可直接点右侧按钮原地跑 AI / 免 API 精读回填，或逐段手动编辑。')
+          ),
+          h(
+            'div',
+            { className: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-outline btn-sm',
+                'data-testid': 'cn-cl-open-noapi-refine',
+                onClick: () => openClassicalNoApiRefineModal(),
+              },
+              '免 API 原地精读 →'
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-primary btn-sm',
+                'data-testid': 'cn-cl-run-ai-refine',
+                onClick: async (e) => {
+                  const btn = e.currentTarget;
+                  if (!settings.hasApiKey()) {
+                    openClassicalNoApiRefineModal('未配置内置 API Key，已为你打开免 API 原地精读助手。');
+                    return;
+                  }
+                  btn.disabled = true;
+                  btn.textContent = 'AI 精读中…';
+                  try {
+                    const res = await callGemini({
+                      contents: [{ role: 'user', parts: [{ text: buildClassicalCapturePrompt(parsedDoc.cleanProse || passage.rawText || '') }] }],
+                      responseMimeType: 'application/json',
+                      temperature: 0.2,
+                    });
+                    if (!res.ok) throw new Error(res.error || 'AI 请求失败');
+                    const ok = await applyClassicalRefineJson(res.raw);
+                    if (!ok) openClassicalNoApiRefineModal('AI 返回内容解析未通过，可手动粘贴或重试。');
+                  } catch (err) {
+                    toast(`AI 精读失败（${err?.message || err}），已切换至免 API 助手`, 'err', 3800);
+                    openClassicalNoApiRefineModal(`AI 调用未成功（${err?.message || '请检查网络或配额'}）。`);
+                  } finally {
+                    btn.disabled = false;
+                    btn.textContent = 'AI 一键精读本篇';
+                  }
+                },
+              },
+              'AI 一键精读本篇'
+            )
+          )
+        )
+      );
+    }
 
     /* ---------- 视图 B：抽骨透视（左原文抽骨透视淡化卡片 + 右全篇真实语义有向图 argumentGraph） ---------- */
     if (studyMode === 'skeleton') {
@@ -2430,7 +2611,14 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     }, 80);
   };
   const roomOffs = [
-    bus.on('db:classical-changed', scheduleRoomRefresh),
+    bus.on('db:classical-changed', (evt) => {
+      if (evt?.passageId) {
+        selectedPassageId = evt.passageId;
+        layer = 'classical';
+        classicalSubView = 'detail';
+      }
+      scheduleRoomRefresh();
+    }),
     bus.on('chineseStudy:changed', scheduleRoomRefresh),
     bus.on('sync:merged', scheduleRoomRefresh),
   ];

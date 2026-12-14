@@ -34,6 +34,7 @@ import {
   normalizeSubjectKey,
 } from './taxonomy-dictionary.js';
 import { containsBannedFaultWord, recordActionMistake } from './bank-usage.js';
+import { parseTolerantJson } from './safe-json.js';
 
 export const CARD_STATUSES = Object.freeze(['inbox', 'active', 'mastered']);
 
@@ -146,6 +147,7 @@ export async function saveQuickMistakeCard(
     stemImages = [],
     imageBlob = null,
     imageName = '',
+    extraImages = [],
     answerImageBlob = null,
     answerImageName = '',
   } = {},
@@ -246,6 +248,24 @@ export async function saveQuickMistakeCard(
       updatedAt: now,
     });
     files = [{ id: origImgId, name: fName, size: imageBlob.size || 0 }];
+  }
+  for (let i = 0; i < (Array.isArray(extraImages) ? extraImages.length : 0); i++) {
+    const ex = extraImages[i];
+    const exBlob = ex?.blob || ex;
+    if (!exBlob || typeof exBlob !== 'object') continue;
+    const exId = uid('img');
+    const exName = ex?.name || `handwriting-${now}-${i + 1}.jpg`;
+    await dbRef.put('images', {
+      id: exId,
+      problemId: probId,
+      role: ex?.role || 'handwriting',
+      name: exName,
+      size: exBlob.size || 0,
+      blob: exBlob,
+      createdAt: now,
+      updatedAt: now,
+    });
+    files.push({ id: exId, name: exName, size: exBlob.size || 0 });
   }
 
   const normalizedAnsImages = (Array.isArray(originalAnalysisImages) ? originalAnalysisImages : [])
@@ -641,37 +661,20 @@ export function buildAiPreDiagPrompt(subject = 'physics', stemText = '') {
 }
 
 /**
- * 解析免 API / AI 返回的理科诊断 JSON（兼容物理 4 工程字段、数学 5 工程字段与旧版 JSON）
+ * 解析免 API / AI 返回的理科诊断 JSON（统一走 parseTolerantJson，兼容 LaTeX 单反斜杠、代码块围栏、首尾废话、中文引号与旧版 JSON）
  */
 export function parseScienceDiagnosisJson(rawText, subject = '') {
-  const cleaned = String(rawText || '')
-    .replace(/^\s*```(?:json)?\s*/i, '')
-    .replace(/\s*```\s*$/i, '')
-    .trim();
-  if (!cleaned) return { ok: false, error: '请先粘贴外部 AI 返回的 JSON 诊断结果' };
-  let parsed = null;
-  try {
-    parsed = JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-      try {
-        parsed = JSON.parse(cleaned.slice(start, end + 1));
-      } catch {
-        return { ok: false, error: 'JSON 格式解析失败，请确认完整复制了大括号内的内容' };
-      }
-    } else {
-      return { ok: false, error: '未检测到合法 JSON 对象，请检查粘贴内容' };
-    }
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { ok: false, error: '返回结果必须是 JSON 对象' };
-  }
+  const subjLabel = normalizeSubjectKey(subject) === 'math' ? '数学诊断 JSON' : normalizeSubjectKey(subject) === 'physics' ? '物理诊断 JSON' : '理科诊断 JSON';
+  const res = parseTolerantJson(rawText, { expect: 'object', label: subjLabel });
+  if (!res.ok) return { ok: false, error: res.error };
+  const parsed = res.data;
 
   const subj = normalizeSubjectKey(subject || parsed.subject) || '';
-  const validGridKeys = MATH_FIVE_GRIDS.map((g) => g.key);
-  const mathGrid = validGridKeys.includes(String(parsed.mathGrid || '').trim()) ? String(parsed.mathGrid).trim() : '';
+  const rawGrid = String(parsed.mathGrid || '').trim();
+  const matchedGrid = MATH_FIVE_GRIDS.find(
+    (g) => g.key === rawGrid || g.code === rawGrid || g.label === rawGrid || (rawGrid && g.label.startsWith(rawGrid))
+  );
+  const mathGrid = matchedGrid ? matchedGrid.key : '';
 
   const catRaw = String(parsed.category || '').trim().toUpperCase();
   const faultCodeRaw = String(parsed.faultCode || parsed.pathology || '').trim();
@@ -776,6 +779,7 @@ export function parseScienceDiagnosisJson(rawText, subject = '') {
     data: {
       category,
       title: String(parsed.title || '').trim(),
+      stem: String(parsed.stem || parsed.ocrText || '').trim(),
       leadModel: String(parsed.leadModel || '').trim(),
       noModelSubfamily,
       weakAction: String(parsed.weakAction || mathFaultDetail || (Array.isArray(parsed.supportModels) ? parsed.supportModels[0] : '') || '').trim(),

@@ -44,7 +44,7 @@ import {
   safeTruncateRichText,
   renderHighlightedStemHtml,
 } from '../../core/train-engine.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=25';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=26';
 import { openLightbox } from '../../components/lightbox.js';
 import { toast } from '../../components/toast.js';
 

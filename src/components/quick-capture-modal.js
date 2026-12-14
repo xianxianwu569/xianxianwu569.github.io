@@ -31,8 +31,8 @@ import {
 import { STAR_REVIEW_LANES, getStarReviewLane } from '../core/dual-track-review.js';
 import { collectReserveStemImages } from '../core/image-resolver.js';
 import { loadUnifiedLedger } from '../core/weakness-stats.js';
-import { compressImage, blobToDataURL } from '../core/image-utils.js';
-import { callGemini } from '../core/gemini.js';
+import { compressImage } from '../core/image-utils.js';
+import { callGemini, buildInlineImagePart } from '../core/gemini.js';
 import { getAllMdBooks, queryMdBookSlice, seedDemoClassicalBook } from '../core/md-books.js';
 import {
   getBooksForSubjectTab,
@@ -40,6 +40,8 @@ import {
   resolveDefaultPageRange,
   listEntriesInRange,
   getBookPageBounds,
+  extractChineseEntryPayload,
+  extractChineseRangeCleanText,
 } from '../core/doc-picker.js';
 import { saveClassicalPassage } from '../core/classical.js';
 import {
@@ -136,6 +138,7 @@ export function openQuickCaptureModal({
   let uploadedImages = []; // Array<{ blob, name, url, role }>
   let selectedBankThumb = '';
   let selectedBankSource = '';
+  let activeDropBox = null;
 
   const scrim = h('div', { className: 'scrim' });
   const wrap = h('div', { className: 'modal-wrap qc-modal-wrap' });
@@ -149,9 +152,18 @@ export function openQuickCaptureModal({
     uploadedImages = [];
   }
 
+  function isImageFileCandidate(f) {
+    if (!f) return false;
+    const mime = String(f.type || '').toLowerCase();
+    if (mime.startsWith('image/')) return true;
+    // 部分手机相机/相册回传的 File.type 为空字符串，按常见图片后缀放行
+    if (!mime && /\.(?:jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(String(f.name || ''))) return true;
+    return false;
+  }
+
   async function addUploadedFiles(files) {
     for (const f of Array.from(files || [])) {
-      if (!f || !String(f.type || '').startsWith('image/')) continue;
+      if (!isImageFileCandidate(f)) continue;
       if (uploadedImages.length >= 2) {
         toast('最多可拍入 2 张图片（原题 + 原始手写作答过程）', 'info');
         break;
@@ -382,6 +394,7 @@ export function openQuickCaptureModal({
     const uploadRow = h('div', { className: 'qc-upload-actions' }, cameraBtn, dropBtn);
     const box = h('div', { className: 'qc-upload-zone stack' }, cameraInput, fileInput, uploadRow, thumbsHost, textareaEl);
     box._refreshThumbs = renderThumbs;
+    activeDropBox = box;
     return box;
   }
 
@@ -493,6 +506,9 @@ export function openQuickCaptureModal({
 
     function renderEntryRow(entry) {
       if (entry.kind === 'passage') {
+        const pageLabel = entry.pageEnd && entry.pageEnd > entry.page
+          ? `第 ${entry.page}–${entry.pageEnd} 页`
+          : `第 ${entry.page} 页`;
         return h(
           'button',
           {
@@ -505,12 +521,18 @@ export function openQuickCaptureModal({
           h(
             'div',
             { className: 'qc-doc-info' },
-            h('div', { className: 'qc-doc-top' }, h('strong', { className: 'qc-doc-src' }, `第 ${entry.page} 页 · ${entry.title}`)),
+            h(
+              'div',
+              { className: 'qc-doc-top' },
+              h('strong', { className: 'qc-doc-src' }, `${pageLabel} · ${entry.title}`),
+              entry.exerciseCount ? h('span', { className: 'qc-meta-pill' }, `纯净正文（剥离 ${entry.exerciseCount} 题）`) : null
+            ),
             h('div', { className: 'qc-doc-stem' }, entry.stemPreview || '（该页为阅读正文）')
           )
         );
       }
       const marks = [];
+      if (entry.passageTitle) marks.push(h('span', { className: 'qc-meta-pill' }, `所属：${entry.passageTitle}`));
       if (entry.hasImage) marks.push(h('span', { className: 'qc-meta-pill is-green' }, '原图'));
       if (entry.hasAnswer) marks.push(h('span', { className: 'qc-meta-pill is-amber' }, '原答'));
       return h(
@@ -542,34 +564,35 @@ export function openQuickCaptureModal({
         return;
       }
       const book = currentBook();
-      const res = queryMdBookSlice(book, { pageExpr: String(entry.page), questionNum: entry.qNum });
+      const res = extractChineseEntryPayload(book, entry);
       if (!res.ok) {
         toast(res.error || '未能提取该题', 'err');
         return;
       }
       onPickDoc?.({
-        title: `第 ${entry.qNum} 题`,
-        source: entry.source,
+        title: res.title || `第 ${entry.qNum} 题`,
+        source: res.source || entry.source,
         rawText: res.text || '',
         presetExtraction: res.presetExtraction || null,
       });
-      toast(`已载入《${res.bookName}》第 ${entry.page} 页第 ${entry.qNum} 题`, 'ok');
+      toast(`已载入《${res.bookName}》${res.title}（已剥离邻篇习题与 Markdown 噪音）`, 'ok');
     }
 
     function pickPassage(entry) {
       const book = currentBook();
-      const res = queryMdBookSlice(book, { pageExpr: String(entry.page) });
+      const res = extractChineseEntryPayload(book, entry);
       if (!res.ok) {
-        toast(res.error || '未能提取该页', 'err');
+        toast(res.error || '未能提取该篇正文', 'err');
         return;
       }
       onPickDoc?.({
-        title: entry.title,
-        source: entry.source,
+        title: res.title || entry.title,
+        source: res.source || entry.source,
         rawText: res.text || '',
         presetExtraction: res.presetExtraction || null,
       });
-      toast(`已载入《${res.bookName}》第 ${entry.page} 页`, 'ok');
+      const span = entry.pageEnd && entry.pageEnd > entry.page ? `第 ${entry.page}–${entry.pageEnd} 页` : `第 ${entry.page} 页`;
+      toast(`已载入《${res.title || entry.title}》纯净正文（${span}）`, 'ok');
     }
 
     function loadFullRange() {
@@ -581,18 +604,20 @@ export function openQuickCaptureModal({
         toast('请先填写页码范围', 'err');
         return;
       }
-      const res = queryMdBookSlice(book, { pageExpr: `${range.start}-${range.end}` });
+      const res = isChinese
+        ? extractChineseRangeCleanText(book, range.start, range.end)
+        : queryMdBookSlice(book, { pageExpr: `${range.start}-${range.end}` });
       if (!res.ok) {
         toast(res.error || '未能提取该范围全文', 'err');
         return;
       }
       onPickFullText?.({
         title: res.title || `${res.bookName} 第${range.start}–${range.end}页`,
-        source: `${res.bookName} 第${(res.printedPages || []).join('-')}页`,
+        source: res.source || `${res.bookName} 第${(res.printedPages || []).join('-')}页`,
         rawText: res.text || '',
         presetExtraction: res.presetExtraction || null,
       });
-      toast(`已提取《${res.bookName}》第 ${range.start}–${range.end} 页全文并载入`, 'ok');
+      toast(`已提取《${res.bookName}》第 ${range.start}–${range.end} 页纯净正文并载入`, 'ok');
     }
 
     // 输入防抖自动刷新（点击「查找」立即刷新）
@@ -970,11 +995,23 @@ export function openQuickCaptureModal({
       };
       if (parsed.category) diagCategory = parsed.category;
       if (parsed.title) titleInput.value = parsed.title;
-      if (parsed.leadModel && leads.includes(parsed.leadModel)) {
+      if (parsed.stem && !stemInput.value.trim()) {
+        stemInput.value = parsed.stem;
+      }
+      if (parsed.leadModel) {
+        if (!leads.includes(parsed.leadModel)) {
+          leads.push(parsed.leadModel);
+          leadSel.appendChild(h('option', { value: parsed.leadModel }, parsed.leadModel));
+          modelSelA.appendChild(h('option', { value: parsed.leadModel }, parsed.leadModel));
+        }
         leadSel.value = parsed.leadModel;
         modelSelA.value = parsed.leadModel;
       }
-      if (parsed.weakAction && supports.includes(parsed.weakAction)) {
+      if (parsed.weakAction) {
+        if (!supports.includes(parsed.weakAction)) {
+          supports.push(parsed.weakAction);
+          weakActionSel.appendChild(h('option', { value: parsed.weakAction }, parsed.weakAction));
+        }
         weakActionSel.value = parsed.weakAction;
         chosenSupports.add(parsed.weakAction);
         selectedActionC = parsed.weakAction;
@@ -1322,6 +1359,7 @@ export function openQuickCaptureModal({
             cardStatus: isArchiveOnly ? 'archive' : (statusOverride || (wrongInput.value.trim() && rightInput.value.trim() ? 'active' : 'inbox')),
             imageBlob: uploadedImages[0]?.blob || null,
             imageName: uploadedImages[0]?.name || '',
+            extraImages: uploadedImages.slice(1).map((im) => ({ blob: im.blob, name: im.name, role: im.role })),
             answerImageBlob: uploadedAnswerImage?.blob || null,
             answerImageName: uploadedAnswerImage?.name || '',
           });
@@ -1369,10 +1407,33 @@ export function openQuickCaptureModal({
         )
       );
 
+      const v2SummaryPills = [];
+      if (subj === 'physics') {
+        if (parsedScienceExtra.freeConditions?.length) v2SummaryPills.push(`白送条件 ${parsedScienceExtra.freeConditions.length} 条`);
+        if (parsedScienceExtra.interfaceCoupling) v2SummaryPills.push('主配角接口衔接');
+        if (parsedScienceExtra.processSegments?.length) v2SummaryPills.push(`过程切分 ${parsedScienceExtra.processSegments.length} 段`);
+        if (parsedScienceExtra.noModelSubfamily) v2SummaryPills.push(`无模型子家族：${parsedScienceExtra.noModelSubfamily}`);
+      } else {
+        if (parsedScienceExtra.mathGrid) v2SummaryPills.push(`五格归因：${parsedScienceExtra.mathGrid}`);
+        if (parsedScienceExtra.mathFaultDetail) v2SummaryPills.push(`故障：${parsedScienceExtra.mathFaultDetail}`);
+        if (parsedScienceExtra.conditionTrace?.length) v2SummaryPills.push(`条件溯源 ${parsedScienceExtra.conditionTrace.length} 条`);
+        if (parsedScienceExtra.triggerEntry?.see) v2SummaryPills.push('活工具箱');
+        if (parsedScienceExtra.decisionGap?.rightBlade) v2SummaryPills.push('前向换刀链');
+        if (parsedScienceExtra.verifyAction) v2SummaryPills.push('10秒验算');
+      }
+      const v2SummaryRow = v2SummaryPills.length
+        ? h(
+            'div',
+            { className: 'qc-preview-meta', 'data-testid': 'qc-v2-science-summary' },
+            ...v2SummaryPills.map((txt) => h('span', { className: 'qc-meta-pill is-green' }, `✓ ${txt}`))
+          )
+        : null;
+
       diagDetailHost.appendChild(
         h(
           'div',
           { className: 'qc-subpanel stack' },
+          v2SummaryRow,
           h('div', { className: 'field' }, h('span', { className: 'field-label' }, '结构拼装星级（定复习车道）'), starRow, lanePreview),
           h(
             'div',
@@ -1419,10 +1480,10 @@ export function openQuickCaptureModal({
         }
         try {
           const parts = [{ text: buildAiPreDiagPrompt(subj, stemInput.value.trim()) }];
-          for (const im of uploadedImages) {
-            const dataUrl = await blobToDataURL(im.blob);
-            const b64 = String(dataUrl).split(',')[1] || '';
-            parts.push({ inlineData: { mimeType: im.blob.type || 'image/jpeg', data: b64 } });
+          for (let idx = 0; idx < uploadedImages.length; idx++) {
+            const im = uploadedImages[idx];
+            parts.push({ text: `【附图 ${idx + 1}：${im.role || (idx === 0 ? '原题图' : '手写作答图')}】` });
+            parts.push(await buildInlineImagePart(im.blob));
           }
           const res = await callGemini({
             contents: [{ role: 'user', parts }],
@@ -1435,7 +1496,8 @@ export function openQuickCaptureModal({
           applyParsedScience(parsed.data);
           toast(`AI 已预判归口「${parsed.data.category}」与 ★${parsed.data.difficulty} 车道，确认后即可入库`, 'ok');
         } catch (err) {
-          toast(`AI 诊断失败：${err?.message || err}`, 'err');
+          toast(`AI 诊断失败（${err?.message || err}），已为你展开「免 API 助手」`, 'err', 4200);
+          engineBar.openNoApi?.();
         }
       },
       onApplyNoApiJson: (raw) => {
@@ -1583,8 +1645,19 @@ export function openQuickCaptureModal({
       parsedLayers = Array.isArray(d.layers) ? d.layers : [];
       parsedLayerTitles = Array.isArray(d.layerTitles) ? d.layerTitles : [];
       parsedArgumentGraph = d.argumentGraph || null;
-      if (!rawTextarea.value.trim() && d.points.length) {
-        rawTextarea.value = d.points.map((p) => p.sentence).filter(Boolean).join('\n\n') || d.thesis || d.title;
+      if (!rawTextarea.value.trim()) {
+        const fromPts = (d.points || []).map((p) => p.sentence).filter(Boolean);
+        const fromLayerQuotes = (d.layers || [])
+          .flatMap((ly) => (Array.isArray(ly.sentences) ? ly.sentences.map((s) => s.quote) : []))
+          .filter(Boolean);
+        const fromLayerCores = (d.layers || []).map((ly) => ly.core).filter(Boolean);
+        rawTextarea.value = fromPts.join('\n\n')
+          || fromLayerQuotes.join('\n\n')
+          || fromLayerCores.join('\n\n')
+          || d.summary
+          || d.thesis
+          || d.title
+          || '';
       }
       runCleanAndFilter(d.points, d.structureModel);
       const graphHint = parsedArgumentGraph
@@ -1783,9 +1856,10 @@ export function openQuickCaptureModal({
         }
         try {
           const parts = [{ text: buildClassicalCapturePrompt(rawTextarea.value.trim()) }];
-          for (const im of uploadedImages) {
-            const dataUrl = await blobToDataURL(im.blob);
-            parts.push({ inlineData: { mimeType: im.blob.type || 'image/jpeg', data: String(dataUrl).split(',')[1] || '' } });
+          for (let idx = 0; idx < uploadedImages.length; idx++) {
+            const im = uploadedImages[idx];
+            parts.push({ text: `【附图 ${idx + 1}：${im.role || '原篇图'}】` });
+            parts.push(await buildInlineImagePart(im.blob));
           }
           const res = await callGemini({
             contents: [{ role: 'user', parts }],
@@ -1844,9 +1918,12 @@ export function openQuickCaptureModal({
             points: selectedPts,
             questionTraps: [],
           },
-          { rawText: raw }
+          {
+            rawText: raw,
+            imageBlobs: uploadedImages.map((im) => im.blob).filter(Boolean),
+          }
         );
-        bus.emit('db:classical-changed');
+        bus.emit('db:classical-changed', { passageId: passage.id });
         bus.emit('ledger:changed');
         toast(`已存入《${passage.title}》（收录 ${(passage.pointIds || selectedPts).length} 个核心考点，同步进当天快刷与认知自测本）`, 'ok');
         close();
@@ -1948,12 +2025,18 @@ export function openQuickCaptureModal({
       const { theme, emotionSpectrum, annotations: aiAnns, clicheWarnings } = parsed.data;
       if (theme) parsedTheme = theme;
       if (emotionSpectrum) parsedEmotionSpectrum = emotionSpectrum;
+      if (parsed.data.title && !titleInput.value.trim()) {
+        titleInput.value = parsed.data.title;
+      }
       let added = 0;
       for (const it of aiAnns) {
         if (it?.quote && !annotations.some((a) => a.quote === it.quote)) {
           addQuote(it.quote, { ...it, source: 'ai' });
           added += 1;
         }
+      }
+      if (!rawTextarea.value.trim() && aiAnns.length) {
+        rawTextarea.value = aiAnns.map((it) => it.quote).filter(Boolean).join('\n\n');
       }
       renderAnnList();
       const clicheHint = clicheWarnings?.length ? ` · 提示：检测到空壳套话「${clicheWarnings.slice(0, 2).join('、')}」，建议手动精修` : '';
@@ -2044,9 +2127,10 @@ export function openQuickCaptureModal({
         }
         try {
           const parts = [{ text: buildModernPreScreenPrompt(text) }];
-          for (const im of uploadedImages) {
-            const dataUrl = await blobToDataURL(im.blob);
-            parts.push({ inlineData: { mimeType: im.blob.type || 'image/jpeg', data: String(dataUrl).split(',')[1] || '' } });
+          for (let idx = 0; idx < uploadedImages.length; idx++) {
+            const im = uploadedImages[idx];
+            parts.push({ text: `【附图 ${idx + 1}：${im.role || '原篇图'}】` });
+            parts.push(await buildInlineImagePart(im.blob));
           }
           const res = await callGemini({
             contents: [{ role: 'user', parts }],
@@ -2137,7 +2221,9 @@ export function openQuickCaptureModal({
     if (!imgs.length) return;
     e.preventDefault();
     await addUploadedFiles(imgs);
-    renderBody();
+    if (activeDropBox?._refreshThumbs) {
+      activeDropBox._refreshThumbs();
+    }
     toast(`已粘贴图片（当前 ${uploadedImages.length}/2 张）`, 'ok');
   };
 

@@ -17,10 +17,21 @@ import { inferSubject, getSubjectLabel } from './schema.js';
 import { buildClassicalPrompt, parseClassicalJSON } from './classical.js';
 import { buildLiberalFingerprintPrompt, parseLiberalFingerprintsJSON } from './workbook.js';
 
-async function blobToInlinePart(blob) {
+export async function buildInlineImagePart(blob) {
+  if (!blob) throw new Error('图片数据为空');
   const dataUrl = await blobToDataURL(blob);
-  const base64 = String(dataUrl).split(',')[1] || '';
-  return { inlineData: { mimeType: blob.type || 'image/jpeg', data: base64 } };
+  const str = String(dataUrl || '');
+  const m = str.match(/^data:([^;]+);base64,(.+)$/i);
+  const mimeType = (m && m[1] && m[1].startsWith('image/'))
+    ? m[1]
+    : (blob.type && String(blob.type).startsWith('image/') ? blob.type : 'image/jpeg');
+  const base64 = m ? m[2] : (str.split(',')[1] || '');
+  if (!base64) throw new Error('图片 Base64 编码失败，请重新拍照或换一张图片');
+  return { inlineData: { mimeType, data: base64 } };
+}
+
+async function blobToInlinePart(blob) {
+  return buildInlineImagePart(blob);
 }
 
 function extractText(resp) {
@@ -39,7 +50,7 @@ function extractBalancedJson(raw) {
   return s.slice(start);
 }
 
-export async function callGemini({ contents, systemInstruction = null, responseMimeType = null, temperature = 0.3, signal } = {}) {
+export async function callGemini({ contents, systemInstruction = null, responseMimeType = null, temperature = 0.3, signal, timeoutMs = 60000 } = {}) {
   const cfg = settings.get();
   if (!cfg.apiKey) return { ok: false, error: '尚未配置 Gemini API Key，请点击右上角「设置」填写' };
 
@@ -53,22 +64,50 @@ export async function callGemini({ contents, systemInstruction = null, responseM
   }
 
   const url = `${settings.getBaseUrl()}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timedOut = false;
+  let timerId = null;
+  const onExternalAbort = () => controller?.abort();
+  if (signal && controller) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  if (controller && Number(timeoutMs) > 0) {
+    timerId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, Number(timeoutMs));
+  }
+
   let res;
   try {
     res = await fetch(url, {
       method: 'POST',
-      signal,
+      signal: controller ? controller.signal : signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.apiKey },
       body: JSON.stringify(body),
     });
   } catch (err) {
+    if (timedOut) {
+      return { ok: false, error: `请求超时（超过 ${Math.round(Number(timeoutMs) / 1000)} 秒），请检查网络或切换「免 API 助手」` };
+    }
     if (err?.name === 'AbortError') return { ok: false, error: '已取消请求' };
     return { ok: false, error: `网络请求失败：${err?.message || '请检查网络或代理 Base URL'}` };
+  } finally {
+    if (timerId) clearTimeout(timerId);
+    if (signal && controller) signal.removeEventListener('abort', onExternalAbort);
   }
 
-  const data = await res.json().catch(() => ({}));
+  const rawBodyText = await res.text().catch(() => '');
+  let data = {};
+  try {
+    data = rawBodyText ? JSON.parse(rawBodyText) : {};
+  } catch {
+    data = {};
+  }
   if (!res.ok) {
-    return { ok: false, error: `API 错误：${data?.error?.message || `HTTP ${res.status}`}` };
+    const detail = data?.error?.message || (rawBodyText ? rawBodyText.replace(/<[^>]+>/g, ' ').trim().slice(0, 120) : '') || `HTTP ${res.status}`;
+    return { ok: false, error: `API 错误（HTTP ${res.status}）：${detail}` };
   }
   const raw = extractText(data);
   if (!raw.trim()) {

@@ -750,7 +750,7 @@ export async function renderProblemDetailView(rootEl, { id }) {
         'div',
         { className: 'fg-ctrl-left' },
         h('span', { className: 'fg-section-kicker' }, '四格决策卡 · 2×2'),
-        h('span', { className: 'mb-star-badge' }, `${card.difficultyMeta.star} ${card.difficultyMeta.name}`),
+        h('span', { className: 'mb-star-badge' }, `${card.difficultyMeta?.star || '★3'} ${card.difficultyMeta?.name || ''}`.trim()),
         h('span', { className: 'fg-status-chip' }, MISTAKE_STATUS_META[card.cardStatus]?.label || '活性在库')
       ),
       h(
@@ -879,7 +879,7 @@ export async function renderProblemDetailView(rootEl, { id }) {
                 'div',
                 { className: 'fg-kv' },
                 h('span', { className: 'fg-k' }, '五格归因'),
-                h('span', { className: 'fg-path-tag', 'data-testid': 'fg-math-grid-badge' }, card.mathGridMeta?.label || card.pathologyMeta.label),
+                h('span', { className: 'fg-path-tag', 'data-testid': 'fg-math-grid-badge' }, card.mathGridMeta?.label || card.pathologyMeta?.label || '待归类'),
                 card.mathFaultDetail ? h('span', { className: 'fg-fault-sub' }, `· ${card.mathFaultDetail}`) : null
               ),
               h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '核心工具'), h('span', { className: 'fg-lead-tag' }, card.leadModel)),
@@ -1110,7 +1110,7 @@ export async function renderProblemDetailView(rootEl, { id }) {
               'div',
               { className: 'fg-cell-body' },
               h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '归口'), h('span', { className: 'fg-lead-tag' }, diagGroupTag)),
-              h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '卡点定位'), h('span', { className: 'fg-path-tag' }, card.pathologyMeta.label)),
+              h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '卡点定位'), h('span', { className: 'fg-path-tag' }, card.pathologyMeta?.label || '待定卡点')),
               card.processSegments?.length
                 ? h(
                     'div',

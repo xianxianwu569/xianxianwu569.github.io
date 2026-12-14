@@ -8,6 +8,7 @@
  */
 import { normalizeMistakeCard } from './mistake-card.js';
 import { stripLeadingQuestionIndex } from './dom.js';
+import { parseTolerantJson } from './safe-json.js';
 
 export const BANK_RETURN_CTX_KEY = 'bojian_bank_return_ctx_v1';
 
@@ -748,20 +749,8 @@ export function parseFiveStepAiJson(rawText, problemId = '', leadModel = '') {
     .trim();
   if (!cleaned) return { ok: false, error: '请先粘贴外部 AI 返回的五步拆解内容' };
 
-  let obj = null;
-  try {
-    obj = JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-      try {
-        obj = JSON.parse(cleaned.slice(start, end + 1));
-      } catch {
-        obj = null;
-      }
-    }
-  }
+  const tol = parseTolerantJson(cleaned, { expect: 'object', label: '五步拆解 JSON' });
+  const obj = tol.ok ? tol.data : null;
 
   let rawSteps = null;
   if (obj && typeof obj === 'object') {

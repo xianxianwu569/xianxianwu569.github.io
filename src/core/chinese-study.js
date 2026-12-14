@@ -26,6 +26,7 @@ import {
   CLASSICAL_CLICHE_BLACKLIST,
   CLASSICAL_GRAPH_RELATIONS,
 } from './classical.js';
+import { parseTolerantJson } from './safe-json.js';
 
 export const BLIND_SECONDS = 30;
 export const PAUSE_REVIEW_DAYS = 7;
@@ -345,12 +346,13 @@ export function cleanRawClassicalText(rawText) {
   s = s.replace(/<!--[\s\S]*?-->/g, '');
   // 2. 清除 Markdown 图片残留引用
   s = s.replace(/!\[[^\]]*\]\([^)]+\)/g, '');
-  // 3. 清洗 MinerU 残留的 LaTeX 脚注上标（如 $^{①}$、$^{2}$ → ① / 2）
+  // 3. 清洗 MinerU 残留的 LaTeX 脚注上标（如 $^{①}$、$^{2}$ → ① / 2）与反斜杠转义（如 6\~9 → 6~9）
   s = s.replace(/\$\s*\^\s*\{([^}]+)\}\s*\$/g, '$1');
-  // 4. 逐行去除孤立页码行与首尾多余空白
+  s = s.replace(/\\([~_*#\-])/g, '$1');
+  // 4. 逐行去除行首 Markdown 井号、孤立页码行与首尾多余空白
   const lines = s
     .split('\n')
-    .map((ln) => ln.replace(/[ \t]+$/g, ''))
+    .map((ln) => ln.replace(/^\s*#{1,6}\s+/, '').replace(/[ \t]+$/g, ''))
     .filter((ln) => !ISOLATED_PAGE_RE.test(ln));
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -1461,32 +1463,9 @@ export function buildModernPreScreenPrompt(rawText = '') {
  * 解析现代文 AI / 免 API 返回的 JSON（同时兼容 V2.0 对象格式与旧版数组格式）
  */
 export function parseModernScreenJson(rawText, now = Date.now()) {
-  const cleaned = String(rawText || '')
-    .replace(/^\s*```(?:json)?\s*/i, '')
-    .replace(/\s*```\s*$/i, '')
-    .trim();
-  if (!cleaned) return { ok: false, error: '请先粘贴外部 AI 返回的现代文 JSON' };
-
-  let parsed = null;
-  try {
-    parsed = JSON.parse(cleaned);
-  } catch {
-    const objStart = cleaned.indexOf('{');
-    const objEnd = cleaned.lastIndexOf('}');
-    const arrStart = cleaned.indexOf('[');
-    const arrEnd = cleaned.lastIndexOf(']');
-    const trySlice = (s, e) => {
-      if (s < 0 || e <= s) return null;
-      try { return JSON.parse(cleaned.slice(s, e + 1)); } catch { return null; }
-    };
-    parsed = (objStart >= 0 && (arrStart < 0 || objStart < arrStart))
-      ? (trySlice(objStart, objEnd) || trySlice(arrStart, arrEnd))
-      : (trySlice(arrStart, arrEnd) || trySlice(objStart, objEnd));
-  }
-
-  if (!parsed || typeof parsed !== 'object') {
-    return { ok: false, error: '现代文 JSON 解析失败，请确认复制了完整的对象或数组内容' };
-  }
+  const res = parseTolerantJson(rawText, { expect: 'any', label: '现代文精读 JSON' });
+  if (!res.ok) return { ok: false, error: res.error };
+  const parsed = res.data;
 
   const rawAnns = Array.isArray(parsed)
     ? parsed
@@ -1512,7 +1491,13 @@ export function parseModernScreenJson(rawText, now = Date.now()) {
     ? {
         axis: String(parsed.emotionAxis || parsed.emotionSpectrum?.axis || '').trim(),
         shade: String(parsed.emotionShade || parsed.emotionSpectrum?.shade || '').trim(),
-        warning: String(parsed.emotionWarning || parsed.emotionSpectrum?.warning || '').trim(),
+        warning: String(
+          parsed.emotionWarning
+          || parsed.emotionSpectrum?.warning
+          || parsed.emotionSpectrum?.taboo
+          || parsed.emotionSpectrum?.forbidden
+          || ''
+        ).trim(),
       }
     : null;
 
@@ -2187,30 +2172,9 @@ export function buildClassicalCapturePrompt(rawText = '') {
  */
 export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
   void fallbackRawProse;
-  const cleaned = String(rawText || '')
-    .replace(/^\s*```(?:json)?\s*/i, '')
-    .replace(/\s*```\s*$/i, '')
-    .trim();
-  if (!cleaned) return { ok: false, error: '请先粘贴外部 AI 返回的文言文诊断 JSON' };
-  let obj = null;
-  try {
-    obj = JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-      try {
-        obj = JSON.parse(cleaned.slice(start, end + 1));
-      } catch {
-        return { ok: false, error: '文言文 JSON 解析失败，请确认复制了完整的大括号内容' };
-      }
-    } else {
-      return { ok: false, error: '未检测到合法 JSON 对象，请检查粘贴内容' };
-    }
-  }
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    return { ok: false, error: '返回结果必须是 JSON 对象' };
-  }
+  const res = parseTolerantJson(rawText, { expect: 'object', label: '文言文精读 JSON' });
+  if (!res.ok) return { ok: false, error: res.error };
+  const obj = res.data;
 
   const title = String(obj.title || '').trim();
   const source = String(obj.source || '').trim();
@@ -2252,7 +2216,13 @@ export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
 
   const argumentGraph = normalizeArgumentGraph(obj.argumentGraph);
 
-  const rawPts = Array.isArray(obj.points) ? obj.points : [];
+  const rawPts = Array.isArray(obj.points)
+    ? obj.points
+    : Array.isArray(obj.corePoints)
+      ? obj.corePoints
+      : Array.isArray(obj.keyPoints)
+        ? obj.keyPoints
+        : [];
   const normalizedPts = rawPts
     .filter((p) => p && typeof p === 'object' && String(p.term || '').trim())
     .map((p) => ({
