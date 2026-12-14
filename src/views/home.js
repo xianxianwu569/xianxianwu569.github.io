@@ -141,7 +141,6 @@ export async function renderHomeView(rootEl) {
       iconName: 'book',
       entries: [
         { label: '文言文精读', desc: '单篇联动点亮 · 抽骨透视与论证脉络', href: '#/read/study?layer=classical', testid: 'home-classical' },
-        { label: '结构对比阅读', desc: '6 大论证母模归类 · 2~3 篇同结构照骨对比', href: '#/read/study?layer=compare', testid: 'home-compare' },
         { label: '现代文精读', desc: '全文阅读与反常识妙句批注', href: '#/read/study?layer=modern', testid: 'home-modern' },
         { label: '写作', disabled: true },
       ],

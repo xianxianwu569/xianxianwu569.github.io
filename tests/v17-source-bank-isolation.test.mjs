@@ -80,9 +80,12 @@ await test('顶栏升级为 5 项清晰胶囊导航，移动端同步 5 宫格�
 });
 
 console.log('\n[2] 首页方案二对称布局 + 严格单科隔离直达');
-await test('首页语文 4 项、数学/物理 100% 对称 3 项直达单科专属路由，无物数混排', () => {
+await test('首页语文 3 项、数学/物理 100% 对称 3 项直达单科专属路由，无物数混排', () => {
   const homeSrc = read('src/views/home.js');
-  assert.ok(homeSrc.includes('文言文精读') && homeSrc.includes('结构对比阅读') && homeSrc.includes('现代文精读') && homeSrc.includes('写作'));
+  assert.ok(homeSrc.includes('文言文精读') && homeSrc.includes('现代文精读') && homeSrc.includes('写作'));
+  assert.equal(homeSrc.includes('结构对比阅读'), false, '首页须移除「结构对比阅读」入口');
+  assert.equal(homeSrc.includes('home-compare'), false, '首页须移除 home-compare 入口');
+  assert.equal(homeSrc.includes('layer=compare'), false, '首页须移除结构对比阅读跳转链接');
   assert.ok(homeSrc.includes('条件转化与模型拆解') && homeSrc.includes('过程建模与临界分析'));
   assert.ok(homeSrc.includes('#/library/bank?subject=math'));
   assert.ok(homeSrc.includes('#/library/bank?subject=math&view=source'));

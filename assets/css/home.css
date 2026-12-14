@@ -97,6 +97,8 @@
   .home { padding: 18px 0 96px; }
   .hub-card { padding: 18px 16px; }
   .hub-pulse-full { flex-direction: column; align-items: flex-start; gap: 12px; }
+  /* 窄屏改为纵向后，flex-basis:320px 会错误撑高通栏，令脉搏卡出现大片空白；此处复位为内容高度 */
+  .hub-pulse-main { flex: none; }
   .hub-action { width: 100%; }
   .subject-card { padding: 4px 18px 8px; }
   .subject-head { min-height: 74px; }

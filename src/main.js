@@ -12,7 +12,7 @@ import { backfillFourRoundReview } from './core/review-backfill.js';
 import { mountTopbar } from './components/topbar.js?v=27';
 import { toast } from './components/toast.js';
 import { createRouter } from './router.js';
-import { renderHomeView } from './views/home.js?v=18';
+import { renderHomeView } from './views/home.js?v=19';
 import { renderTrainView } from './views/train/index.js?v=27';
 import { renderUploadView } from './views/upload.js?v=12';
 import { renderLearnView } from './views/learn.js?v=10';
