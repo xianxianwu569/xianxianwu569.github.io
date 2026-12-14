@@ -634,7 +634,7 @@ export function buildSubjectAttributionStats({
   const essays = Array.isArray(modernEssays) ? modernEssays : [];
   const modFaultCounts = new Map(CHINESE_READING_FAULTS.map((f) => [f.code, 0]));
   const anomStats = new Map(
-    CHINESE_READING_ANOMALIES.map((a) => [a.code, { code: a.code, short: a.short, name: a.name, userCount: 0, aiCount: 0, totalCount: 0 }])
+    CHINESE_READING_ANOMALIES.map((a) => [a.code, { code: a.code, label: a.label || a.name || a.short, short: a.short || a.label || a.name, name: a.name || a.label || a.short, userCount: 0, aiCount: 0, totalCount: 0 }])
   );
   for (const e of essays) {
     for (const rf of Array.isArray(e?.readingFaults) ? e.readingFaults : []) {

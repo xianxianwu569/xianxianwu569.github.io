@@ -16,12 +16,12 @@ import { renderHomeView } from './views/home.js?v=18';
 import { renderTrainView } from './views/train/index.js?v=25';
 import { renderUploadView } from './views/upload.js?v=12';
 import { renderLearnView } from './views/learn.js?v=10';
-import { renderLibraryView } from './views/library/index.js?v=53';
+import { renderLibraryView } from './views/library/index.js?v=54';
 import { renderProblemDetailView } from './views/library/detail.js?v=23';
 import { renderMasterAnatomyView } from './views/library/master-anatomy.js?v=5';
 import { renderRetestView } from './views/library/retest.js?v=6';
 import { renderReadView } from './views/read/index.js?v=13';
-import { renderChineseStudyRoomView } from './views/read/study-room.js?v=23';
+import { renderChineseStudyRoomView } from './views/read/study-room.js?v=24';
 
 async function boot() {
   const { fallbackMode } = await db.init();

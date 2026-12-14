@@ -39,7 +39,7 @@ import {
   findClassicMasterForModel,
   normalizeMasterRichText,
 } from '../../core/master-anatomy.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=27';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=28';
 import { openModal } from '../../components/modal.js';
 import { toast } from '../../components/toast.js';
 import { renderSourceBankView } from './source-bank.js?v=1';
@@ -924,7 +924,7 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
     const dueCount = globalCounts.fourRoundDue;
     const warnings = ledger.secondaryWarnings || [];
 
-    // V2.0 按学科切分真实归因分布面板（物理 P1~P4 + 25+1 / 数学五格 + 10类运算本月第N次 / 现代文 A~J + R1~R9 盲区）
+    // V2.0 按学科切分真实归因分布面板（物理 P1~P4 + 25+1 / 数学五格 + 10类运算本月第N次 / 现代文十类错因 + 语言反常盲区）
     const renderSubjectAttrBody = () => {
       if (activeStatsSubject === 'physics') {
         const maxFault = Math.max(1, ...subjAttr.physics.faults.map((f) => f.count));
@@ -1049,7 +1049,7 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
         h(
           'div',
           { className: 'mb-c-box' },
-          h('div', { className: 'mb-zone-label' }, 'R1~R9 九类语言反常覆盖与盲区'),
+          h('div', { className: 'mb-zone-label' }, '九类语言反常覆盖与盲区'),
           h(
             'div',
             { className: 'mb-c-pills', 'data-testid': 'stats-modern-anomalies' },
@@ -1057,7 +1057,7 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
               h(
                 'span',
                 { className: `mb-c-pill${a.isBlindSpot ? ' is-warn' : a.totalCount > 0 ? ' is-hit' : ''}` },
-                `${a.code} ${a.short} · 自划${a.userCount}/AI${a.aiCount}${a.isBlindSpot ? ' ⚠盲区' : ''}`
+                `${a.label || a.name || a.short} · 自划${a.userCount}/AI${a.aiCount}${a.isBlindSpot ? ' ⚠盲区' : ''}`
               )
             )
           )
@@ -1075,7 +1075,7 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
           'div',
           null,
           h('h2', { className: 'mb-list-title' }, '按学科真实归因分布（V2.0）'),
-          h('div', { className: 'mb-list-sub' }, '物理 P1~P4 与 25+1 模型 · 数学五格表与 10 类运算故障 · 现代文 A~J 错因与 R1~R9 覆盖盲区')
+          h('div', { className: 'mb-list-sub' }, '物理 P1~P4 与 25+1 模型 · 数学五格表与 10 类运算故障 · 现代文十类错因与语言反常覆盖盲区')
         ),
         h(
           'div',

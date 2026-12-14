@@ -57,6 +57,7 @@ import {
   createModernEssay,
   upsertModernEssay,
   normalizeModernAnnotation,
+  getModernAnomalyLabel,
   buildModernPreScreenPrompt,
   parseModernScreenJson,
 } from '../core/chinese-study.js';
@@ -2173,7 +2174,7 @@ export function openQuickCaptureModal({
       className: 'textarea qc-textarea',
       rows: 4,
       'data-testid': 'qc-mod-raw',
-      placeholder: '粘贴整篇现代文（完整保留自然段，可结合 AI/免 API 提取母题、情感色谱与 R1~R9 细读卡）',
+      placeholder: '粘贴整篇现代文（完整保留自然段，可结合 AI/免 API 提取母题、情感色谱与语言反常细读卡）',
     });
 
     const sourceAreaHost = h('div', { className: 'qc-source-area' });
@@ -2235,7 +2236,7 @@ export function openQuickCaptureModal({
         );
       }
       if (!annotations.length) {
-        annListHost.appendChild(h('div', { className: 'qc-hint' }, '可直接存入后进现代文精读室先「盲读划句」，或点击上方「AI 自动诊断」「免 API 助手」一键生成 R1~R9 细读卡。'));
+        annListHost.appendChild(h('div', { className: 'qc-hint' }, '可直接存入后进现代文精读室先「盲读划句」，或点击上方「AI 自动诊断」「免 API 助手」一键生成九类语言反常细读卡。'));
         return;
       }
       annotations.forEach((ann, i) => {
@@ -2249,7 +2250,7 @@ export function openQuickCaptureModal({
               h(
                 'div',
                 { className: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
-                h('span', { className: `qc-meta-pill${ann.kind === 'anomaly' ? ' is-amber' : ' is-green'}` }, ann.anomalyCode ? `${ann.anomalyCode} · ${ann.anomalyName || '语言反常'}` : (ann.kind === 'anomaly' ? '语言反常' : '妙句')),
+                h('span', { className: `qc-meta-pill${ann.kind === 'anomaly' ? ' is-amber' : ' is-green'}` }, ann.anomalyCode || ann.anomalyName ? (getModernAnomalyLabel(ann.anomalyCode || ann.anomalyName) || '语言反常') : (ann.kind === 'anomaly' ? '语言反常' : '妙句')),
                 ann.isHighValue ? h('span', { className: 'qc-meta-pill is-green' }, '★ 高价值妙句') : null
               ),
               h(

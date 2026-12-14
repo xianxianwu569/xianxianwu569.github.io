@@ -46,6 +46,61 @@ export const EMOTION_SPECTRUM = CHINESE.readingLayer.emotionSpectrum;
 export const CLASSICAL_ARCHETYPES = CHINESE.readingLayer.classicalArchetypes;
 export const DELIVERY_FAULTS = CHINESE.deliveryLayer.faults;
 
+/**
+ * 旧版中文名（含单字代号 / 旧称）→ 极简纯中文标签 的兼容别名表
+ */
+const LEGACY_ANOMALY_ALIASES = Object.freeze([
+  ['超常搭配', 'R1'],
+  ['搭配反常', 'R1'],
+  ['详略反常', 'R2'],
+  ['拟人拟物', 'R3'],
+  ['拟人称谓', 'R3'],
+  ['刻意重复', 'R4'],
+  ['重复反常', 'R4'],
+  ['句式与标点', 'R5'],
+  ['句式反常', 'R5'],
+  ['看似赘余', 'R6'],
+  ['多余动作', 'R6'],
+  ['逻辑与情理', 'R7'],
+  ['逻辑反常', 'R7'],
+  ['数量与尺度', 'R8'],
+  ['用词分量', 'R8'],
+  ['叙述视角与时序', 'R9'],
+  ['叙述层反常', 'R9'],
+]);
+
+/**
+ * 取现代文语言反常的极简纯中文标签（4~5 字）。
+ * - 传入 `R1`~`R9` 编码 → 返回对应纯中文标签（如 `搭配反常`）；
+ * - 传入已是纯中文标签 / 旧中文名 → 统一映射为纯中文标签；
+ * - 旧存档若残留「R1 · 搭 · 超常搭配」等旧格式 → 自动清洗为纯中文标签。
+ */
+export function getModernAnomalyLabel(codeOrName) {
+  const raw = String(codeOrName || '').trim();
+  if (!raw) return '';
+  const hit = READING_ANOMALIES.find((a) => a.code === raw);
+  if (hit) return hit.label || hit.name || '';
+  const stripped = raw
+    .replace(/^R\d+\s*[·:：\-—\s]*/i, '')
+    .replace(/^[搭详拟重句余逻量叙]\s*[·:：\-—]\s*/, '')
+    .trim();
+  const byLabel = READING_ANOMALIES.find((a) => a.label === stripped || a.name === stripped);
+  if (byLabel) return byLabel.label || byLabel.name || '';
+  const alias = LEGACY_ANOMALY_ALIASES.find(([kw]) => stripped.includes(kw));
+  if (alias) {
+    const a = READING_ANOMALIES.find((x) => x.code === alias[1]);
+    if (a) return a.label || a.name || '';
+  }
+  return stripped || raw;
+}
+
+/** 旧存档 / Prompt 里的旧中文名（含单字代号）→ 统一映射到极简纯中文标签 */
+function resolveModernAnomalyName(anomObj, rawName) {
+  if (anomObj) return anomObj.label || anomObj.name || '';
+  const cleaned = getModernAnomalyLabel(rawName);
+  return cleaned;
+}
+
 export { CLASSICAL_CLICHE_BLACKLIST, CLASSICAL_GRAPH_RELATIONS };
 
 /** 现代文 AI 精读「套话黑名单」：严禁输出无实质分析的万能空壳词 */
@@ -320,7 +375,8 @@ export function summarizeBlindSpots(notes) {
   return Array.from(counts.entries())
     .map(([code, count]) => {
       const a = READING_ANOMALIES.find((x) => x.code === code);
-      return { code, name: a ? a.name : code, count };
+      const label = a ? (a.label || a.name) : getModernAnomalyLabel(code);
+      return { code, name: label || code, label: label || code, count };
     })
     .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
 }
@@ -1149,7 +1205,7 @@ export function ensureDefaultModernEssay(storage) {
 
 /**
  * 规范化现代文 V2.0 结构化细读批注卡：
- * - R1~R9 反常编码与中文名
+ * - R1~R9 反常编码（后台保留）与极简纯中文标签（前端展示）
  * - 孙绍振还原法三步：plainRewrite（替换平话）→ lossContrast（对比损失）→ naming（命名）
  * - 好反常三判据：threeCriteriaCheck { nearMetaphor, lossIfRemoved, threeLayers } + isHighValue
  * - 完全向后兼容旧批注（旧 comment 自动映射至 lossContrast，旧 plainRewrite 保留）
@@ -1158,7 +1214,7 @@ export function normalizeModernAnnotation(raw = {}, now = Date.now(), idx = 0) {
   const quote = String(raw?.quote || '').trim();
   const anomObj = READING_ANOMALIES.find((r) => r.code === String(raw?.anomalyCode || '').trim()) || null;
   const anomalyCode = anomObj ? anomObj.code : '';
-  const anomalyName = anomObj ? anomObj.name : String(raw?.anomalyName || '').trim();
+  const anomalyName = resolveModernAnomalyName(anomObj, raw?.anomalyName);
   const plainRewrite = String(raw?.plainRewrite || '').trim();
   const rawComment = String(raw?.comment || '').trim();
   const lossContrast = String(raw?.lossContrast || raw?.loss || rawComment || '').trim();
@@ -1399,7 +1455,7 @@ export function completeModernNoteReview(noteId, { plainRewrite = '', loss = '',
 
 /**
  * V2.0 现代文 AI / 免 API 预筛 Prompt：
- * - 完整注入 R1~R9 九类语言反常定义与识别锚点（搭/详/拟/重/句/余/逻/量/叙）
+ * - 完整注入 R1~R9 九类语言反常定义与识别锚点（搭配反常 / 详略反常 / 拟人称谓 / 重复反常 / 句式反常 / 多余动作 / 逻辑反常 / 用词分量 / 叙述层反常）
  * - 注入 9 大母题与情感色谱（严禁把「人与自然」笼统答成「热爱自然」）
  * - 严格执行孙绍振还原法三步（替换 → 对比[清点成分/承认矛盾/全篇比例] → 命名）
  * - 注入好反常三判据（就近取譬 / 拿掉有损失 / 三层不重复）与命题偏好三检

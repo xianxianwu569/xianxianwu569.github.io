@@ -259,7 +259,7 @@ await test('现代文数据结构与解析：V2.0 结构化对象 JSON + 旧数�
   assert.equal(parsed.data.emotionSpectrum.axis, '眷恋与失落');
   assert.equal(parsed.data.annotations.length, 1);
   assert.equal(parsed.data.annotations[0].anomalyCode, 'R1');
-  assert.ok(parsed.data.annotations[0].anomalyName.includes('超常搭配'));
+  assert.equal(parsed.data.annotations[0].anomalyName, '搭配反常', '前端标签统一为极简纯中文，不再带单字代号或 R1~R9 前缀');
   assert.equal(parsed.data.annotations[0].isHighValue, true, '满足好反常三判据必须自动标为 ★ 高价值妙句');
   assert.equal(parsed.data.clicheWarnings.length, 0);
 

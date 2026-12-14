@@ -234,10 +234,22 @@ await test('数学诊断词典独立建立（与物理 P1~P4 解耦）：五格�
   assert.equal(validateMistakeFaultText('移项掉负号导致判别式算错').ok, true);
 });
 
-await test('语文词典纠偏统一：现代文 9 反常（搭详拟重句余逻量叙）+ 9 母题 + 情感色谱 + 阅读十类错因 A~J + 文言三大体裁', () => {
+await test('语文词典纠偏统一：现代文 9 反常（极简纯中文标签，后台编码 R1~R9）+ 9 母题 + 情感色谱 + 阅读十类错因 A~J + 文言三大体裁', () => {
   const anomalies = CHINESE.readingLayer.anomalies;
   assert.equal(anomalies.length, 9);
-  assert.deepEqual(anomalies.map((a) => a.short), ['搭', '详', '拟', '重', '句', '余', '逻', '量', '叙']);
+  assert.deepEqual(
+    anomalies.map((a) => a.code),
+    ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9'],
+    '后台 R1~R9 编码协议保持不变'
+  );
+  assert.deepEqual(
+    anomalies.map((a) => a.short),
+    ['搭配反常', '详略反常', '拟人称谓', '重复反常', '句式反常', '多余动作', '逻辑反常', '用词分量', '叙述层反常']
+  );
+  assert.ok(
+    anomalies.every((a) => a.label === a.name && a.label === a.short && /^[\u4e00-\u9fa5]{4,5}$/.test(a.label)),
+    '前端标签必须统一为 4~5 字纯中文，不含单字代号与 R1~R9 前缀'
+  );
   assert.ok(anomalies.every((a) => a.note && a.anchor), '九类反常均须补齐完整定义与识别锚点');
   assert.equal(CHINESE.readingLayer.modernThemes.length, 9);
   assert.ok(CHINESE.readingLayer.emotionSpectrum.length >= 4);

@@ -74,7 +74,7 @@ import {
   parseClassicalDiagnosisJson,
   filterClassicalWhiteZoneCorePoints,
 } from '../../core/chinese-study.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=27';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=28';
 import { openModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
@@ -1911,7 +1911,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       activeAnnId = newAnn.id;
       editingAnnId = newAnn.id;
       saveEssayAndRender({ ...essay, annotations: [...(essay.annotations || []), newAnn] });
-      toast('已划句自标，请在右侧完成「R1~R9 归类 + 替换平话 → 对比损失 → 命名」', 'ok');
+      toast('已划句自标，请在右侧完成「语言反常归类 + 替换平话 → 对比损失 → 命名」', 'ok');
     };
 
     const applyModernScreenResult = (rawJsonText) => {
@@ -2196,7 +2196,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       const kindPill = h(
         'span',
         { className: `cn-mod-pill${ann.kind === 'anomaly' ? ' is-amber' : ' is-green'}` },
-        anomObj ? `${anomObj.code} · ${anomObj.name}` : (ann.kind === 'anomaly' ? '语言反常（待归类）' : '妙句（待归类）')
+        anomObj ? (anomObj.label || anomObj.name) : (ann.kind === 'anomaly' ? '语言反常（待归类）' : '妙句（待归类）')
       );
       const highValPill = ann.isHighValue
         ? h('span', { className: 'cn-mod-high-val', 'data-testid': 'cn-mod-high-value' }, '★ 高价值妙句 / 命题偏好')
@@ -2243,8 +2243,8 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         const anomSel = h(
           'select',
           { className: 'select', 'data-testid': 'cn-mod-edit-anom' },
-          h('option', { value: '' }, '选择 9 大语言反常（R1~R9）'),
-          ...READING_ANOMALIES.map((a) => h('option', { value: a.code, selected: ann.anomalyCode === a.code }, `${a.code} · ${a.name}`))
+          h('option', { value: '' }, '选择语言反常类型'),
+          ...READING_ANOMALIES.map((a) => h('option', { value: a.code, selected: ann.anomalyCode === a.code }, a.label || a.name))
         );
         const plainIn = h('textarea', { className: 'textarea', rows: 2, placeholder: '还原法① 替换：普通人会怎么平白地说这句？' }, ann.plainRewrite || '');
         const lossIn = h('textarea', { className: 'textarea', rows: 2, placeholder: '还原法② 对比：换成平话后具体损失了什么？（清点成分 / 承认矛盾 / 全篇比例）' }, ann.lossContrast || ann.comment || '');
@@ -2255,7 +2255,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         bodyBlock = h(
           'div',
           { className: 'stack', style: { gap: '8px' } },
-          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '语言反常类型（R1~R9）'), anomSel),
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '语言反常类型'), anomSel),
           h('label', { className: 'field' }, h('span', { className: 'field-label' }, '① 替换平话（还原法第一步）'), plainIn),
           h('label', { className: 'field' }, h('span', { className: 'field-label' }, '② 对比损失（还原法第二步）'), lossIn),
           h('label', { className: 'field' }, h('span', { className: 'field-label' }, '③ 命名（还原法第三步）'), namingIn),

@@ -577,71 +577,86 @@ const MATH_SUPPORT_MODELS = Object.freeze([
 export const MATH_LEAD_MODELS = Object.freeze(MATH_TOPICS.flatMap((topic) => Array.from(topic.leadModels)));
 
 /* -------------------------------------------------------------------------- */
-/* 语文：现代文 9 反常（搭详拟重句余逻量叙）+ 9 母题与情感色谱 + 阅读十类错因 A~J */
+/* 语文：现代文 9 反常（极简纯中文标签，后台编码 R1~R9 不变）+ 9 母题与情感色谱 + 阅读十类错因 A~J */
 /*      文言文统一三大体裁（biography / argument / narrative）                 */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * 九类语言反常封闭词典。
+ * - `code` 为后台存储 / JSON 协议编码（R1~R9），始终保留；
+ * - `label` / `short` / `name` 统一为极简 4~5 字纯中文标签（不含单字代号与 R1~R9 前缀），
+ *   前端界面只展示 `label`，旧存档 `anomalyCode` 仍按 `code` 读写。
+ */
 export const CHINESE_READING_ANOMALIES = Object.freeze([
   Object.freeze({
     code: 'R1',
-    short: '搭',
-    name: '搭 · 超常搭配',
+    label: '搭配反常',
+    short: '搭配反常',
+    name: '搭配反常',
     note: '词语搭配打破常规语法或语义边界（跨界动宾、修饰语错位、词性活用）',
     anchor: '盯反常动词、修饰语与对象的越界组合（换常规词后是否立刻变平）',
   }),
   Object.freeze({
     code: 'R2',
-    short: '详',
-    name: '详 · 详略反常',
+    label: '详略反常',
+    short: '详略反常',
+    name: '详略反常',
     note: '无关大事一笔带过，微末细节反而慢镜细描或骤然留白',
     anchor: '盯篇幅与事件重要性倒挂处：极细特写或关键处突然省略',
   }),
   Object.freeze({
     code: 'R3',
-    short: '拟',
-    name: '拟 · 拟人拟物与通感',
+    label: '拟人称谓',
+    short: '拟人称谓',
+    name: '拟人称谓',
     note: '赋物以人情意志、化人为物象质感，或视觉听觉触觉跨界通感',
     anchor: '盯非人主体的意志动作、人的物化描写及跨感官词',
   }),
   Object.freeze({
     code: 'R4',
-    short: '重',
-    name: '重 · 刻意重复',
+    label: '重复反常',
+    short: '重复反常',
+    name: '重复反常',
     note: '同一词语、句型、意象或动作不避重复地回环出现，形成节奏或执念',
     anchor: '盯「明明可合并却偏要再说一遍」的叠词、复沓与意象回响',
   }),
   Object.freeze({
     code: 'R5',
-    short: '句',
-    name: '句 · 句式与标点反常',
+    label: '句式反常',
+    short: '句式反常',
+    name: '句式反常',
     note: '长短急缓突变、倒装后置、独词成段，或非常规标点切分呼吸',
     anchor: '盯独词句、超长排句、主谓/定语倒装及破折号/分号/省略号停顿',
   }),
   Object.freeze({
     code: 'R6',
-    short: '余',
-    name: '余 · 看似赘余实有深味',
+    label: '多余动作',
+    short: '多余动作',
+    name: '多余动作',
     note: '字面看似多余啰嗦的闲笔或补注，删掉后情绪温度与潜台词明显流失',
     anchor: '盯「拿掉似乎不影响大意、一删味道全无」的闲笔与自我修正',
   }),
   Object.freeze({
     code: 'R7',
-    short: '逻',
-    name: '逻 · 逻辑与情理反常',
+    label: '逻辑反常',
+    short: '逻辑反常',
+    name: '逻辑反常',
     note: '表层自相矛盾、因果错位或反常情理，折射人物深层心理真实',
     anchor: '盯「却/偏偏/反而/竟然」背后的表层悖论与情感张力',
   }),
   Object.freeze({
     code: 'R8',
-    short: '量',
-    name: '量 · 数量与尺度反常',
+    label: '用词分量',
+    short: '用词分量',
+    name: '用词分量',
     note: '极度夸张/微缩、精确到反常的数字，或量词跨界借用',
     anchor: '盯反常量词、精准零头数字与时空尺度的刻意压缩/放大',
   }),
   Object.freeze({
     code: 'R9',
-    short: '叙',
-    name: '叙 · 叙述视角与时序反常',
+    label: '叙述层反常',
+    short: '叙述层反常',
+    name: '叙述层反常',
     note: '人称切换、有限视角盲区、时序打乱或客观冷笔与热情感的错位',
     anchor: '盯叙述人称跳变、儿童/旁观者限制视角、插叙倒叙及语调突变',
   }),
