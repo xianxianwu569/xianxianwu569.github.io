@@ -1296,36 +1296,6 @@ export function filterClassicalWhiteZoneCorePoints(rawOrCleanText, existingPoint
 
 /* ---------------------- V1.5 现代文全文精读引擎（左文 58% 右注 42%） ---------------------- */
 
-export const DEFAULT_MODERN_ESSAY = Object.freeze({
-  id: 'modern-demo-autumn-lane',
-  title: '《故都的秋》（精读示范节选）',
-  source: '郁达夫 · 散文经典精读',
-  rawText: [
-    '秋天，无论在什么地方的秋天，总是好的；可是啊，北国的秋，却特别地来得清，来得静，来得悲凉。我的不远千里，要从杭州赶上青岛，更要从青岛赶上北平来的理由，也不过想饱尝一尝这“秋”，这故都的秋味。',
-    '在南方每年到了秋天，总要想起陶然亭的芦花，钓鱼台的柳影，西山的虫唱，玉泉的夜月，潭柘寺的钟声。在北平即使不出门去吧，就是在皇城人海之中，租人家一椽破屋来住着，早晨起来，泡一碗浓茶，向院子一坐，你也能看得到很高很高的碧绿的天色，听得到青天下驯鸽的飞声。',
-    '从槐树叶底，朝东细数着一丝一丝漏下来的日光，或在破壁腰中，静对着像喇叭似的牵牛花的蓝朵，自然而然地也能够感觉到十分的秋意。说到了牵牛花，我以为以蓝色或白色者为佳，紫黑色次之，淡红色最下。最好，还要在牵牛花底，叫长着几根疏疏落落的尖细且长的秋草，使作陪衬。',
-    '北国的槐树，也是一种能使人联想起秋来的点缀。像花而又不是花的那一种落蕊，早晨起来，会铺得满地。脚踏上去，声音也没有，气味也没有，只能感出一点点极微细极柔软的触觉。扫街的在树影下一阵扫后，灰土上留下来的一条条扫帚的丝纹，看起来既觉得细腻，又觉得清闲，潜意识下并且还觉得有点儿落寞，古人所说的梧桐一叶而天下知秋的遥想，大约也就在这些深沉的地方。',
-  ].join('\n\n'),
-  annotations: [
-    {
-      id: 'mod-ann-demo-1',
-      quote: '租人家一椽破屋来住着，早晨起来，泡一碗浓茶，向院子一坐',
-      kind: 'anomaly',
-      anomalyCode: 'R2',
-      plainRewrite: '在北平找一间便宜的小屋住下，早上起来喝茶晒太阳。',
-      comment: '「一椽破屋」不嫌其陋，反与「浓茶」「碧绿的天色」并置，以清贫物象反衬闲适自足的故都审美趣味，平话替换后会瞬间丢失文人雅趣与反差张力。',
-    },
-    {
-      id: 'mod-ann-demo-2',
-      quote: '脚踏上去，声音也没有，气味也没有，只能感出一点点极微细极柔软的触觉。',
-      kind: 'gem',
-      anomalyCode: 'R5',
-      plainRewrite: '踩在落下来的槐树花蕊上，很安静也很软。',
-      comment: '先连续否定听觉与嗅觉（「声音也没有，气味也没有」），把全部感官收束到「极微细极柔软的触觉」上，静谧到近乎停滞，正是北国之秋「清、静、悲凉」的质感写照。',
-    },
-  ],
-});
-
 export function loadModernEssays(storage) {
   const store = resolveStorage(storage);
   if (!store) return [];
@@ -1353,20 +1323,8 @@ export function saveModernEssays(essays, storage, { silent = false } = {}) {
 }
 
 export function ensureDefaultModernEssay(storage) {
-  const list = loadModernEssays(storage);
-  if (list.length) return list;
-  const now = Date.now();
-  const essay = {
-    ...DEFAULT_MODERN_ESSAY,
-    paragraphs: DEFAULT_MODERN_ESSAY.rawText.split(/\n+/).map((s) => s.trim()).filter(Boolean),
-    annotations: DEFAULT_MODERN_ESSAY.annotations.map((a) => ({ ...a, createdAt: now })),
-    createdAt: now,
-    updatedAt: now,
-  };
-  // 现代文已彻底取消 7 天复习机制，示范篇目不再推送任何条目至 pauseNotes 复习队列
-  const seeded = [essay];
-  saveModernEssays(seeded, storage, { silent: true });
-  return seeded;
+  // 【零记录正式投入使用】不再自动灌入任何示范篇目：现代文精读库默认空态，由用户显式录入。
+  return loadModernEssays(storage);
 }
 
 export function createModernEssay({ title = '', source = '', rawText = '', annotations = [] } = {}, now = Date.now()) {

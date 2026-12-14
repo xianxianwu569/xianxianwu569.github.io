@@ -233,4 +233,60 @@ await t('clearStoreWithTombstones 未经确认被拒绝', async () => {
   await assert.rejects(() => db.clearStoreWithTombstones('progress'), /二次确认/);
 });
 
+console.log('\n[G] 清空全部学习数据（含云端重置防回弹）');
+await t('resetAllLearningData 未经确认被拒绝', async () => {
+  await assert.rejects(() => db.resetAllLearningData(), /二次确认/, '必须要求二次确认');
+});
+
+await t('确认清空 → 业务表归零 + 全量墓碑 + 保留 API Key/同步配置', async () => {
+  await db.put('problems', { id: 'K1', title: '待清题', updatedAt: 1 });
+  await db.put('cards', { id: 'Kcard', problemId: 'K1', category: 'x' });
+  await db.put('reviews', { problemId: 'K1', round: 1 });
+  localStorage.setItem('siyan.actionLogs.v1', JSON.stringify([{ id: 'a1' }]));
+  localStorage.setItem('bojian.settings.v1', JSON.stringify({ apiKey: 'sk-test' }));
+  localStorage.setItem('siyan.cloudSync.v1', JSON.stringify({ syncKey: 'keep-me' }));
+
+  const stats = await db.resetAllLearningData({ confirmed: true });
+  assert.equal(typeof stats.problems, 'number', '应返回各表清空统计');
+  assert.equal((await db.getAll('problems')).length, 0, '错题库必须归零');
+  assert.equal((await db.getAll('cards')).length, 0, '认知自测本必须归零');
+  assert.equal((await db.getAll('reviews')).length, 0, '复习队列必须归零');
+
+  const tombs = await db.getTombstones();
+  assert.ok(tombs.has('problems:K1'), '清空必须为每条记录写删除墓碑');
+
+  assert.equal(localStorage.getItem('siyan.actionLogs.v1'), null, '失误日志键必须清空');
+  assert.ok(localStorage.getItem('bojian.settings.v1'), 'API Key 配置必须保留');
+  assert.ok(localStorage.getItem('siyan.cloudSync.v1'), '同步口令配置必须保留');
+});
+
+await t('pushResetSnapshot 覆盖推送空快照 + 全量墓碑 + 重置时间戳', async () => {
+  await db.put('problems', { id: 'K2', title: '再清', updatedAt: 1 });
+  await db.resetAllLearningData({ confirmed: true });
+
+  let pushedPayload = null;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('siyan_pull')) return { ok: true, json: async () => [] };
+    if (u.includes('siyan_push')) {
+      pushedPayload = JSON.parse(opts.body).p_payload;
+      return { ok: true, json: async () => '2026-12-14T00:00:00.000Z' };
+    }
+    return { ok: false, json: async () => ({}) };
+  };
+  try {
+    const { pushResetSnapshot } = await import('../src/core/cloud-sync.js');
+    const res = await pushResetSnapshot();
+    assert.equal(res.ok, true);
+    assert.ok(pushedPayload, '必须触发云端覆盖推送');
+    assert.deepEqual(pushedPayload.stores, {}, '云端快照 stores 必须为空');
+    assert.ok(Array.isArray(pushedPayload.deletedIds) && pushedPayload.deletedIds.length > 0, '必须携带全量墓碑防止回弹');
+    assert.ok(Number(pushedPayload.resetAt) > 0, '必须携带重置时间戳');
+    assert.ok(Number(pushedPayload.syncVersion) >= 100000, '重置快照版本号必须足够高以覆盖旧快照');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 console.log(`\n通过 ${pass} 项断言\n`);

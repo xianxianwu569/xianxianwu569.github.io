@@ -492,6 +492,63 @@ export const db = {
     return list.length;
   },
 
+  /**
+   * 【显式清空全部学习与复习数据】（含云端重置防回弹的前置步骤）。
+   * 必须由用户点击设置页危险操作按钮并通过二次确认后调用。
+   *
+   * 行为：
+   * 1. 逐表为每条业务记录写入删除墓碑（唯一删除源）后物理移除，绝不清空 bookPackages
+   *    之外的书本静态资源（full_md_books.json 原图不受影响，下次打开选题会自动重载）；
+   * 2. 清空所有 localStorage 学习键（错题/自录覆盖层/复习进度/自测/语文精读/失误统计），
+   *    但【保留】 settings（API Key）与 cloudSync（同步口令）配置；
+   * 3. 不触发「先拉后推」自动同步——由调用方随后调用 pushResetSnapshot() 覆盖推送空快照。
+   */
+  async resetAllLearningData({ confirmed = false } = {}) {
+    if (!confirmed) {
+      throw new Error('清空全部学习数据必须经过用户二次确认（confirmed: true）');
+    }
+    const stats = {};
+    for (const name of Object.keys(STORES)) {
+      const keyField = KEY_FIELDS[name] || 'id';
+      const list = await this.getAll(name);
+      for (const rec of list) {
+        await this.addTombstone(name, rec?.[keyField]);
+        await this.hardDelete(name, rec?.[keyField]);
+      }
+      stats[name] = list.length;
+    }
+
+    // localStorage 学习数据键（保留 bojian.settings.v1 与 siyan.cloudSync.v1）
+    const LEARNING_LS_KEYS = [
+      'siyan.bankUsagePool.v1',
+      'siyan.actionLogs.v1',
+      'siyan.actionStuck.v1',
+      'siyan_ladder_cleared_v1',
+      'siyan_pp_passed_v1',
+      'siyan.calcCheckins.v1',
+      'siyan-ebooks-v1',
+      'bojian_bank_return_ctx_v1',
+      'bojian_source_bank_overrides_v1',
+      'bojian_chinese_pause_notes_v1',
+      'bojian_chinese_para_notes_v1',
+      'bojian_chinese_layer_cuts_v1',
+      'bojian_chinese_layer_analysis_v1',
+      'bojian_chinese_whitezone_sel_v1',
+      'bojian_chinese_modern_essays_v1',
+    ];
+    for (const k of LEARNING_LS_KEYS) {
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.removeItem(k);
+      } catch { /* ignore */ }
+    }
+
+    bus.emit('db:problems-changed');
+    bus.emit('db:classical-changed');
+    bus.emit('chineseStudy:changed', { kind: 'resetAll' });
+    bus.emit('ledger:changed');
+    return stats;
+  },
+
   /* ==================== 导出 / 导入（只并集，不覆盖） ==================== */
 
   /**

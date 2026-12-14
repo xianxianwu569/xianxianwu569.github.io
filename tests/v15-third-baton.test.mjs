@@ -264,11 +264,11 @@ await test('文言文手动拆层 / 合并上层时，后续层的自定义结�
   assert.equal(loadLayerAnalyses()[`${pid}#l3`], undefined);
 });
 
-await test('现代文默认示范篇目不再推送 7 天 pauseNotes 复习队列，且历史 pauseNotes 兼容接口仍可安全读取/完成', () => {
+await test('现代文精读库默认零记录（不再自动灌入示范篇目）；历史 pauseNotes 兼容接口仍可安全读取/完成', () => {
   localStorage.clear();
   const essays = ensureDefaultModernEssay();
-  assert.ok(essays.length >= 1);
-  assert.equal(loadPauseNotes().length, 0, '现代文默认示范篇目不得再向 7 天 pauseNotes 队列推送条目');
+  assert.equal(essays.length, 0, '生产运行时现代文精读库默认零记录，不得自动灌入示范篇目');
+  assert.equal(loadPauseNotes().length, 0, '现代文精读库不得向 7 天 pauseNotes 队列推送条目');
 
   // 静默兼容历史残留 pauseNotes 数据：仍可安全调用 completeModernNoteReview 不报错
   localStorage.setItem(

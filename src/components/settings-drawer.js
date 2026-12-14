@@ -8,7 +8,7 @@
 import { h } from '../core/dom.js';
 import { settings, MODEL_PRESETS, DEFAULT_BASE_URL } from '../core/settings.js';
 import { db } from '../core/db.js';
-import { getSyncConfig, setSyncConfig, syncNow, pushToCloud, pullFromCloud } from '../core/cloud-sync.js';
+import { getSyncConfig, setSyncConfig, syncNow, pushToCloud, pullFromCloud, pushResetSnapshot } from '../core/cloud-sync.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
 import { openModal } from './modal.js';
@@ -361,6 +361,60 @@ export function openSettingsDrawer() {
     '一键清除本地密钥与缓存'
   );
 
+  const resetAllBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'btn btn-danger btn-sm btn-block',
+      'data-testid': 'reset-all-learning',
+      onClick: () => {
+        openModal({
+          title: '清空全部学习与复习数据？',
+          body: h(
+            'div',
+            { className: 'stack', style: { gap: '10px' } },
+            h(
+              'p',
+              { className: 'muted', style: { fontSize: '14px', lineHeight: 1.7 } },
+              '将彻底清除本机所有错题、自录题、复习进度、认知自测本、语文精读记录与失误统计（模型错题库 / 原题与答案库 / 今日训练 / 复盘统计回到零记录）。'
+            ),
+            h(
+              'p',
+              { className: 'muted', style: { fontSize: '14px', lineHeight: 1.7 } },
+              '若已配置云同步，将同时把「空状态快照 + 全量删除墓碑」覆盖推送到云端，电脑 / iPad / 手机刷新同步后旧数据不会回弹。'
+            ),
+            h(
+              'p',
+              { style: { fontSize: '13px', lineHeight: 1.6, color: 'var(--err)', fontWeight: 700 } },
+              'API Key 与同步口令会保留；书本题库（《经典名题》等 614 原图）不受影响。此操作不可恢复，请确认已备份。'
+            )
+          ),
+          actions: [
+            { label: '取消', variant: 'btn-outline' },
+            {
+              label: '确认清空并重置云端',
+              variant: 'btn-danger',
+              onClick: async () => {
+                try {
+                  const stats = await db.resetAllLearningData({ confirmed: true });
+                  const total = Object.values(stats).reduce((a, n) => a + (Number(n) || 0), 0);
+                  const cloudRes = await pushResetSnapshot();
+                  toast(
+                    `已清空 ${total} 条学习数据${cloudRes.ok ? '，并重置云端快照' : '（云端重置未完成：' + cloudRes.message + '）'}`,
+                    cloudRes.ok ? 'ok' : 'err'
+                  );
+                } catch (err) {
+                  toast(`清空失败：${err?.message || err}`, 'err');
+                }
+              },
+            },
+          ],
+        });
+      },
+    },
+    '清空本地及云端学习数据'
+  );
+
   const scrim = h('div', { className: 'scrim' });
   const drawer = h(
     'aside',
@@ -516,7 +570,13 @@ export function openSettingsDrawer() {
       h(
         'div',
         { style: { marginTop: '20px', paddingTop: '16px', borderTop: '1px dashed var(--line-2)' } },
-        clearBtn
+        h('div', { className: 'field-label', style: { marginBottom: '8px', color: 'var(--err)' } }, '危险操作区'),
+        h(
+          'div',
+          { className: 'stack', style: { gap: '8px' } },
+          resetAllBtn,
+          clearBtn
+        )
       )
     ),
     h('div', { className: 'drawer-foot' }, saveBtn)

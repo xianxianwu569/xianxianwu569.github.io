@@ -131,12 +131,26 @@
 | **V1.8 语文收口 + 手机版同步** | 现代文 7 天复习全链路扫净 + 精读页唯一「录入篇目」入口 + ≤640/390px 三端同步 | `[x]` | WorkBuddy（2026-12-14） | 现代文批注/录入台/调度引擎/训练台/顶栏角标/首页脉搏/复盘统计彻底脱离 7 天复习，旧 `pauseNotes` 静默忽略且不丢批注与【平话还原】；文言文与现代文精读页顶栏各仅 1 个「录入篇目」按钮，点击锁定对应学科并唤起含拍照/传图/贴文字与文档库双来源的智能录入台，当前篇目 AI 初筛仅作内容分析；390px 顶栏省略号、44px 热区、录入台双胶囊并排、盲读整卡遮盖触屏联动与五宫格吸底避让全部同步；**43 套 / 678 项测试断言全绿** |
 | **V1.8.1 模型错题库列表瘦身 + 标题精准定位 + 重复题去重** | 「书名 · 页码 · 题号」标题格式化 + 列表标签精简零剧透 + problemId 去重 | `[x]` | WorkBuddy（2026-12-14） | `mistake-card.js` 新增 `formatMistakeTitle` / `shortBookName` / `isBookSource` 等纯函数：书本题 → `《简称》 P页码 · 第X题`（缺页码优雅降级为 `《简称》 · 第X题`，严禁 `Pundefined`），自录题 → `出处 · 第X题` 或 `自录 · MM月DD日 · 题干前12字`，普通列表卡与置顶经典母题卡统一应用；列表卡标签精简为仅 2~3 枚（模型胶囊 + 精简星级「★N/★N 压轴」 + 「★ 经典母题」或「第7天待测」），彻底移除「检索触发失败」病灶标签、「错路/第一刀」长胶囊与孤立触发词小胶囊（深度诊断收拢至详情页四格解析）；`buildModelIndex` 增加按 problemId 去重，列表条数、左侧模型树计数与「攻克中水位」100% 一致；CSS 标题/母题单行截断保护不挤压右侧按钮；**43 套测试全绿（新增 5 项单测）** |
 | **V1.8.2 四格决策卡默认展开 + 移除通用性自检复选框** | 详情页四格默认全开快速复盘 + 盲测改按钮触发三态联动 + 红绿卡瘦身 + 底部留白避让 | `[x]` | WorkBuddy（2026-12-14） | `detail.js` 引入 `blindSession` 会话标志：进入详情页四格（含 03 红绿核心对比）默认全部直接展开；顶部总控三态联动——默认展开态显示「进入盲测」（点击 4 格全遮 + 逐行接力复位）、盲测未全开显示「全部揭晓（已开 X/4）」、盲测全开显示「退出盲测」恢复常规浏览；盲测会话内单格「重新遮盖」随时可用（含全开态盖回）；彻底移除「03 红绿核心对比」底部「通用性自检」复选框及 `fg-gen-check` 死样式，保留绿框标题「✓ 正确触发路径（通用念头）」轻量提醒，旧数据 `generalizable` 字段经 `normalizeMistakeCard` 静默兼容读取不丢失；`.lib-page` 底部留白升级为 `calc(96px + env(safe-area-inset-bottom))` 避让五宫格吸底导航；**43 套 / 684 项测试全绿（新增 1 项单测 + 6 条断言）** |
+| **V1.9 零记录正式投入使用 + 清空学习数据（含云端重置）** | 生产默认空态（无测试/演示数据）+ 设置页「清空本地及云端学习数据」防回弹 | `[x]` | WorkBuddy（2026-12-14） | `chinese-study.js` 停用 `ensureDefaultModernEssay` 自动灌入并删除硬编码 `DEFAULT_MODERN_ESSAY`（《故都的秋》示范篇目），现代文精读库默认零记录；`study-room.js` 现代文空态新增 `cn-mod-empty-state` 清爽引导（「暂无现代文篇目」+ 录入篇目提示），0 数据下无 NaN / undefined / 报错；`db.js` 新增 `resetAllLearningData({confirmed})`：逐表写墓碑后物理移除全部业务表（problems/images/progress/reviews/cards/notes/pastPapers/passages/classicalPoints/bookPackages/bookQuestions），并清空 15 个 localStorage 学习键（保留 `bojian.settings.v1` API Key 与 `siyan.cloudSync.v1` 同步口令）；`cloud-sync.js` 新增 `pushResetSnapshot()`：唯一「覆盖云端」路径，推送空 stores + 全量墓碑 + `resetAt` 时间戳 + `syncVersion + 100000` 大步推进，确保电脑/iPad/手机刷新同步后旧测试题与旧复习数据不回弹；`settings-drawer.js` 底部新增「危险操作区」+「清空本地及云端学习数据」按钮（二次确认弹窗）；理数错题/文言示范/试卷种子（`seedDemosToDB`/`seedClassicalDemo`/`seedPastPapersToDB`）本无调用点，确认生产启动即 0 记录；书本题库 `full_md_books.json` 与 614 原图零改动；**43 套 / 688 项测试全绿（新增 4 项单测 + 23 条断言）** |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-14 13:19] V1.9 零记录正式投入使用 + 清空学习数据（含云端重置）（WorkBuddy）
+* **改动 1：生产代码清空默认测试/演示数据（零记录启动）**：
+  * 排查确认：理数演示错题 `seedDemosToDB`、文言示范 `seedClassicalDemo`、试卷种子 `seedPastPapersToDB` 均无调用点（未接线），模型错题库 / 认知自测本 / 复习队列 / 失误统计生产启动时本就是 0 记录。
+  * 唯一自动灌入点是 `ensureDefaultModernEssay`：改为不再灌入，直接返回 `loadModernEssays`；同步删除硬编码 `DEFAULT_MODERN_ESSAY`（《故都的秋》示范篇目 + 2 条批注，无任何生产/测试引用）。
+  * `study-room.js` 现代文 `renderModernView` 空态补 `cn-mod-empty-state` 引导（「暂无现代文篇目」+ 点右上角录入篇目提示），顶栏 `titleSwitcher` 仅在 `modernEssays.length > 0` 时渲染，0 数据下无 NaN / undefined / 报错。
+  * 书本题库加载 `seedDemoClassicalBook`（= `ensurePilotMdBooks` 读取 `full_md_books.json`）保留不动，属红线1静态资源就绪，非演示数据。
+* **改动 2：设置页新增「清空本地及云端学习数据」**：
+  * `db.js` 新增 `resetAllLearningData({confirmed})`：遍历 11 张业务表逐条 `addTombstone` + `hardDelete`，并清空 15 个 localStorage 学习键（bankUsagePool/actionLogs/actionStuck/ladder_cleared/pp_passed/calcCheckins/ebooks/return_ctx/source_overrides/pause_notes/para_notes/layer_cuts/layer_analysis/whitezone/modern_essays）；保留 `bojian.settings.v1`（API Key）与 `siyan.cloudSync.v1`（同步口令）。
+  * `cloud-sync.js` 新增 `pushResetSnapshot()`：唯一允许覆盖云端的路径，构造空 `stores` + 全量 `deletedIds`（墓碑）+ `resetAt` + `syncVersion = max(cloud,local)+100000`，直接 `siyan_push` 覆盖，确保其他设备 Pull 后 `importAll` 按墓碑过滤旧数据（防回弹）。
+  * `settings-drawer.js` 底部新增「危险操作区」：`reset-all-learning` 按钮 + 二次确认弹窗（说明清空范围、云端重置、保留 API Key/同步口令、书本题库不受影响），确认后依次 `resetAllLearningData` → `pushResetSnapshot` → toast。
+* **测试**：更新 `v15-third-baton` / `v16-chinese-ui-refactor` 两条依赖旧 `ensureDefaultModernEssay` 非空行为的断言为「默认零记录」；`db-ironlaw` 新增 [G] 3 项（resetAllLearningData 需二次确认 / 清空归零 + 全量墓碑 + 保留配置 / pushResetSnapshot 覆盖推送空快照 + 墓碑 + resetAt + 高版本号）；`v16-chinese-ui-refactor` 新增空态引导 + 清空按钮静态断言。`node --test tests/*.test.mjs` → **43 套 / 688 项全绿**，源码 assert 调用 **2189** 处（原 2166）。
+* **红线复核**：`full_md_books.json` SHA256 未变、614 张原图未动、`merge.js` 零改动；理数两级模型目录树与文言 6 大母模框架未动。预览服务 `http://127.0.0.1:8081/` 返回 200。
 
 ### [2026-12-14 13:11] V1.8.2 四格决策卡默认展开 + 移除通用性自检复选框（WorkBuddy）
 * **改动 1：四格默认直接展开，盲测改按钮触发**：

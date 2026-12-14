@@ -216,11 +216,11 @@ await test('现代文精读室与智能录入台已彻底移除 7 天复盘控�
   assert.equal(trainSrc.includes('loadPauseNotes'), false, '今日训练台不得读取现代文 7 天 pauseNotes');
 });
 
-await test('现代文默认篇目与新建篇目不推入 7 天队列；旧本地残留 7 天标记静默兼容且角标计数为 0', () => {
+await test('现代文精读库默认零记录、新建篇目不推 7 天队列；旧本地残留 7 天标记静默兼容且角标计数为 0', () => {
   localStorage.clear();
   const seeded = ensureDefaultModernEssay();
-  assert.equal(seeded.length, 1);
-  assert.equal(loadPauseNotes().length, 0, '初始化现代文示范篇目不得向 7 天队列写入任何记录');
+  assert.equal(seeded.length, 0, '生产运行时现代文精读库默认零记录，不再自动灌入示范篇目');
+  assert.equal(loadPauseNotes().length, 0, '初始化不得向 7 天队列写入任何记录');
 
   const created = createModernEssay({
     title: '荷塘月色节选',
@@ -270,6 +270,25 @@ await test('现代文默认篇目与新建篇目不推入 7 天队列；旧本�
   assert.equal(part.dueModernNotes.length, 0, '训练台队列不得产出任何现代文 7 天到期项');
   assert.equal(part.counts.chinese, 0);
   assert.equal(part.counts.chineseDue, 0);
+});
+
+await test('现代文零记录空态引导 + 设置页「清空全部学习数据」危险按钮就位', () => {
+  const srSrc = read('src/views/read/study-room.js');
+  const settingsSrc = read('src/components/settings-drawer.js');
+  const dbSrc = read('src/core/db.js');
+  const syncSrc = read('src/core/cloud-sync.js');
+
+  // 改动 1：现代文精读库默认零记录，空态有清爽引导、不报错
+  assert.ok(srSrc.includes('cn-mod-empty-state'), '现代文空态必须提供专用引导容器');
+  assert.ok(srSrc.includes('暂无现代文篇目') && srSrc.includes('录入篇目'), '现代文空态必须有录入引导文案');
+
+  // 改动 2：设置抽屉危险操作区提供「清空本地及云端学习数据」按钮（二次确认）
+  assert.ok(settingsSrc.includes('reset-all-learning'), '设置抽屉必须提供清空全部学习数据的按钮');
+  assert.ok(settingsSrc.includes('清空本地及云端学习数据'), '清空按钮文案必须明确');
+  assert.ok(settingsSrc.includes('pushResetSnapshot'), '清空必须联动云端重置');
+  assert.ok(dbSrc.includes('resetAllLearningData'), 'db 必须提供 resetAllLearningData 清空接口');
+  assert.ok(dbSrc.includes('confirmed: true'), '清空接口必须要求二次确认');
+  assert.ok(syncSrc.includes('resetAt'), '云端重置快照必须携带重置时间戳');
 });
 
 await test('现代文反常识/妙句彻底剥离当天快刷与全部复习队列，旧 pauseNotes 静默忽略', () => {

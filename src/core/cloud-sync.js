@@ -251,6 +251,64 @@ export async function syncNow() {
   });
 }
 
+/**
+ * 【用户显式清空学习数据后的云端重置】覆盖推送一个「空状态快照 + 全量墓碑 + 重置时间戳」，
+ * 确保电脑 / iPad / 手机刷新同步后，旧测试题与旧复习数据不会再次回弹。
+ *
+ * 说明：本函数是唯一允许「覆盖云端」的路径，只服务于「用户二次确认清空全部学习数据」；
+ * 日常 Push 仍走 pushToCloud() 的「先拉后推并集合并」，绝不覆盖。
+ */
+export async function pushResetSnapshot() {
+  const key = getKey();
+  if (key.length < 4) {
+    return { ok: false, message: '同步口令至少需要 4 个字符' };
+  }
+  if (syncing) return { ok: false, message: '正在同步中…' };
+  syncing = true;
+  try {
+    const row = await fetchCloudRow(key);
+    const cloudVer = row ? rowVersion(row) : 0;
+    const localVer = Number(getSyncConfig().lastVersion || 0);
+
+    // 本地已清空：exportAll 导出即「空 stores + 全量墓碑」
+    const dump = await db.exportAll({ includeTombstones: true });
+    dump.stores = {};
+    dump.ebooks = [];
+    dump.bankUsagePool = {};
+    dump.actionLogs = [];
+    dump.modernEssays = [];
+    dump.pauseNotes = [];
+    dump.classicalLayerCuts = {};
+    dump.classicalLayerAnalyses = {};
+    dump.classicalWhiteZoneSelections = {};
+    dump.calcCheckins = [];
+    dump.resetAt = Date.now();
+    // 大步推进版本号，保证重置快照在任意设备上都判为「最新」，覆盖旧快照
+    dump.syncVersion = Math.max(cloudVer, localVer) + 100000;
+
+    const updatedAt = await callRpc('siyan_push', { p_key: key, p_payload: dump }, 15000);
+    const ts = typeof updatedAt === 'string' ? updatedAt : new Date().toISOString();
+    setSyncConfig({
+      lastSyncedAt: ts,
+      lastVersion: dump.syncVersion,
+      lastStatus: '已清空并重置云端快照',
+    });
+    return {
+      ok: true,
+      action: 'reset',
+      version: dump.syncVersion,
+      updatedAt: ts,
+      message: '本地与云端学习数据已清空重置，其他设备同步后不会回弹',
+    };
+  } catch (err) {
+    const msg = err?.name === 'AbortError' ? '重置云端超时' : (err?.message || String(err));
+    setSyncConfig({ lastStatus: `云端重置失败：${msg}` });
+    return { ok: false, message: msg };
+  } finally {
+    syncing = false;
+  }
+}
+
 /** 串行化执行同步，避免多个触发源并发撞车 */
 function enqueueSync(fn) {
   syncChain = syncChain.then(fn, fn).catch(() => {});

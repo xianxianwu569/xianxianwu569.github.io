@@ -1720,7 +1720,18 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     renderStudyTopHeader();
 
     const essay = currentEssay();
-    if (!essay) return;
+    if (!essay) {
+      // 现代文零记录空态：清爽引导，不报错、无 NaN / undefined
+      content.appendChild(
+        h(
+          'div',
+          { className: 'card empty-card cn-mod-empty', 'data-testid': 'cn-mod-empty-state' },
+          h('h2', null, '暂无现代文篇目'),
+          h('p', null, '点击右上角「录入篇目」，粘贴整篇现代文开始精读与批注。')
+        )
+      );
+      return;
+    }
 
     const saveEssayAndRender = (nextEssay) => {
       modernEssays = upsertModernEssay({ ...nextEssay, updatedAt: Date.now() });
