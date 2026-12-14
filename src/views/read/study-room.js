@@ -1103,7 +1103,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-amber' }), '分论点'),
       h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-sand' }), '论据'),
       h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-violet' }), '论证方法'),
-      h('span', { className: 'cn-hl-legend-item is-blue' }, h('i', { className: 'cn-hl-dot is-blue' }), '逻辑词')
+      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-blue' }), '逻辑词')
     );
 
     const proseBody = h('div', { className: 'cn-prose-list', 'data-testid': 'cn-prose-list' });
