@@ -136,12 +136,49 @@
 | **V2.0 Batch 1（底层排毒 + 权威词典统一 + Day 0/1 调度边界修复）** | 彻底清除四科本地伪智能/静默降级造假 + 唯一封闭词典 V2.0 + Day 0/1 调度边界与单卡墓碑删除 | `[x]` | Antigravity（2026-12-14） | **① 全仓排毒**：清除文言文全部本地造假脚本（虚词充实词、37 词硬表凑 5 条、段序写死结构标签、通用正则涂色、位置标题、取模骨架、硬连假结构网图、截首尾句骨像、默认 M2），无精读数据时呈现清爽空态并引导 AI/免 API 精读；删除现代文 `suggestModernHighlightsLocal` 与「本地快速初筛」按钮，AI 无 Key/失败时直开「免 API 助手」；清除物理/数学假第一刀、内置示例假卡、写死 checklist、万能假陷阱、假工具箱（代价中/5行止损）、拿结论充白送条件/标题充事件点、12 类关键词猜模型（统一封闭词典无归类标「待归类」）及占位白板假标签；通用预设动图加明确角标「通用原理示意（参数非本题）」。**② V2.0 唯一词典**（`taxonomy-dictionary.js`）：物理补齐 25+1 按角色分组（6 核心主角 / 4 高频接口大卡 / 3 独立小题 / 4 小卡接口 / 8 实验与专题 / 1 无模型题含 3 子家族）及 P1~P4 中文卡点；数学独立五格归因（知识/运算10故障/审题/书写/检索）彻底解耦 P1~P4，全仓含 `mistake-remedy.js` 接入「粗心/马虎/大意/没看清」禁词拦截；语文补齐现代文 9 反常（搭详拟重句余逻量叙）+ 9 母题 + 情感色谱，纠偏为现代文阅读十类错因 A~J，文言统一三大体裁（`biography / argument / narrative`）。**③ Day 0/1 边界与单卡删除**：Day 0 A 类概念卡与文言考点仅进当天快刷、第 1 轮严格 +1 天且绝不进当天 4 轮；Day 0 B 类错题仅建档、第 1 轮严格 +1 天；`review-backfill.js` 启动自动幂等纠偏旧 Day 0 记录；认知自测本与 4 轮卡片新增单卡「删除」按钮（写墓碑防回弹）。新增 `tests/v20-batch1-detox.test.mjs`（11 项），**45 套测试 100% 全绿**（暂未 push，待三批全部完成后按指令推送） |
 | **V2.0 Batch 2（语文内核重铸）** | 文言文三体裁反套路 AI 精读 + 动态语义有向图 + 弹性层卡；现代文 R1~R9 + 孙绍振三步还原 + 好反常三判据 + 9 母题情感色谱 + 阅读十类错因 A~J | `[x]` | Antigravity（2026-12-14） | **① 文言文重构**：收编合并 `classical.js:buildClassicalPrompt` 与 `chinese-study.js:buildClassicalCapturePrompt` 为唯一三体裁反套路 Prompt（强制 `biography/argument/narrative`、内置 9 项空洞套话黑名单、明文禁抽人名/地名/年号/官职单字并要求语境义、严格输出 `genre/summary/flowChain/layers/argumentGraph/points`）；淘汰写死的 3 张分叉/汇聚 SVG（`buildTreeForkSvg` 等），在 `chinese-study.js` 实现基于 `argumentGraph` 的 Kahn 拓扑动态有向图 SVG（`buildDirectedArgumentGraphSvg`，带箭头与真实语义关系标签「因果/转折/递进/对比/并列/映衬/伏笔」及节点点击定位段落），无图时展示清爽空态；右侧每层卡片按 `aiLayer` 弹性渲染，`hooks`/`pitfalls` 为空/null 直接隐藏不留空壳占位，完全兼容旧文言存档。**② 现代文重构**：`modernEssays.annotations` 升级为 V2.0 结构化细读卡（`R1~R9` + 孙绍振三步 `plainRewrite → lossContrast → naming` + 好反常三判据 `threeCriteriaCheck` 满 ≥2 项标 `★ 高价值妙句 / 命题偏好` + 兼容旧 `comment`）；重写 `buildModernPreScreenPrompt` 注入 R1~R9、9 大母题、情感色谱（明文禁答「热爱自然」）、三步法、三判据、命题偏好三检及 7 项套话黑名单，新增 `parseModernScreenJson`（兼容 V2.0 对象与旧版数组）；精读室顶部落地「母题判定 + 情感色谱预警条」与「盲读先划句 → 对照 AI 覆盖率条」，底部接入「现代文阅读十类错因 A~J」记录与全库统计；录入台 `quick-capture-modal.js` 同步落盘 `argumentGraph`/`layers`/`theme`/`emotionSpectrum` 并清除旧「本地初筛」文案。新增 `tests/v20-batch2-chinese-core.test.mjs`（9 项），同步 1 处已淘汰 `buildTreeForkSvg` 静态断言，**46 套测试 100% 全绿** |
 | **V2.0 Batch 3（物理与数学双引擎分家重铸 & 全量上线）** | 物理 4 工程字段 + 数学 5 工程字段彻底分家 + 原生四格卡 + 按学科真实归因统计 + 缓存刷新与推送 | `[x]` | Antigravity（2026-12-14） | **① 物理专属引擎**：独立 `buildPhysicsDiagPrompt` / `buildPhysicsFiveStepPrompt` / `prompts.js` 物理规则，绑定 25+1 封闭词典区分主配角与无模型题 3 子家族，强制输出 `freeConditions[]`（白送默认条件）、`interfaceCoupling`（主配角衔接传递量/时间对齐）、`processSegments[]`（事件点切分+所求倒推+一段一定律）与 `faultCode`（P1~P4），严禁第一刀填「牛顿定律/能量守恒/受力分析」等章节泛词（`isVaguePhysicsFirstBlade` + 清理 `workbook.js` 泛词示例）。**② 数学专属引擎**：独立 `buildMathDiagPrompt` / `buildMathFiveStepPrompt` / `prompts.js` 数学规则，彻底剔除物理 P1~P4 与主角模型外壳，落实五格归因表（知识/10类运算故障/审题12+6最贵限定词/书写5类/检索2类，禁「粗心」）与 5 工程字段（`conditionTrace[]` 含未用条件即锚点、`triggerEntry` 活工具箱三列、`decisionGap` 前向换刀决策链明文禁「注意到」、`verifyAction` 10秒固定验算动作），同步写通 `mathBook` 并 100% 兼容旧错题。**③ 详情页原生四格分家与复盘统计**：`detail.js` 落地物理专属四格与数学原生四格（含编辑态分家与校验）；`weakness-stats.js` 新增 `buildSubjectAttributionStats` 并接入 `model-bank.js`「复盘统计」按学科三签切分（物理 P1~P4 + 25+1 / 数学五格 + 10类运算故障本月第 N 次 + 10秒验算小卡纸 / 现代文 A~J + R1~R9 覆盖盲区）。新增 `tests/v20-batch3-science-split.test.mjs`（7 项），刷新静态缓存版本，**47 套测试 / 2738 处断言 100% 全绿，V2.0 三批全量上线推送** |
+| **V2.0.1 逐行遮罩接力滚动不跳顶** | 遮罩行 / 「再放开一行线索 →」点击只做局部 DOM 更新 + 全量重绘滚动守护 | `[x]` | WorkBuddy（2026-12-14） | **根因**：`detail.js` 的接力揭晓调用 `renderFourGrid()` → `clear(fourGridHost)` 把承载四格卡 + 接力区 + 踩坑附例的宿主整块清空，文档高度瞬时塌陷，浏览器把 `scrollTop` 夹到 0，用户每点开一行都要重新下滑（Chrome 实测：清空瞬间 scrollY 900 → 0）。**① 局部 DOM 更新**：新增 `updateRelayUI()`，只改 `已揭晓 X/Y 行`、`li[data-step-idx]` 的 `is-open/is-masked` 类与正文/遮罩节点（`replaceWith`）、`[data-testid="fg-relay-actions"]` 按钮组，**不重建 `fourGridHost`**；接力行与三个按钮统一走 `applyRelayAction()`，补齐 `e.preventDefault()` + `e.stopPropagation()`；遮罩行点击改为按实时 `relay.isStepVisible(idx)` 判定（局部更新不重建节点，闭包会过期）。**② 全量重绘兜底**：新建 `src/core/scroll-guard.js`（`captureScrollState` / `restoreScrollState` / `preserveScroll`），快照 `window.scrollY` 与 `.app-main`/`main`/`.modal` 等外层容器 `scrollTop`，重绘后 `behavior: 'instant'` 无动画精准回位，并在 `requestAnimationFrame` 再兜一次；`renderFourGrid` 包裹 `preserveScroll(renderFourGridInner)`，**全仓 src 已无 `scrollTo(0, 0)`**。**③ 训练台同步**：`train/index.js` 两处 `drawInteractive` 同样包裹滚动守护，线索按钮补 `preventDefault/stopPropagation`。**验证**：新增 `tests/relay-scroll-guard.test.mjs`（14 项：快照/回位/无副作用/异常守护/连续三次局部更新零滚动调用/揭晓计数联动/组件接线静态回归），Chrome headless 实测「无守护 900→0、有守护 900→900、连续三次 900 不动、`behavior:'instant'` 支持」；`node --test tests/*.test.mjs` **48 套 / 0 失败**；缓存 `detail.js?v=22`、`train/index.js?v=23`；红线：`full_md_books.json`、614 原图、`merge.js` 零改动 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-14 16:30] V2.0.1 逐行遮罩接力滚动不跳顶（WorkBuddy）
+
+**问题**：在「逐行遮罩接力揭晓」区点击任意一行磨砂遮罩或「再放开一行线索 →」，页面滚动条瞬间跳回顶部。
+
+**根因（已用 Chrome 复现）**：
+- `detail.js` 的接力行 / 按钮回调都写成 `relay.revealNext(); renderFourGrid();`；
+- `renderFourGrid()` 第一行就是 `clear(fourGridHost)`，而该宿主承载着**四格决策卡 + 接力区 + 踩坑附例**整块内容；
+- 清空的瞬间文档高度塌陷，浏览器把 `scrollTop` 夹到 0（实测清空前 `scrollY=900`，清空后 `=0`），随后重建内容也不会自动回到原位置。
+
+**改动 1：`src/views/library/detail.js` 改为局部 DOM 更新（首选方案）**
+- 新增 `updateRelayUI()`：只更新
+  - `.fg-relay-stat` 的 `已揭晓 X/Y 行`；
+  - `li[data-step-idx]` 的 `is-open / is-masked` 类、`data-masked`、`role/tabindex/aria-label`，并把 `.fg-relay-text` ↔ `.fg-relay-veil` 用 `replaceWith` 就地替换；
+  - `[data-testid="fg-relay-actions"]` 内的按钮组（`clear` + 重新 append `relayActionNodes()`）；
+  - **完全不碰 `fourGridHost` 本身**，因此文档高度与滚动锚点全程不变。
+- 新增 `relayStatLabel()` / `relayVeilHint(idx)` / `relayActionNodes()` 复用于首渲染与局部更新，避免两套文案漂移。
+- 新增统一事件入口 `applyRelayAction(mutate, okMsg)`：`e.preventDefault()` + `e.stopPropagation()` → 改状态 → `updateRelayUI()`，杜绝 `<a href="#">` / 父级容器触发的默认跳顶。
+- 遮罩行 `onClick/onKeydown` 改为**按实时状态**判定 `relay.isStepVisible(idx)`：局部更新不重建节点，闭包里捕获的 `visible` 会过期，否则已揭晓行再点会继续多放一行。
+- 四格 `cellMask` / `cellRemask` 也补了 `preventDefault/stopPropagation`。
+
+**改动 2：新建 `src/core/scroll-guard.js`（兜底保护）**
+- `captureScrollState(win, doc)`：快照 `window.scrollY/scrollX` + `scrollingElement/documentElement/body` + `main/.app-main/.page-scroll/.detail-scroll/.modal/.qc-modal-body` 等外层容器的 `scrollTop/scrollLeft`；
+- `restoreScrollState(state, win, doc)`：仅当偏差 > 1px 才写回，优先 `scrollTo({ top, left, behavior: 'instant' })`（老浏览器 `catch` 回落两参数签名），**永不 `scrollTo(0, 0)`**；
+- `preserveScroll(mutate, {win, doc, raf})`：快照 → 重绘（`finally` 保证异常也回位）→ 同步回位 → `requestAnimationFrame` 再兜一次。
+- `renderFourGrid()` 改为 `preserveScroll(() => renderFourGridInner())`，原逻辑下沉为 `renderFourGridInner()` —— 四格卡揭晓 / 编辑保存 / 盲测总控等其它全量重绘路径一并获得守护。
+
+**改动 3：`src/views/train/index.js` 训练台同步**
+- 两处 `drawInteractive()`（裸题快辨自由混排、4 轮复习盲测）均改为 `preserveScroll(drawInteractiveInner)`；
+- 「卡壳 · 放开第 N 行线索」按钮补 `preventDefault/stopPropagation`。
+
+**验证**
+- 新增 `tests/relay-scroll-guard.test.mjs`（14 项断言）：快照记录、清空后 instant 精准回位且无 `scrollTo(0,0)`、无变化零滚动调用、`finally` 异常守护、连续三次局部更新零滚动调用、`revealNext` 计数 1/3→2/3→3/3 与 `resetSteps` 归零、详情页接力行走 `updateRelayUI` 不走 `renderFourGrid`、`renderFourGrid` 包裹 `preserveScroll`、训练台两处守护、全仓无 `scrollTo(0, 0)`。
+- Chrome headless 实测（600×900）：无守护 `900 → 0`（复现缺陷）；有守护（清空 + 同步重建）`900 → 900`；连续三次局部更新后仍 `900`；`behavior: 'instant'` 支持。
+- `node --test tests/*.test.mjs` → **48 套 / 0 失败**。
+- 缓存号：`detail.js?v=22`、`train/index.js?v=23`（`main.js`）。红线：`full_md_books.json` SHA256 未变、614 张原图与 `merge.js` 零改动。
 
 ### [2026-12-14 16:12] V2.0 Batch 3（物理与数学双引擎分家重铸 & V2.0 全量上线）（Antigravity）
 * **改动 1：彻底拆分物理版与数学版 AI 诊断 / 五步深析 / 解题 Prompt 与数据结构**

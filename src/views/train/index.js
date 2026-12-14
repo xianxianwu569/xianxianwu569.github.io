@@ -7,6 +7,7 @@
  * 4. `action`      — 动作特训（审题转译 | 首步破题 | 单点连击 + A4 2×3 画图纸 | 坑点狙击）
  */
 import { h, clear } from '../../core/dom.js';
+import { preserveScroll } from '../../core/scroll-guard.js';
 import { db } from '../../core/db.js';
 import { bus } from '../../core/bus.js';
 import { settings } from '../../core/settings.js';
@@ -924,7 +925,16 @@ export async function renderTrainView(rootEl, routeParams = {}) {
       const revealHost = h('div', { className: 'tr-reveal-host' });
       const actionBar = h('div', { className: 'tr-exam-actions' });
 
+      /**
+       * 局部重绘「线索区 / 揭晓区 / 操作条」。
+       * 清空宿主会让文档高度瞬时塌陷、浏览器把 scrollTop 夹到 0，
+       * 故用 preserveScroll 在绘制前后无动画精准回位，点开线索视口不跳顶。
+       */
       function drawInteractive() {
+        preserveScroll(drawInteractiveInner);
+      }
+
+      function drawInteractiveInner() {
         clear(clueHost);
         clear(revealHost);
         clear(actionBar);
@@ -942,7 +952,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
         if (!revealed) {
           const hasMore = !relay.allRevealed && meta.relaySteps.length > 0;
           actionBar.appendChild(
-            h('button', { type: 'button', className: 'btn btn-outline tr-big-btn', disabled: !hasMore, onClick: () => { relay.revealNext(); drawInteractive(); } }, hasMore ? `卡壳 · 放开第 ${relay.revealedCount + 1} 行线索` : '线索已全部放开')
+            h('button', { type: 'button', className: 'btn btn-outline tr-big-btn', disabled: !hasMore, onClick: (e) => { if (e) { e.preventDefault?.(); e.stopPropagation?.(); } relay.revealNext(); drawInteractive(); } }, hasMore ? `卡壳 · 放开第 ${relay.revealedCount + 1} 行线索` : '线索已全部放开')
           );
           actionBar.appendChild(
             h('button', { type: 'button', className: 'btn btn-primary tr-big-btn', onClick: () => { revealed = true; stopTimer(); drawInteractive(); } }, '想好了 · 揭晓双链核对')
@@ -1137,7 +1147,14 @@ export async function renderTrainView(rootEl, routeParams = {}) {
         renderItem();
       };
 
+      /**
+       * 局部重绘「线索区 / 操作条 / 揭晓区」，同上做滚动位置守护。
+       */
       function drawInteractive() {
+        preserveScroll(drawInteractiveInner);
+      }
+
+      function drawInteractiveInner() {
         clear(clueHost);
         clear(actionBar);
         clear(revealHost);
@@ -1164,7 +1181,11 @@ export async function renderTrainView(rootEl, routeParams = {}) {
                 className: 'btn btn-outline tr-big-btn',
                 'data-testid': 'blind-clue-btn',
                 disabled: !hasMore,
-                onClick: () => {
+                onClick: (e) => {
+                  if (e) {
+                    e.preventDefault?.();
+                    e.stopPropagation?.();
+                  }
                   relay.revealNext();
                   drawInteractive();
                 },

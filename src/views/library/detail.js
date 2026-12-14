@@ -9,6 +9,7 @@
  * - 原始文件留档 / OCR 折叠 / A4 打印 / 导出离线 HTML
  */
 import { h, clear, uid, stripLeadingQuestionIndex } from '../../core/dom.js';
+import { preserveScroll } from '../../core/scroll-guard.js';
 import { splitStemSourceQuote, filterRealSubQuestions } from '../../core/text-clean.js';
 import { getReservePool } from '../../core/reserve-bank.js';
 import { resolveProblemStemImages } from '../../core/image-resolver.js';
@@ -290,7 +291,148 @@ export async function renderProblemDetailView(rootEl, { id }) {
 
   const fourGridHost = h('div', { className: 'fg-host', 'data-testid': 'four-grid-host' });
 
+  /* ==================== 逐行遮罩接力：局部 DOM 更新（不整页重绘，杜绝滚动跳顶） ==================== */
+
+  /** 接力统计文案：`已揭晓 X/Y 行` */
+  function relayStatLabel() {
+    return `已揭晓 ${relay.revealedCount}/${relay.total} 行`;
+  }
+
+  /** 遮罩行提示文案：下一行高亮引导，其余按序提示 */
+  function relayVeilHint(idx) {
+    return idx === relay.revealedCount ? '磨砂遮罩 · 点整行放开本行线索' : '磨砂遮罩 · 点整行按序放开下一行线索';
+  }
+
+  /**
+   * 点击接力按钮 / 遮罩行时统一入口：
+   * 阻止默认行为与冒泡（防 `<a href="#">` 或父级容器触发跳顶）→ 只改状态 → 只做局部 DOM 更新。
+   */
+  function applyRelayAction(mutate, okMsg) {
+    return (e) => {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      mutate();
+      updateRelayUI();
+      if (okMsg) toast(okMsg, 'ok');
+    };
+  }
+
+  /** 接力区操作按钮组（随揭晓进度实时变化，供首次渲染与局部更新复用） */
+  function relayActionNodes() {
+    const nodes = [];
+    if (relay.revealedCount > 0) {
+      nodes.push(
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'btn btn-ghost btn-sm',
+            'data-testid': 'relay-reset-btn',
+            onClick: applyRelayAction(() => relay.resetSteps()),
+          },
+          '重新遮罩'
+        )
+      );
+    }
+    if (!relay.allRevealed) {
+      nodes.push(
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'btn btn-outline btn-sm',
+            'data-testid': 'relay-next-btn',
+            onClick: applyRelayAction(() => relay.revealNext()),
+          },
+          '再放开一行线索 →'
+        )
+      );
+      nodes.push(
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'btn btn-primary btn-sm',
+            'data-testid': 'relay-reveal-all-btn',
+            onClick: applyRelayAction(() => relay.revealAll(), '全解已展开，对照检查你的推演链条吧！'),
+          },
+          '✓ 我自己推通了 · 核对全解'
+        )
+      );
+    } else {
+      nodes.push(h('span', { className: 'fg-relay-done' }, '✓ 已核对全解'));
+    }
+    return nodes;
+  }
+
+  /**
+   * 只更新接力区的已揭晓计数、行状态 / 内容与按钮，**不重建 fourGridHost**。
+   * 这样点击遮罩时文档高度与滚动锚点完全不变，视口纹丝不动。
+   */
+  function updateRelayUI() {
+    const panel = fourGridHost && typeof fourGridHost.querySelector === 'function'
+      ? fourGridHost.querySelector('[data-testid="fg-cell-relay"]')
+      : null;
+    if (!panel) {
+      // 接力区尚未渲染（如编辑态）→ 退回带滚动守护的全量重绘
+      renderFourGrid();
+      return;
+    }
+
+    const stat = panel.querySelector('.fg-relay-stat');
+    if (stat) stat.textContent = relayStatLabel();
+
+    const rows = panel.querySelectorAll('.fg-relay-row');
+    for (const li of rows) {
+      const idx = Number(li.getAttribute('data-step-idx'));
+      if (!Number.isFinite(idx)) continue;
+      const visible = relay.isStepVisible(idx);
+      const maskedNow = li.getAttribute('data-masked') === 'true';
+
+      if (visible !== !maskedNow) {
+        li.className = `fg-relay-row${visible ? ' is-open' : ' is-masked'}`;
+        li.setAttribute('data-masked', String(!visible));
+        if (visible) {
+          li.removeAttribute('role');
+          li.removeAttribute('tabindex');
+          li.removeAttribute('aria-label');
+        } else {
+          li.setAttribute('role', 'button');
+          li.setAttribute('tabindex', '0');
+          li.setAttribute('aria-label', `揭晓第 ${idx + 1} 行线索`);
+        }
+        const body = li.querySelector('.fg-relay-text, .fg-relay-veil');
+        const next = visible
+          ? h('div', { className: 'fg-relay-text', html: renderFormulaHtml(card.relaySteps[idx] || '') })
+          : h('div', { className: 'fg-relay-veil' }, relayVeilHint(idx));
+        if (body && typeof body.replaceWith === 'function') body.replaceWith(next);
+        else li.appendChild(next);
+      } else if (!visible) {
+        const veil = li.querySelector('.fg-relay-veil');
+        const hint = relayVeilHint(idx);
+        if (veil && veil.textContent !== hint) veil.textContent = hint;
+      }
+    }
+
+    const actions = panel.querySelector('[data-testid="fg-relay-actions"]');
+    if (actions) {
+      clear(actions);
+      for (const node of relayActionNodes()) if (node) actions.appendChild(node);
+    }
+  }
+
+  /**
+   * 全量重绘四格卡 + 接力区（兜底路径）。
+   * ⚠️ `clear(fourGridHost)` 会让承载大量内容的宿主瞬时清空、文档高度塌陷，
+   * 浏览器随即把 scrollTop 夹到 0 —— 这就是「点开一行线索就跳回顶部」的根因。
+   * 因此在重绘前快照 window.scrollY 与外层滚动容器 scrollTop，绘制完成立即
+   * `behavior: 'instant'` 精准回位，绝不调用 scrollTo(0, 0)。
+   */
   function renderFourGrid() {
+    preserveScroll(() => renderFourGridInner());
+  }
+
+  function renderFourGridInner() {
     clear(fourGridHost);
     card = normalizeMistakeCard(rec);
 
@@ -664,7 +806,9 @@ export async function renderProblemDetailView(rootEl, { id }) {
           className: 'fg-blind-mask',
           'data-testid': `fg-mask-${key}`,
           title: '点击揭晓本格',
-          onClick: () => {
+          onClick: (e) => {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
             relay.revealCell(key);
             renderFourGrid();
           },
@@ -679,7 +823,9 @@ export async function renderProblemDetailView(rootEl, { id }) {
               type: 'button',
               className: 'fg-remask-btn',
               'data-testid': `fg-remask-${key}`,
-              onClick: () => {
+              onClick: (e) => {
+                if (e && typeof e.preventDefault === 'function') e.preventDefault();
+                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
                 relay.maskCell(key);
                 renderFourGrid();
               },
@@ -1061,32 +1207,11 @@ export async function renderProblemDetailView(rootEl, { id }) {
       h(
         'div',
         { className: 'fg-cell-head fg-relay-head' },
-        h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '接力'), h('strong', null, '逐行遮罩接力揭晓'), h('span', { className: 'fg-relay-stat' }, `已揭晓 ${relay.revealedCount}/${relay.total} 行`)),
+        h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '接力'), h('strong', null, '逐行遮罩接力揭晓'), h('span', { className: 'fg-relay-stat', 'data-testid': 'fg-relay-stat' }, relayStatLabel())),
         h(
           'div',
-          { className: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
-          relay.revealedCount > 0
-            ? h('button', { type: 'button', className: 'btn btn-ghost btn-sm', 'data-testid': 'relay-reset-btn', onClick: () => { relay.resetSteps(); renderFourGrid(); } }, '重新遮罩')
-            : null,
-          !relay.allRevealed
-            ? h('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'relay-next-btn', onClick: () => { relay.revealNext(); renderFourGrid(); } }, '再放开一行线索 →')
-            : null,
-          !relay.allRevealed
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'btn btn-primary btn-sm',
-                  'data-testid': 'relay-reveal-all-btn',
-                  onClick: () => {
-                    relay.revealAll();
-                    renderFourGrid();
-                    toast('全解已展开，对照检查你的推演链条吧！', 'ok');
-                  },
-                },
-                '✓ 我自己推通了 · 核对全解'
-              )
-            : h('span', { className: 'fg-relay-done' }, '✓ 已核对全解')
+          { className: 'row', 'data-testid': 'fg-relay-actions', style: { gap: '6px', flexWrap: 'wrap' } },
+          ...relayActionNodes()
         )
       ),
       stepsList.length
@@ -1095,11 +1220,13 @@ export async function renderProblemDetailView(rootEl, { id }) {
             { className: 'fg-relay-list' },
             ...stepsList.map((st, idx) => {
               const visible = relay.isStepVisible(idx);
-              const revealFromRow = () => {
-                if (!visible) {
-                  relay.revealNext();
-                  renderFourGrid();
-                }
+              // 点击时按实时状态判定（局部更新不会重建节点，闭包里的 visible 会过期）
+              const revealFromRow = (e) => {
+                if (e && typeof e.preventDefault === 'function') e.preventDefault();
+                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                if (relay.isStepVisible(idx)) return;
+                relay.revealNext();
+                updateRelayUI();
               };
               return h(
                 'li',
@@ -1107,26 +1234,21 @@ export async function renderProblemDetailView(rootEl, { id }) {
                   className: `fg-relay-row${visible ? ' is-open' : ' is-masked'}`,
                   role: visible ? null : 'button',
                   tabindex: visible ? null : '0',
+                  'aria-label': visible ? null : `揭晓第 ${idx + 1} 行线索`,
                   'data-step-idx': String(idx),
                   'data-masked': String(!visible),
                   onClick: revealFromRow,
                   onKeydown: (e) => {
-                    if (!visible && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault();
-                      revealFromRow();
+                    if (relay.isStepVisible(idx)) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      revealFromRow(e);
                     }
                   },
                 },
                 h('span', { className: 'fg-relay-no' }, String(idx + 1).padStart(2, '0')),
                 visible
                   ? h('div', { className: 'fg-relay-text', html: renderFormulaHtml(st) })
-                  : h(
-                      'div',
-                      { className: 'fg-relay-veil' },
-                      idx === relay.revealedCount
-                        ? '磨砂遮罩 · 点整行放开本行线索'
-                        : '磨砂遮罩 · 点整行按序放开下一行线索'
-                    )
+                  : h('div', { className: 'fg-relay-veil' }, relayVeilHint(idx))
               );
             })
           )
