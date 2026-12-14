@@ -62,7 +62,7 @@ import {
   suggestModernHighlightsLocal,
   buildModernPreScreenPrompt,
 } from '../../core/chinese-study.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=24';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=25';
 import { openModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';

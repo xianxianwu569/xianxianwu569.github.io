@@ -32,7 +32,13 @@ import { loadUnifiedLedger } from '../core/weakness-stats.js';
 import { compressImage, blobToDataURL } from '../core/image-utils.js';
 import { callGemini } from '../core/gemini.js';
 import { getAllMdBooks, queryMdBookSlice, seedDemoClassicalBook } from '../core/md-books.js';
-import { getBooksForSubjectTab, resolvePageRange, listEntriesInRange, getBookPageBounds } from '../core/doc-picker.js';
+import {
+  getBooksForSubjectTab,
+  resolvePageRange,
+  resolveDefaultPageRange,
+  listEntriesInRange,
+  getBookPageBounds,
+} from '../core/doc-picker.js';
 import { saveClassicalPassage } from '../core/classical.js';
 import {
   CLASSICAL_STRUCTURE_MODELS,
@@ -421,6 +427,22 @@ export function openQuickCaptureModal({
       return books.find((b) => b.id === bookSel.value) || books[0] || null;
     }
 
+    /**
+     * 选中书目且页码框为空时，自动填入「首段有效页码范围」。
+     * 这样四科（物理 / 数学 / 文言文 / 现代文）只要选定书目就能立刻看到具体题目 / 选段，无需先手填页码。
+     * @returns {{start:number,end:number,count:number}|null} 实际采用的默认区间（未启用默认时为 null）
+     */
+    function applyDefaultRange({ force = false } = {}) {
+      const book = currentBook();
+      if (!book) return null;
+      const hasInput = String(startInput.value).trim() !== '' || String(endInput.value).trim() !== '';
+      if (!force && hasInput) return null;
+      const def = resolveDefaultPageRange(book);
+      startInput.value = String(def.start);
+      endInput.value = String(def.end);
+      return def;
+    }
+
     function refreshRangeHint() {
       const book = currentBook();
       const { min, max } = getBookPageBounds(book);
@@ -443,10 +465,15 @@ export function openQuickCaptureModal({
         listHost.appendChild(h('div', { className: 'qc-hint' }, '当前学科暂无可用文档。'));
         return;
       }
+      // 页码框为空 → 自动套用首段有效区间，保证选书后立刻有题可点
+      const def = applyDefaultRange();
       const range = resolvePageRange(book, startInput.value, endInput.value);
       if (!range.ok) {
         listHost.appendChild(h('div', { className: 'qc-hint' }, '请先填写起始页或结束页，再点「查找」。'));
         return;
+      }
+      if (def) {
+        rangeHint.textContent = `全书第 ${range.min}–${range.max} 页 · 已默认列出第 ${def.start}–${def.end} 页，可直接点选或修改`;
       }
       if (range.clamped) {
         toast(`页码已收拢到有效范围：第 ${range.start}–${range.end} 页`, 'info');
@@ -545,6 +572,7 @@ export function openQuickCaptureModal({
     function loadFullRange() {
       const book = currentBook();
       if (!book) return;
+      applyDefaultRange();
       const range = resolvePageRange(book, startInput.value, endInput.value);
       if (!range.ok) {
         toast('请先填写页码范围', 'err');
@@ -573,6 +601,9 @@ export function openQuickCaptureModal({
     startInput.addEventListener('input', scheduleRefresh);
     endInput.addEventListener('input', scheduleRefresh);
     bookSel.addEventListener('change', () => {
+      // 换书后清空上一本的页码残留，再按新书重新套用首段有效区间
+      startInput.value = '';
+      endInput.value = '';
       refreshRangeHint();
       renderList();
     });

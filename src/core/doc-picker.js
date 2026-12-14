@@ -362,3 +362,49 @@ export function listEntriesInRange(book, startPage, endPage) {
 export function listQuestionsInRange(book, startPage, endPage) {
   return listEntriesInRange(book, startPage, endPage).filter((e) => e.kind === 'question');
 }
+
+/* ==================== 默认页码区间（选书后立即列出题目 / 选段，无需手填页码） ==================== */
+
+/**
+ * 计算一本书的「首段有效页码范围」：选定书目后即使页码框为空，也能直接列出题目 / 选段。
+ *
+ * 规则：
+ * - 起点 = 该书**首条**可选项目的页码（避免落到无题目的空白页，如数学书印页码从 4 起）；
+ * - 终点 = 起点 + 4（即默认「前 5 页」）；
+ * - 若前 5 页条目不足 `targetEntries` 条，则按页向后推进，直到满足条数或达到 `maxPages` 页上限；
+ * - 全书无任何条目时回退到 [min, min+4]，并标记 `empty: true`。
+ *
+ * @param {object} book
+ * @param {{targetEntries?: number, maxPages?: number}} [opts]
+ * @returns {{start: number, end: number, count: number, empty?: boolean}}
+ */
+export function resolveDefaultPageRange(book, opts = {}) {
+  const target = Number(opts?.targetEntries) > 0 ? Number(opts.targetEntries) : 8;
+  const maxPages = Number(opts?.maxPages) > 0 ? Number(opts.maxPages) : 10;
+  const { min, max } = getBookPageBounds(book);
+
+  const all = listEntriesInRange(book, min, max);
+  if (!all.length) {
+    return { start: min, end: Math.min(max, min + 4), count: 0, empty: true };
+  }
+
+  const firstPage = Math.min(...all.map((e) => e.page));
+  const pageCap = Math.min(max, firstPage + Math.max(1, maxPages) - 1);
+  let end = Math.min(max, firstPage + 4);
+
+  const countUpTo = (p) => all.reduce((n, e) => (e.page >= firstPage && e.page <= p ? n + 1 : n), 0);
+  let count = countUpTo(end);
+
+  if (count < target) {
+    // 前 5 页条目偏少时按页向后扩，遇到新的更大页码就推进终点
+    for (const e of all) {
+      if (e.page <= end) continue;
+      if (e.page > pageCap) break;
+      end = e.page;
+      if (countUpTo(end) >= target) break;
+    }
+    count = countUpTo(end);
+  }
+
+  return { start: firstPage, end: Math.min(end, max), count };
+}

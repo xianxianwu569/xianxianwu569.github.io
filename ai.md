@@ -132,12 +132,45 @@
 | **V1.8.1 模型错题库列表瘦身 + 标题精准定位 + 重复题去重** | 「书名 · 页码 · 题号」标题格式化 + 列表标签精简零剧透 + problemId 去重 | `[x]` | WorkBuddy（2026-12-14） | `mistake-card.js` 新增 `formatMistakeTitle` / `shortBookName` / `isBookSource` 等纯函数：书本题 → `《简称》 P页码 · 第X题`（缺页码优雅降级为 `《简称》 · 第X题`，严禁 `Pundefined`），自录题 → `出处 · 第X题` 或 `自录 · MM月DD日 · 题干前12字`，普通列表卡与置顶经典母题卡统一应用；列表卡标签精简为仅 2~3 枚（模型胶囊 + 精简星级「★N/★N 压轴」 + 「★ 经典母题」或「第7天待测」），彻底移除「检索触发失败」病灶标签、「错路/第一刀」长胶囊与孤立触发词小胶囊（深度诊断收拢至详情页四格解析）；`buildModelIndex` 增加按 problemId 去重，列表条数、左侧模型树计数与「攻克中水位」100% 一致；CSS 标题/母题单行截断保护不挤压右侧按钮；**43 套测试全绿（新增 5 项单测）** |
 | **V1.8.2 四格决策卡默认展开 + 移除通用性自检复选框** | 详情页四格默认全开快速复盘 + 盲测改按钮触发三态联动 + 红绿卡瘦身 + 底部留白避让 | `[x]` | WorkBuddy（2026-12-14） | `detail.js` 引入 `blindSession` 会话标志：进入详情页四格（含 03 红绿核心对比）默认全部直接展开；顶部总控三态联动——默认展开态显示「进入盲测」（点击 4 格全遮 + 逐行接力复位）、盲测未全开显示「全部揭晓（已开 X/4）」、盲测全开显示「退出盲测」恢复常规浏览；盲测会话内单格「重新遮盖」随时可用（含全开态盖回）；彻底移除「03 红绿核心对比」底部「通用性自检」复选框及 `fg-gen-check` 死样式，保留绿框标题「✓ 正确触发路径（通用念头）」轻量提醒，旧数据 `generalizable` 字段经 `normalizeMistakeCard` 静默兼容读取不丢失；`.lib-page` 底部留白升级为 `calc(96px + env(safe-area-inset-bottom))` 避让五宫格吸底导航；**43 套 / 684 项测试全绿（新增 1 项单测 + 6 条断言）** |
 | **V1.9.1 四科「从已有文档选取」统一三步选取** | 书目严格按学科过滤 + 起止页码双输入 + 按页列出具体题目 + 390px 排版保护 | `[x]` | WorkBuddy（2026-12-14） | 新增 `src/core/doc-picker.js`（`classifyBookSubject` 学科归类、`getBooksForSubjectTab` 严格过滤、`resolvePageRange` 单页/多页/越界、`listEntriesInRange`/`listScienceQuestionsInRange`/`listChineseEntriesInRange` 按页精确反查题目，**修正旧储备池数学题按全局题号碰撞导致的页码错位**）；智能录入台 `quick-capture-modal.js` 删除旧关键词搜索 `createScienceBankPicker` 与语文专用 `createDocLibraryPicker`，统一为四科共用 `createDocPicker`（选书 → 起止页码 → 选具体哪一题）；四科双来源标签统一「从已有文档选取」，物理/数学/文言文/现代文均列出「页码 + 题号 + 题干前 25 字预览 + 原图/原答小标记」，点选载入完整题干/原图/原答并携带书名/页码/题号元数据（`formatMistakeTitle` 完美衔接）；语文保留「提取该页码范围全文并载入」整篇精读按钮；`layout.css` 新增双数字输入框（`inputmode="numeric"`）/范围提示/题目列表样式，390px 下 ≥44px 热区零溢出；新增 `tests/doc-picker.test.mjs` 20 项单测；**44 套测试全绿（测试内 assert 调用 2247 处，基线 2189）** |
+| **V1.9.2 四科文档选取区双缺陷修复（页码同行 + 选书即列题）** | 起止页码同行不溢出 + 选定书目自动套用首段有效区间并立即列题 | `[x]` | WorkBuddy（2026-12-14） | **① 页码溢出**：根因是 `.qc-workbench-modal .input { width: 100% }`（0,2,0）压过 `.qc-page-input`（0,1,0），起始页被撑满整行把结束页挤出卡片右侧；`layout.css` 改用 `.qc-workbench-modal .qc-doc-range-row .qc-page-input`（0,3,0）锁定 `width:64px / max-width:72px / min-width:0 / flex:0 1 68px / padding:6px 4px / text-align:center / box-sizing:border-box`，并补 `@media (max-width:380px)` 收缩到 54px（360px 下实测 endRight 210 < pickerRight 345 < modalRight 360，同行零溢出）。**② 选书后无列表**：`doc-picker.js` 新增 `resolveDefaultPageRange(book,{targetEntries:8,maxPages:10})` —— 起点取该书**首条可选项页码**（数学书印页码从 4 起，不会落到空页），终点先取起点+4 页，条目不足 8 条则按页后扩；`quick-capture-modal.js` 新增 `applyDefaultRange()`，`renderList()` 在页码框为空时自动填入默认区间并渲染，换书时清空上一本页码残留再重套，`loadFullRange()` 同样兜底，范围提示升级为「全书第 X–Y 页 · 已默认列出第 A–B 页」。四科实测默认区间：物理 1–9（8 题）、数学 4–8（8 题）、文言/现代文 1–5（9 条：选段 + P3 第1题 + P4 第2~5题）。新增 `tests/doc-picker.test.mjs` [4][5] 两组共 8 项（28 项 / 58→86 处 assert）；**44 套测试全绿（测试内 assert 调用 2287 处）**；缓存号 `layout.css?v=22`、`quick-capture-modal.js?v=25`（cards.js v4）；红线：`full_md_books.json` SHA256 未变、614 原图与 `merge.js` 零改动 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-14 14:45] V1.9.2 四科文档选取区双缺陷修复（WorkBuddy）
+
+**用户反馈（四科共性）**：① 起始页输入框占满整行，把终止页挤出屏幕右侧；② 选定书目后默认未列出具体题目 / 选段及题号。
+
+**根因定位**：
+- ① 不是 flex 问题，而是**层叠权重**问题：`layout.css` 第 529 行 `.qc-workbench-modal .input { width: 100% }`（0,2,0）压过 `.qc-page-input { width: 72px }`（0,1,0），且该块在文件中更靠后，起始页因此撑满整行（并叠加 `flex: none` 无法收缩）。
+- ② `createDocPicker` 首屏 `renderList()` 在页码框为空时直接走 `resolvePageRange` 的 `empty` 分支，只显示「请先填写起始页或结束页」，未给默认区间。
+
+**改动 1：`assets/css/layout.css` 双页码框同行锁定**
+- 新增高权重规则 `.qc-workbench-modal .qc-doc-range-row .qc-page-input, .qc-doc-range-row .qc-page-input { width:64px; max-width:72px; min-width:0; flex:0 1 68px; padding:6px 4px; text-align:center; box-sizing:border-box; font-size:15px; font-variant-numeric: tabular-nums; }`（0,3,0 稳压 0,2,0）。
+- `@media (max-width:640px)` 同步为 60px / flex `0 1 62px` + `min-height:44px`；新增 `@media (max-width:380px)` 收到 54px / `padding:6px 3px` 并缩小标签字号。
+- 实测（Chrome headless + iframe 真实视口）：360px 下 startW=endW=56、endRight=210 < pickerRight=345 < modalRight=360、`sameLine:true`、`docScrollW==vw`；390px 下 62px、endRight=227，同样零溢出。
+
+**改动 2：`src/core/doc-picker.js` 新增 `resolveDefaultPageRange(book, { targetEntries=8, maxPages=10 })`**
+- 起点 = 该书**首条可选项页码**（避免落到空白页：数学书印页码从 4 起，若从 1 起会列出 0 条）；
+- 终点 = 起点 + 4（默认前 5 页）；前 5 页不足 8 条则按页后扩，上限 10 页；
+- 全书零条目时返回 `{ start:min, end:min+4, count:0, empty:true }` 不崩溃；
+- 四科实测：物理 1–9（8 题）、数学 4–8（8 题）、文言文 / 现代文 1–5（9 条 = 选段 + P3 第1题 + P4 第2~5题）。
+
+**改动 3：`src/components/quick-capture-modal.js` 选书即列题**
+- 引入 `resolveDefaultPageRange`，新增 `applyDefaultRange({force})`：页码框为空才填，避免覆盖用户手输；
+- `renderList()` 开头调用，范围提示升级为「全书第 X–Y 页 · 已默认列出第 A–B 页，可直接点选或修改」；
+- `bookSel` 换书时先清空两个页码框再 `renderList()`，杜绝上一本书的页码残留；
+- `loadFullRange()` 同样先兜底默认区间，语文「提取该页码范围全文并载入」按钮不再因空页码报错。
+
+**改动 4：`tests/doc-picker.test.mjs` 扩充 20 → 28 项**
+- [4] 四科默认列表：物理起点=1 且 ≥8 题、数学起点=4 且区间 4–8、文言文同时含选段与题号、现代文与文言文共用语文书且默认区间一致、四科通检不越界 / start<=end / 必有条目、空书返回 `empty` 不崩溃；
+- [5] UI 回归：静态断言 `layout.css` 高权重选择器存在且含 `width:64px`/`max-width:72px`/`min-width:0`/`flex:0 1 68px`/`text-align:center`/`@media (max-width:380px)`；断言组件实际调用 `resolveDefaultPageRange` 与 `applyDefaultRange`。
+- 全量 `node --test tests/*.test.mjs` → **44 套 / 0 失败**，测试内 `assert.*` 调用 **2287** 处（上一版 2247）。
+
+**缓存与红线**：`index.html` → `layout.css?v=22`；`quick-capture-modal.js?v=25`（`cards.js` 为 `?v=4`）。`full_md_books.json` SHA256 仍为 `cac2a631cfcfb1b41db6b9292ceaf54493740fe150c7f80ed4579f2fb957d00f`，614 张原图计数 614、`src/core/merge.js` 零改动、既有测试断言零删减。已 `git push` 至 origin/main。
 
 ### [2026-12-14 14:20] V1.9.1 四科「从已有文档选取」统一三步选取（WorkBuddy）
 * **改动 1：新建 `src/core/doc-picker.js` 只读纯函数核心**：

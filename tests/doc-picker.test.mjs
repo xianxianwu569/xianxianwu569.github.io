@@ -3,7 +3,9 @@
  * 验证：
  * ① 学科书目过滤（物理只出物理书、数学只出数学书、文言文/现代文只出语文书，无跨科混排）；
  * ② 起止页码区间筛选（单页、多页区间、越界处理）；
- * ③ 物理、数学、文言文在指定页码区间内均可正确列出具体可选题目，并载入对应书名/页码/题号元数据。
+ * ③ 物理、数学、文言文在指定页码区间内均可正确列出具体可选题目，并载入对应书名/页码/题号元数据；
+ * ④ 四科选定书目后「默认首段有效页码区间」立即可列出题目 / 选段（无需手填页码）；
+ * ⑤ UI 回归：起止页码同行不溢出（CSS 权重）、选书后自动套用默认区间（组件接线）。
  *
  * 【红线】全部只读解析 full_md_books.json，绝不写入、绝不触碰 614 张原图、绝不破坏 merge.js。
  */
@@ -167,8 +169,98 @@ t('题干预览不超过 25 字且已清洗行首题号', () => {
   assert.equal(e.stemPreview.startsWith('100'), false);
 });
 
+console.log('\n[4] 四科选书后「默认首段有效区间」立即列出题目 / 选段（无需手填页码）');
+t('物理默认区间从第 1 页起、至少列出 8 条题目且首条带页码/题号', () => {
+  const d = dp.resolveDefaultPageRange(phy);
+  assert.equal(d.start, 1);
+  assert.ok(d.end > d.start, `默认区间应跨多页，实得 ${d.start}-${d.end}`);
+  assert.equal(d.count >= 8, true, `默认条目数 ${d.count} 应 >= 8`);
+  const list = dp.listEntriesInRange(phy, d.start, d.end);
+  assert.equal(list.length, d.count, '默认区间条目数应与 count 一致');
+  assert.equal(list.every((e) => e.kind === 'question'), true, '物理默认列表应全为题目');
+  assert.ok(list[0].source.includes('第1页'), 'source 应含页码');
+  assert.ok(list[0].source.includes('第1题'), 'source 应含题号');
+});
+t('数学默认区间跳过无题目的空页，起点为第 4 页', () => {
+  const d = dp.resolveDefaultPageRange(math);
+  assert.equal(d.start, 4, '数学书印页码从 4 起，默认起点不应是 1');
+  assert.deepEqual([d.start, d.end], [4, 8]);
+  assert.equal(d.count, 8);
+  for (const e of dp.listEntriesInRange(math, d.start, d.end)) {
+    assert.ok(e.page >= 4 && e.page <= 8, `页码 ${e.page} 应落在默认区间内`);
+    assert.ok(new RegExp(`第${e.qNum}题`).test(e.source), `source 应含「第${e.qNum}题」`);
+    assert.ok(e.source.includes(`第${e.page}页`), `source 应含「第${e.page}页」`);
+  }
+});
+t('文言文默认区间同时列出「选段」与具体题号', () => {
+  const d = dp.resolveDefaultPageRange(cn);
+  assert.equal(d.start, 1);
+  assert.ok(d.end >= 5, `默认区间应至少覆盖 5 页，实得 1-${d.end}`);
+  const list = dp.listEntriesInRange(cn, d.start, d.end);
+  assert.ok(list.some((e) => e.kind === 'passage'), '应有「选段」入口');
+  const qs = list.filter((e) => e.kind === 'question');
+  assert.ok(qs.length >= 4, `默认区间应至少列出 4 道题，实得 ${qs.length}`);
+  assert.ok(
+    qs.some((e) => e.source.includes('第4页') && e.source.includes(`第${e.qNum}题`)),
+    '应有形如「…第4页 · 第2题」的元数据'
+  );
+});
+t('现代文与文言文共用语文书，默认区间一致且同样有题可点', () => {
+  const [b1] = dp.getBooksForSubjectTab(BOOKS, 'classical');
+  const [b2] = dp.getBooksForSubjectTab(BOOKS, 'modern');
+  assert.equal(b1.id, b2.id, '文言文 / 现代文应指向同一本语文书');
+  const d1 = dp.resolveDefaultPageRange(b1);
+  const d2 = dp.resolveDefaultPageRange(b2);
+  assert.deepEqual(d2, d1, '两科默认区间应一致');
+  const list2 = dp.listEntriesInRange(b2, d2.start, d2.end);
+  assert.equal(list2.length, d1.count);
+  assert.ok(list2.filter((e) => e.kind === 'question').length >= 4);
+});
+t('四科默认区间均不越界、start <= end 且必有条目', () => {
+  for (const tab of ['physics', 'math', 'classical', 'modern']) {
+    const books = dp.getBooksForSubjectTab(BOOKS, tab);
+    assert.ok(books.length >= 1, `${tab} 应有可用书目`);
+    for (const book of books) {
+      const { min, max } = dp.getBookPageBounds(book);
+      const d = dp.resolveDefaultPageRange(book);
+      assert.ok(d.start >= min && d.end <= max, `${tab} 默认区间越界：${d.start}-${d.end} 超出 ${min}-${max}`);
+      assert.ok(d.start <= d.end, `${tab} start 应 <= end`);
+      assert.ok(d.count > 0, `${tab} 默认区间应至少有 1 条可选项`);
+    }
+  }
+});
+t('全书无任何条目时返回 empty 标记且不崩溃', () => {
+  const empty = { id: 'x', bookName: '空书', subject: 'physics', pages: [], questionMeta: {} };
+  const d = dp.resolveDefaultPageRange(empty);
+  assert.equal(d.empty, true);
+  assert.equal(d.count, 0);
+  assert.equal(Number.isFinite(d.start) && Number.isFinite(d.end), true);
+  assert.ok(d.start <= d.end);
+});
+
+console.log('\n[5] UI 回归：页码同行不溢出 + 选书后自动套用默认区间');
+t('layout.css 用高权重选择器锁定双页码框宽度（压过 .qc-workbench-modal .input 的 width:100%）', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/layout.css'), 'utf8');
+  const sel = '.qc-workbench-modal .qc-doc-range-row .qc-page-input';
+  assert.ok(css.includes(sel), '应存在高权重选择器');
+  const block = css.slice(css.indexOf(sel));
+  const body = block.slice(0, block.indexOf('}'));
+  assert.ok(/width:\s*64px/.test(body), '应锁定 width: 64px');
+  assert.ok(/max-width:\s*72px/.test(body), '应锁定 max-width: 72px');
+  assert.ok(/min-width:\s*0/.test(body), '应设 min-width: 0');
+  assert.ok(/flex:\s*0 1 68px/.test(body), '应设 flex: 0 1 68px');
+  assert.ok(/text-align:\s*center/.test(body), '应居中显示');
+  assert.ok(css.includes('@media (max-width: 380px)'), '应覆盖 360px 级窄屏');
+});
+t('quick-capture-modal.js 选书后自动填入并渲染默认页码区间', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src/components/quick-capture-modal.js'), 'utf8');
+  assert.ok(src.includes('resolveDefaultPageRange'), '应引入 resolveDefaultPageRange');
+  assert.ok(src.includes('applyDefaultRange'), '应有 applyDefaultRange 自动填充逻辑');
+  assert.ok(/const def = applyDefaultRange\(\)/.test(src), 'renderList 内应实际调用默认区间');
+});
+
 console.log(`\n通过 ${pass} 项断言`);
-if (pass < 20) {
+if (pass < 28) {
   console.error(`断言数低于预期：${pass}`);
   process.exitCode = 1;
 }

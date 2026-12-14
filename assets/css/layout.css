@@ -383,12 +383,19 @@
   min-width: 0;
 }
 .qc-doc-range-label { font-size: 13px; color: var(--ink-2, #5E6864); white-space: nowrap; flex: none; }
-.qc-page-input {
-  width: 72px;
-  min-width: 56px;
-  flex: none;
+/* 起止页码双输入框：
+   这里的权重必须高于 `.qc-workbench-modal .input { width: 100% }`（0,2,0），
+   否则起始页会被撑满整行、把结束页挤出卡片右侧。加一层 .qc-workbench-modal 前缀确保覆盖，
+   同时 flex 用 `0 1 68px` 让窄屏可以轻微收缩但永不变形。 */
+.qc-workbench-modal .qc-doc-range-row .qc-page-input,
+.qc-doc-range-row .qc-page-input {
+  width: 64px;
+  max-width: 72px;
+  min-width: 0;
+  flex: 0 1 68px;
+  padding: 6px 4px;
   text-align: center;
-  padding: 8px 6px;
+  box-sizing: border-box;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
@@ -426,9 +433,15 @@
 .qc-doc-stem { font-size: 12px; color: var(--ink-2, #5E6864); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 @media (max-width: 640px) {
   .qc-doc-range-row { gap: 5px; }
-  .qc-page-input { min-height: 44px; width: 64px; min-width: 52px; }
+  .qc-workbench-modal .qc-doc-range-row .qc-page-input,
+  .qc-doc-range-row .qc-page-input { min-height: 44px; width: 60px; max-width: 64px; flex: 0 1 62px; }
   .qc-doc-row { min-height: 44px; }
   .qc-doc-actions .btn { min-height: 44px; }
+}
+@media (max-width: 380px) {
+  .qc-doc-range-label { font-size: 12px; }
+  .qc-workbench-modal .qc-doc-range-row .qc-page-input,
+  .qc-doc-range-row .qc-page-input { width: 54px; max-width: 58px; flex: 0 1 56px; padding: 6px 3px; }
 }
 .qc-preview-box {
   padding: 12px;
