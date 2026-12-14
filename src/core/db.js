@@ -456,6 +456,19 @@ export const db = {
   },
 
   /**
+   * 【显式删除单张认知自测卡】写入墓碑防回弹 + 本地移除。
+   */
+  async deleteCard(cardId, { confirmed = false } = {}) {
+    if (!confirmed) {
+      throw new Error('删除自测卡必须经过用户确认（confirmed: true）');
+    }
+    await this.delete('cards', cardId);
+    bus.emit('db:cards-changed');
+    bus.emit('ledger:changed');
+    return true;
+  },
+
+  /**
    * 【显式删除题目】必须由用户点击删除按钮并通过二次确认后调用。
    * 写入题目墓碑（子表通过级联规则自动视为已删），再本地物理移除。
    */

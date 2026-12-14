@@ -209,21 +209,21 @@ export function createModelingPanel(problemData, { progress, onModuleSolved, onP
     if (mod.conclusion) bodyWrap.appendChild(conclEl);
   }
 
-  // 物理专属：模型角色（主角+接口配角）与过程切分/事件点总览
+  // 物理专属：模型角色（主角+接口配角）与过程切分/事件点总览（宁缺毋滥，绝不拿结论充白送条件或拿标题充事件点）
   let overviewEl = null;
   if (inferSubject(problemData) === 'physics') {
     const mm = problemData.calculation?.modelMap || {};
-    const mainModel = mm.main || inferPhysicsModelKey({ data: problemData });
+    const mainModel = String(mm.main || inferPhysicsModelKey({ data: problemData }) || '').trim() || '待归类';
     const supporting = Array.isArray(mm.supporting) && mm.supporting.length
-      ? mm.supporting
-      : (problemData.meta?.modules || []).filter((x) => x && !mainModel.includes(x) && x !== '力学' && x !== '电磁学').slice(0, 3);
-    const coupling = mm.coupling || (modules.length >= 2 ? `共切 ${modules.length} 段（前段末态 = 后段初态 · 量传递衔接）` : '单过程切分');
-    const freeConds = Array.isArray(mm.freeConditions) && mm.freeConditions.length
-      ? mm.freeConditions
-      : modules.map((m) => m.conclusion).filter(Boolean).slice(0, 2);
-    const events = Array.isArray(mm.events) && mm.events.length
-      ? mm.events
-      : modules.map((m, i) => `第 ${i + 1} 段 · ${m.title}`);
+      ? mm.supporting.filter(Boolean)
+      : [];
+    const coupling = String(mm.coupling || '').trim();
+    const freeConds = Array.isArray(mm.freeConditions)
+      ? mm.freeConditions.map((x) => String(x || '').trim()).filter(Boolean)
+      : [];
+    const events = Array.isArray(mm.events)
+      ? mm.events.map((x) => String(x || '').trim()).filter(Boolean)
+      : [];
 
     overviewEl = h(
       'div',
@@ -235,7 +235,9 @@ export function createModelingPanel(problemData, { progress, onModuleSolved, onP
         h('span', { className: 'pill pill-pine', html: renderRichText(`主角：${mainModel}`) }),
         ...supporting.map((s) => h('span', { className: 'pill', html: renderRichText(`接口配角：${s}`) }))
       ),
-      h('div', { className: 'phys-ov-line', html: renderRichText(`**过程线与衔接**：${coupling}`) }),
+      coupling
+        ? h('div', { className: 'phys-ov-line', html: renderRichText(`**过程线与衔接**：${coupling}`) })
+        : null,
       events.length
         ? h(
             'div',
@@ -251,6 +253,9 @@ export function createModelingPanel(problemData, { progress, onModuleSolved, onP
             h('span', { className: 'phys-ov-lbl' }, '认出模型白赚条件：'),
             h('span', { html: renderRichText(freeConds.join(' ； ')) })
           )
+        : null,
+      !coupling && !events.length && !freeConds.length
+        ? h('div', { className: 'muted', style: { fontSize: '12.5px', marginTop: '4px' } }, '本题暂未录入模型白送条件与事件点切分，可通过 AI / 免 API 精析补全。')
         : null
     );
   }

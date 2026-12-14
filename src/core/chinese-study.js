@@ -11,11 +11,21 @@
 import { escapeHTML } from './dom.js';
 import { db } from './db.js';
 import { bus } from './bus.js';
-import { CHINESE } from './taxonomy-dictionary.js';
+import {
+  CHINESE,
+  CLASSICAL_GENRES,
+  normalizeClassicalGenre,
+  getClassicalGenreMeta,
+} from './taxonomy-dictionary.js';
 import { enrollToFourRoundReview, applyReviewStatus } from './review-enroll.js';
 import { buildSnapshot, SNAPSHOT_KEY } from './review-snapshot.js';
 import { startOfDay, DAY } from './review.js';
-import { syncPassageDay0Flag } from './classical.js';
+import {
+  syncPassageDay0Flag,
+  buildClassicalPrompt,
+  CLASSICAL_CLICHE_BLACKLIST,
+  CLASSICAL_GRAPH_RELATIONS,
+} from './classical.js';
 
 export const BLIND_SECONDS = 30;
 export const PAUSE_REVIEW_DAYS = 7;
@@ -28,8 +38,33 @@ export const MODERN_ESSAYS_KEY = 'bojian_chinese_modern_essays_v1';
 export const DELIVERY_LAYER_COLLAPSED = true;
 
 export const READING_ANOMALIES = CHINESE.readingLayer.anomalies;
+export const MODERN_THEMES = CHINESE.readingLayer.modernThemes;
+export const EMOTION_SPECTRUM = CHINESE.readingLayer.emotionSpectrum;
 export const CLASSICAL_ARCHETYPES = CHINESE.readingLayer.classicalArchetypes;
 export const DELIVERY_FAULTS = CHINESE.deliveryLayer.faults;
+
+export { CLASSICAL_CLICHE_BLACKLIST, CLASSICAL_GRAPH_RELATIONS };
+
+/** 现代文 AI 精读「套话黑名单」：严禁输出无实质分析的万能空壳词 */
+export const MODERN_CLICHE_BLACKLIST = Object.freeze([
+  '生动形象',
+  '栩栩如生',
+  '淋漓尽致',
+  '入木三分',
+  '跃然纸上',
+  '渲染气氛',
+  '深化主旨',
+]);
+
+export function detectClassicalCliches(text) {
+  const s = String(text || '');
+  return CLASSICAL_CLICHE_BLACKLIST.filter((w) => s.includes(w));
+}
+
+export function detectModernCliches(text) {
+  const s = String(text || '');
+  return MODERN_CLICHE_BLACKLIST.filter((w) => s.includes(w));
+}
 
 export const LOGIC_ROLES = Object.freeze([
   Object.freeze({ key: 'thesis', label: '论点 / 中心句', className: 'is-thesis' }),
@@ -60,37 +95,29 @@ export function deriveThesisBar(passage = {}, points = []) {
   };
 }
 
-/** 右栏「骨」节点：优先读 passage.outline；缺失时按已收录字词的可锚定原句生成。 */
-export function deriveSkeletonNodes(passage = {}, points = []) {
-  const list = Array.isArray(points) ? points : [];
+/**
+ * 右栏「骨」节点：仅读取显式保存/AI 生成的 `passage.outline`，
+ * 彻底废除按考点下标取模（i % 3）硬贴论点/论据/枢纽角色的伪智能逻辑。
+ * 无显式大纲时诚实返回空数组 []。
+ */
+export function deriveSkeletonNodes(passage = {}, _points = []) {
   const custom = Array.isArray(passage?.outline) ? passage.outline : [];
-  if (custom.length) {
-    return custom.map((n, i) => {
-      const role = normalizeLogicRole(n?.role) || ROLE_KEYS[i % ROLE_KEYS.length];
+  if (!custom.length) return [];
+  return custom
+    .filter((n) => n && typeof n === 'object')
+    .map((n, i) => {
+      const role = normalizeLogicRole(n?.role);
+      const roleMeta = role ? ROLE_MAP[role] : null;
       return {
         id: String(n?.id || `node-${i + 1}`),
-        role,
-        roleClass: ROLE_MAP[role].className,
-        label: String(n?.label || ROLE_MAP[role].label),
+        role: role || 'normal',
+        roleClass: roleMeta ? roleMeta.className : '',
+        label: String(n?.label || (roleMeta ? roleMeta.label : `节点 ${i + 1}`)),
         anchor: String(n?.anchor || ''),
         pointIds: Array.isArray(n?.pointIds) ? n.pointIds.map(String) : [],
-        archetype: String(n?.archetype || '')
+        archetype: String(n?.archetype || ''),
       };
     });
-  }
-
-  return list.slice(0, 6).map((pt, i) => {
-    const role = ROLE_KEYS[i % ROLE_KEYS.length];
-    return {
-      id: `node-${i + 1}`,
-      role,
-      roleClass: ROLE_MAP[role].className,
-      label: `${ROLE_MAP[role].label} · ${i + 1}`,
-      anchor: String(pt?.sentence || pt?.term || ''),
-      pointIds: [String(pt?.id || `pt-${i + 1}`)],
-      archetype: String(passage?.archetype || '')
-    };
-  });
 }
 
 /**
@@ -644,98 +671,27 @@ export function saveParaSelfNote(passageId, paraIndex, text, storage) {
 
 /* ---------------------- 「跳过自检，直接入 4 轮」与状态重置闭环 ---------------------- */
 
-/** 当篇目尚无手动收录字词时，从清洗后的真实文言正文中自动提取 1~3 个核心考点锚点 */
-export function extractAutoCorePointsForPassage(passage = {}, now = Date.now()) {
-  const doc = parseClassicalStudyDocument(passage?.rawText || '', []);
-  const sentences = doc.cleanProse
-    .split(/[。！？\n]+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 4 && !/^【[甲乙丙丁材料一二三四五1-5]+】$/.test(s));
-
-  const picked = [];
-  const usedTerms = new Set();
-  for (const sent of sentences) {
-    for (const fw of CLASSICAL_FUNCTION_WORDS) {
-      if (sent.includes(fw.word) && !usedTerms.has(fw.word)) {
-        usedTerms.add(fw.word);
-        picked.push({
-          category: 'shici',
-          term: fw.word,
-          sentence: `${sent}。`,
-          meaning: fw.tip,
-          misconception: `结合语境辨明「${fw.word}」的逻辑方向与词义。`,
-        });
-        break;
-      }
-    }
-    if (picked.length >= 3) break;
-  }
-
-  // 若正文中未命中虚词表，取首句前段作为核心句段考点
-  if (!picked.length && sentences.length) {
-    const s0 = sentences[0];
-    picked.push({
-      category: 'syntax',
-      term: s0.slice(0, Math.min(6, s0.length)),
-      sentence: `${s0}。`,
-      meaning: '结合上下文直译本核心句段并落实关键词义。',
-      misconception: '注意古今异义与省略主语。',
-    });
-  }
-
-  const pid = passage?.id || `cl-${now.toString(36)}`;
-  return picked.map((p, i) => ({
-    id: `${pid}-auto-${now.toString(36)}-${i + 1}`,
-    passageId: pid,
-    passageTitle: passage?.title || '文言精读篇目',
-    category: p.category,
-    term: p.term,
-    sentence: p.sentence,
-    prompt: `请说出「${p.term}」在此句中的意思（或翻译）`,
-    meaning: p.meaning,
-    misconception: p.misconception,
-    day0Done: false,
-    round: 0,
-    totalRounds: 4,
-    startAt: now,
-    nextDue: startOfDay(now),
-    r2Failed: false,
-    skippedRounds: [],
-    history: [],
-  }));
+/**
+ * V2.0 宁缺毋滥：彻底废除「拿虚词表充实词、拿首句前 6 字充句式考点」的本地造假逻辑。
+ * 无真实收录考点时恒返回空数组 []，由界面引导通过 AI / 免 API 助手或手动划词收录。
+ */
+export function extractAutoCorePointsForPassage() {
+  return [];
 }
 
 /**
  * 整篇一键「跳过自检，直接入 4 轮」：
  * - 若已有待自检字词（day0Done=false），逐条调用 `skipBlindSelfCheck()` 入 1/3/7/15 天 4 轮轨；
- * - 若本篇尚无手动收录字词，自动提取本篇真实核心考点写入 `classicalPoints` 并直接排入 4 轮轨；
- * - 绝不静默失效，始终返回明确统计结果。
+ * - 若本篇尚无真实收录字词，严禁本地伪造假考点，诚实返回 `{ ok: false, count: 0, autoCreated: 0, reason: 'no-points' }`。
  */
 export async function enrollPassageDirectToFourRound(passage, existingPoints = [], now = Date.now()) {
   if (!passage || !passage.id) return { ok: false, count: 0, autoCreated: 0, reason: 'no-passage' };
   const pts = Array.isArray(existingPoints) ? existingPoints : [];
-  let pending = pts.filter((p) => p && !p.day0Done);
-  let autoCreated = 0;
-
-  // 若用户尚未手动勾选任何字词，自动收录本篇默认核心考点
   if (pts.length === 0) {
-    const autoPts = extractAutoCorePointsForPassage(passage, now);
-    const addedIds = [];
-    for (const ap of autoPts) {
-      await db.put('classicalPoints', ap);
-      addedIds.push(ap.id);
-    }
-    if (addedIds.length) {
-      const latestPassage = (await db.get('passages', passage.id)) || passage;
-      await db.put('passages', {
-        ...latestPassage,
-        pointIds: [...new Set([...(latestPassage.pointIds || []), ...addedIds])],
-        updatedAt: now,
-      });
-    }
-    pending = autoPts;
-    autoCreated = autoPts.length;
+    return { ok: false, count: 0, autoCreated: 0, reason: 'no-points' };
   }
+  const pending = pts.filter((p) => p && !p.day0Done);
+  const autoCreated = 0;
 
   const enrolled = [];
   for (const pt of pending) {
@@ -1073,52 +1029,31 @@ export function classifyLayerSentences(layerText) {
   });
 }
 
-/** 为任意文言意群层生成可编辑的三项结构分析：本层核心 / 推进方式 / 结构作用 */
-export function deriveLayerStructureAnalysis(layerText, idx, total, preset = null, saved = null) {
+/**
+ * 读取任意文言意群层的三项结构分析（本层核心 / 推进方式 / 结构作用）：
+ * 仅返回用户手填或 AI/免 API 落盘的真实分析；彻底废除按段序写死「开篇定调/承上启下/收束全篇」的假分析。
+ */
+export function deriveLayerStructureAnalysis(_layerText, _idx, _total, preset = null, saved = null) {
   if (saved && (saved.core || saved.method || saved.role)) {
     return {
-      core: saved.core || '',
-      method: saved.method || '',
-      role: saved.role || '',
+      core: String(saved.core || '').trim(),
+      method: String(saved.method || '').trim(),
+      role: String(saved.role || '').trim(),
+      hasData: true,
     };
   }
   if (preset && (preset.core || preset.method || preset.role)) {
     return {
-      core: preset.core || '',
-      method: preset.method || '',
-      role: preset.role || '',
+      core: String(preset.core || '').trim(),
+      method: String(preset.method || '').trim(),
+      role: String(preset.role || '').trim(),
+      hasData: true,
     };
   }
-
-  const sents = classifyLayerSentences(layerText);
-  const leadSent = sents[0]?.text || String(layerText || '').slice(0, 26);
-  const transSents = sents.filter((s) => s.kind === 'transition');
-  const pivots = [];
-  for (const fw of CLASSICAL_FUNCTION_WORDS) {
-    if (String(layerText || '').includes(fw.word)) {
-      pivots.push(`「${fw.word}」（${fw.role}）`);
-      if (pivots.length >= 2) break;
-    }
-  }
-
-  const core = `起句锚定：「${leadSent.slice(0, 28)}${leadSent.length > 28 ? '…' : ''}」`;
-  let method = '按事件/事理顺序直陈展开';
-  if (pivots.length) {
-    method = `借枢纽词 ${pivots.join('、')} 推进转折或因果`;
-  } else if (/[？?]/.test(layerText)) {
-    method = '设问或反问推进，以问带议';
-  } else if (transSents.length) {
-    method = '先叙事/铺垫，后转折点题';
-  }
-
-  let role = '承上启下，展开中段事实与论据';
-  if (idx === 0) role = '开篇定调，引出核心人物/事件或中心论点';
-  else if (idx === total - 1 && total > 1) role = '收束全篇，归结主旨或借古讽今';
-
-  return { core, method, role };
+  return { core: '', method: '', role: '', hasData: false };
 }
 
-/* ---------------------- 白区过滤 + 高价值核心考点词典（5~8 条） ---------------------- */
+/* ---------------------- 白区过滤（严禁本地 37 词硬表凑数） ---------------------- */
 
 const WHITE_ZONE_OFFICIAL_RE = /^(?:太守|刺史|尚书|侍郎|御史|将军|丞相|大夫|县令|博士|太尉|司徒|司马|令尹|主簿|参军|学士|节度使|都督|太傅|少师|国相|诸侯|天子|皇帝|单于)$/;
 const WHITE_ZONE_PLACE_RE = /^[\u4e00-\u9fff]{1,2}(?:州|郡|县|山|水|川|城|关|泽|阳|阴|国|都|道|镇|村)$/;
@@ -1128,46 +1063,6 @@ const WHITE_ZONE_SHALLOW_SET = new Set([
   '以为', '不能', '不可', '不知', '于是', '所以', '因此', '可以', '何如', '非常',
   '大喜', '大怒', '大惊', '闻之', '见之', '言之', '谓曰', '对曰', '问曰',
 ]);
-
-const HIGH_VALUE_CLASSICAL_LEXICON = [
-  { term: '率', category: 'shici', meaning: '全都、一概 / 遵循、带领（易误作概率）', misconception: '考场高频副词义「全都」，勿按现代义直译。' },
-  { term: '弊', category: 'shici', meaning: '困顿、衰败 / 弊端', misconception: '常作动词「受困/受损」，非单纯名词「弊病」。' },
-  { term: '固', category: 'shici', meaning: '本来、固然 / 顽固、坚固', misconception: '议论文中多作副词「本来/诚然」，表让步前提。' },
-  { term: '厥', category: 'shici', meaning: '其、他的（代词）', misconception: '文言常见领属代词，等价于「其」。' },
-  { term: '暴', category: 'shici', meaning: '冒着、暴露（读 pù）/ 急骤、凶暴', misconception: '「暴霜露」中意为「冒着」，易误读误译为残暴。' },
-  { term: '弥', category: 'shici', meaning: '更加、越发 / 满、遍', misconception: '「奉之弥繁」中作副词「更加」。' },
-  { term: '判', category: 'shici', meaning: '决定、分明 / 区分', misconception: '「胜负之数……已判矣」中意为「决定、分清」。' },
-  { term: '殆', category: 'shici', meaning: '大概、恐怕 / 危险、疲惫', misconception: '表推测副词「大概」与形容词「危险」需辨语境。' },
-  { term: '苟', category: 'shici', meaning: '如果、假使 / 苟且、姑且', misconception: '句首常作假设连词「如果」，并非一律译作苟且。' },
-  { term: '泊', category: 'shici', meaning: '等到（读 jì，同「洎」） / 停船', misconception: '注意「洎」作时间介词「等到」。' },
-  { term: '洎', category: 'shici', meaning: '等到、及至', misconception: '高频时间节点词，标志情节或朝代转折。' },
-  { term: '诛', category: 'shici', meaning: '责罚、杀戮 / 讨伐', misconception: '有时仅表「责备」，不一定是处死。' },
-  { term: '却', category: 'shici', meaning: '击退、使……退却 / 推辞', misconception: '「却匈奴」「连却之」中常带使动义「使退却」。' },
-  { term: '速', category: 'shici', meaning: '招致 / 迅速', misconception: '「始速祸焉」中为动词「招致」，考场必考古今异义。' },
-  { term: '谢', category: 'shici', meaning: '道歉 / 辞别 / 告诉 / 推辞', misconception: '极少译为「感谢」，考场优先排查道歉/辞别/告诉。' },
-  { term: '私', category: 'shici', meaning: '偏爱 / 私下', misconception: '「私我也」中为动词「偏爱」。' },
-  { term: '走', category: 'shici', meaning: '跑、逃跑', misconception: '古义为「奔跑/逃跑」，非现代「步行」。' },
-  { term: '去', category: 'shici', meaning: '离开 / 距离 / 除掉', misconception: '古义多为「离开某地」，与今义「前往」方向相反。' },
-  { term: '顾', category: 'shici', meaning: '回头看 / 拜访 / 反而、只是', misconception: '转折副词义「反而/只是」极易漏译。' },
-  { term: '假', category: 'shici', meaning: '借助、凭借 / 借给 / 宽容', misconception: '「假舆马者」意为「借助」，非虚假。' },
-  { term: '致', category: 'shici', meaning: '招致、送达 / 表达 / 极、尽', misconception: '「致千里」为「到达」，「致士」为「招纳」。' },
-  { term: '属', category: 'shici', meaning: '嘱托（zhǔ）/ 撰写 / 类、辈', misconception: '多音多义字，需辨「嘱托」「连接」「同伙」。' },
-  { term: '度', category: 'shici', meaning: '揣测、估量（duó）/ 法度、限度', misconception: '作动词多读 duó，意为「估量/考虑」。' },
-  { term: '微', category: 'shici', meaning: '如果没有 / 暗中、微服 / 衰微', misconception: '句首「微斯人」作假设否定「如果没有」。' },
-  { term: '相', category: 'shici', meaning: '偏指一方 / 辅佐 / 观察', misconception: '「相」常偏指动作承受者（我/你/他），未必表互相。' },
-  { term: '兵', category: 'shici', meaning: '兵器 / 军队 / 战争', misconception: '先秦两汉文献优先考虑「兵器」，再考虑「军队」。' },
-  { term: '亡', category: 'shici', meaning: '逃跑 / 灭亡 / 通「无」', misconception: '「亡去」为逃跑，勿一律译作死亡。' },
-  { term: '治', category: 'shici', meaning: '治理 / 社会安定 / 惩处', misconception: '形容词义「安定太平」（与「乱」相对）常考。' },
-  { term: '数', category: 'shici', meaning: '命运、天数 / 屡次（shuò）/ 责备（shǔ）', misconception: '「胜负之数」意为「命运/定数」，非数字。' },
-  { term: '面刺', category: 'huoyong', meaning: '名词作状语：当面指责', misconception: '「面」非主语，是状语「当面」。' },
-  { term: '日削月割', category: 'huoyong', meaning: '名词作状语：一天天地削减、一月月地割让', misconception: '「日」「月」均作时间频率状语。' },
-  { term: '礼贤', category: 'huoyong', meaning: '名词作动词：礼待贤才', misconception: '「礼」带宾语时活用为动词「礼遇」。' },
-  { term: '义不赂秦', category: 'huoyong', meaning: '名词作动词：坚守道义不贿赂秦国', misconception: '「义」在此处活用为动词「恪守大义」。' },
-  { term: '然则', category: 'syntax', meaning: '既然如此，那么……（逻辑推论枢纽）', misconception: '两个单音词连用，标志从论据推向结论。' },
-  { term: '是以', category: 'syntax', meaning: '因此、所以（介宾倒装「以是」）', misconception: '固定因果倒装结构，译准前后因果方向。' },
-  { term: '为……所', category: 'syntax', meaning: '被……所……（典型被动句式）', misconception: '主语是动作承受者，防主被动颠倒。' },
-  { term: '者，……也', category: 'syntax', meaning: '判断句式：……的原因在于…… / ……是……', misconception: '须点明判断或因果关系，不可生硬直译。' },
-];
 
 export function isWhiteZoneTerm(term) {
   const t = String(term || '').trim();
@@ -1180,10 +1075,11 @@ export function isWhiteZoneTerm(term) {
 }
 
 /**
- * 白区过滤核心考点提取：
- * 过滤人名/地名/官职与浅白词，优先保留已有非白区考点，再从正文匹配高价值高频实词/活用/句式，输出 5~8 个高价值考点。
+ * 白区核心考点过滤（宁缺毋滥版）：
+ * 仅对已有的真实考点（AI 返回 / 免 API 回填 / 用户手动收录）执行白区剔除（去掉官职/地名/人名/浅白词）与去重，
+ * 彻底删除 37 词硬表匹配与虚词凑满 5 条的本地伪智能造假逻辑。
  */
-export function filterClassicalWhiteZoneCorePoints(rawOrCleanText, existingPoints = [], { minCount = 5, maxCount = 8 } = {}) {
+export function filterClassicalWhiteZoneCorePoints(rawOrCleanText, existingPoints = [], { maxCount = 8 } = {}) {
   const doc = parseClassicalStudyDocument(rawOrCleanText, existingPoints);
   const prose = doc.cleanProse || String(rawOrCleanText || '').trim();
   const sents = prose
@@ -1194,7 +1090,6 @@ export function filterClassicalWhiteZoneCorePoints(rawOrCleanText, existingPoint
   const result = [];
   const seen = new Set();
 
-  // 1. 保留已录入的非白区考点
   for (const pt of Array.isArray(existingPoints) ? existingPoints : []) {
     const term = String(pt?.term || '').trim();
     if (!term || seen.has(term) || isWhiteZoneTerm(term)) continue;
@@ -1204,94 +1099,15 @@ export function filterClassicalWhiteZoneCorePoints(rawOrCleanText, existingPoint
       term,
       category: pt.category || 'shici',
       sentence: pt.sentence || sents.find((s) => s.includes(term)) || '',
-      meaning: pt.meaning || '结合语境落实准确词义',
-      misconception: pt.misconception || '',
-      alreadyEnrolled: true,
+      meaning: String(pt.meaning || '').trim(),
+      misconception: String(pt.misconception || '').trim(),
+      alreadyEnrolled: Boolean(pt.id && pt.passageId),
       pointId: pt.id || '',
     });
-    if (result.length >= maxCount) return result;
+    if (result.length >= maxCount) break;
   }
 
-  // 2. 从高价值古文考点词典扫描正文（精准锚定原句）
-  for (const item of HIGH_VALUE_CLASSICAL_LEXICON) {
-    if (seen.has(item.term)) continue;
-    if (item.term.includes('……')) {
-      const parts = item.term.split('……');
-      const hitSent = sents.find((s) => {
-        const p0 = s.indexOf(parts[0]);
-        return p0 >= 0 && s.indexOf(parts[1], p0 + parts[0].length) > p0;
-      });
-      if (hitSent) {
-        seen.add(item.term);
-        result.push({
-          id: `wz-lex-${result.length + 1}`,
-          term: item.term,
-          category: item.category,
-          sentence: hitSent,
-          meaning: item.meaning,
-          misconception: item.misconception,
-          alreadyEnrolled: false,
-        });
-      }
-    } else {
-      const hitSent = sents.find((s) => s.includes(item.term));
-      if (hitSent && !isWhiteZoneTerm(item.term)) {
-        seen.add(item.term);
-        result.push({
-          id: `wz-lex-${result.length + 1}`,
-          term: item.term,
-          category: item.category,
-          sentence: hitSent,
-          meaning: item.meaning,
-          misconception: item.misconception,
-          alreadyEnrolled: false,
-        });
-      }
-    }
-    if (result.length >= maxCount) return result;
-  }
-
-  // 3. 若不足 minCount，补充正文真实出现的虚词枢纽与特殊句式
-  for (const fw of CLASSICAL_FUNCTION_WORDS) {
-    if (result.length >= minCount) break;
-    if (seen.has(fw.word) || isWhiteZoneTerm(fw.word)) continue;
-    const hitSent = sents.find((s) => s.includes(fw.word));
-    if (hitSent) {
-      seen.add(fw.word);
-      result.push({
-        id: `wz-fw-${result.length + 1}`,
-        term: fw.word,
-        category: 'syntax',
-        sentence: hitSent,
-        meaning: fw.tip,
-        misconception: `结合语境辨析「${fw.word}」的逻辑方向（${fw.role}）。`,
-        alreadyEnrolled: false,
-      });
-    }
-  }
-
-  for (const pr of PATTERN_RULES) {
-    if (result.length >= minCount) break;
-    const hitSent = sents.find((s) => pr.re.test(s));
-    if (hitSent) {
-      const m = hitSent.match(pr.re);
-      const term = (m?.[0] || pr.name).trim().slice(0, 12);
-      if (term && !seen.has(term)) {
-        seen.add(term);
-        result.push({
-          id: `wz-pat-${result.length + 1}`,
-          term,
-          category: 'syntax',
-          sentence: hitSent,
-          meaning: `${pr.name}：${pr.tip}`,
-          misconception: pr.tip,
-          alreadyEnrolled: false,
-        });
-      }
-    }
-  }
-
-  return result.slice(0, maxCount);
+  return result;
 }
 
 /* ---------------------- V1.5 现代文全文精读引擎（左文 58% 右注 42%） ---------------------- */
@@ -1327,7 +1143,100 @@ export function ensureDefaultModernEssay(storage) {
   return loadModernEssays(storage);
 }
 
-export function createModernEssay({ title = '', source = '', rawText = '', annotations = [] } = {}, now = Date.now()) {
+/**
+ * 规范化现代文 V2.0 结构化细读批注卡：
+ * - R1~R9 反常编码与中文名
+ * - 孙绍振还原法三步：plainRewrite（替换平话）→ lossContrast（对比损失）→ naming（命名）
+ * - 好反常三判据：threeCriteriaCheck { nearMetaphor, lossIfRemoved, threeLayers } + isHighValue
+ * - 完全向后兼容旧批注（旧 comment 自动映射至 lossContrast，旧 plainRewrite 保留）
+ */
+export function normalizeModernAnnotation(raw = {}, now = Date.now(), idx = 0) {
+  const quote = String(raw?.quote || '').trim();
+  const anomObj = READING_ANOMALIES.find((r) => r.code === String(raw?.anomalyCode || '').trim()) || null;
+  const anomalyCode = anomObj ? anomObj.code : '';
+  const anomalyName = anomObj ? anomObj.name : String(raw?.anomalyName || '').trim();
+  const plainRewrite = String(raw?.plainRewrite || '').trim();
+  const rawComment = String(raw?.comment || '').trim();
+  const lossContrast = String(raw?.lossContrast || raw?.loss || rawComment || '').trim();
+  const naming = String(raw?.naming || '').trim();
+
+  const rawCheck = raw?.threeCriteriaCheck && typeof raw.threeCriteriaCheck === 'object' ? raw.threeCriteriaCheck : {};
+  const threeCriteriaCheck = {
+    nearMetaphor: String(rawCheck.nearMetaphor || '').trim(),
+    lossIfRemoved: String(rawCheck.lossIfRemoved || '').trim(),
+    threeLayers: String(rawCheck.threeLayers || '').trim(),
+  };
+  const criteriaPassCount = [
+    threeCriteriaCheck.nearMetaphor,
+    threeCriteriaCheck.lossIfRemoved,
+    threeCriteriaCheck.threeLayers,
+  ].filter(Boolean).length;
+  const isHighValue = raw?.isHighValue === true || criteriaPassCount >= 2;
+
+  return {
+    id: raw?.id || `mann-${now.toString(36)}-${idx + 1}`,
+    quote,
+    kind: raw?.kind === 'gem' ? 'gem' : 'anomaly',
+    source: raw?.source === 'ai' ? 'ai' : 'user',
+    anomalyCode,
+    anomalyName,
+    plainRewrite,
+    lossContrast,
+    naming,
+    threeCriteriaCheck,
+    isHighValue,
+    // 兼容旧字段：旧视图/测试若读取 comment，始终有真实对比损失内容
+    comment: rawComment || lossContrast,
+    createdAt: raw?.createdAt || now,
+  };
+}
+
+export function normalizeModernThemeMeta(rawTheme) {
+  if (!rawTheme) return null;
+  if (typeof rawTheme === 'string') {
+    const s = rawTheme.trim();
+    if (!s) return null;
+    const hit = MODERN_THEMES.find((t) => t.id === s || t.name === s || t.name.includes(s));
+    return hit ? { id: hit.id, name: hit.name, coreTension: hit.coreTension } : { id: '', name: s, coreTension: '' };
+  }
+  if (typeof rawTheme === 'object') {
+    const id = String(rawTheme.id || rawTheme.themeId || '').trim();
+    const name = String(rawTheme.name || rawTheme.themeName || '').trim();
+    const hit = MODERN_THEMES.find((t) => (id && t.id === id) || (name && (t.name === name || t.name.includes(name))));
+    if (hit) {
+      return {
+        id: hit.id,
+        name: hit.name,
+        coreTension: String(rawTheme.coreTension || hit.coreTension || '').trim(),
+      };
+    }
+    if (name) return { id, name, coreTension: String(rawTheme.coreTension || '').trim() };
+  }
+  return null;
+}
+
+export function getEmotionWarningForTheme(theme, explicitWarning = '') {
+  const w = String(explicitWarning || '').trim();
+  if (w) return w;
+  const name = String(theme?.name || theme || '');
+  if (/自然|物候|乡土|故园/.test(name)) {
+    return '警惕情感降维：严禁把「自然与生命观照 / 乡土故园」笼统答成「热爱自然 / 热爱家乡」，必须精准落到情感色谱刻度（如敬畏/怅惘/物是人非的克制）。';
+  }
+  return '情感色谱提醒：禁止写「表达了作者的思想感情」式空洞套话，必须指明具体复合情调与克制落点。';
+}
+
+export function createModernEssay(
+  {
+    title = '',
+    source = '',
+    rawText = '',
+    annotations = [],
+    theme = null,
+    emotionSpectrum = null,
+    readingFaults = [],
+  } = {},
+  now = Date.now()
+) {
   const cleanRaw = cleanRawClassicalText(rawText);
   const paragraphs = cleanRaw
     .split(/\n+/)
@@ -1335,16 +1244,31 @@ export function createModernEssay({ title = '', source = '', rawText = '', annot
     .filter(Boolean);
   const cleanTitle = String(title || '').trim() || (paragraphs[0] ? paragraphs[0].slice(0, 16) : '未命名现代文精读');
   const normAnns = (Array.isArray(annotations) ? annotations : [])
-    .map((a, idx) => ({
-      id: a.id || `mann-${now.toString(36)}-${idx + 1}`,
-      quote: String(a.quote || '').trim(),
-      kind: a.kind === 'anomaly' ? 'anomaly' : 'gem',
-      anomalyCode: READING_ANOMALIES.some((r) => r.code === a.anomalyCode) ? a.anomalyCode : '',
-      plainRewrite: String(a.plainRewrite || '').trim(),
-      comment: String(a.comment || '').trim(),
-      createdAt: a.createdAt || now,
-    }))
+    .map((a, idx) => normalizeModernAnnotation(a, now, idx))
     .filter((a) => a.quote);
+
+  const normTheme = normalizeModernThemeMeta(theme);
+  const normEmotion =
+    emotionSpectrum && typeof emotionSpectrum === 'object'
+      ? {
+          axis: String(emotionSpectrum.axis || '').trim(),
+          shade: String(emotionSpectrum.shade || '').trim(),
+          warning: String(emotionSpectrum.warning || '').trim(),
+        }
+      : null;
+
+  const normFaults = (Array.isArray(readingFaults) ? readingFaults : [])
+    .filter((f) => f && DELIVERY_FAULTS.some((d) => d.code === f.code))
+    .map((f, i) => {
+      const def = DELIVERY_FAULTS.find((d) => d.code === f.code);
+      return {
+        id: f.id || `mf-${now.toString(36)}-${i + 1}`,
+        code: def.code,
+        name: def.name,
+        note: String(f.note || '').trim(),
+        at: f.at || now,
+      };
+    });
 
   return {
     id: `modern-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1352,10 +1276,84 @@ export function createModernEssay({ title = '', source = '', rawText = '', annot
     source: String(source || '').trim() || '现代文精读',
     rawText: paragraphs.join('\n\n'),
     paragraphs,
+    theme: normTheme,
+    emotionSpectrum: normEmotion,
     annotations: normAnns,
+    readingFaults: normFaults,
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/** 盲读先划句 → 对照 AI 复盘：计算用户自划句对 AI 筛出高价值句的命中覆盖率 */
+export function computeModernBlindCoverage(annotations = []) {
+  const list = Array.isArray(annotations) ? annotations : [];
+  const userAnns = list.filter((a) => a && a.source !== 'ai' && a.quote);
+  const aiAnns = list.filter((a) => a && a.source === 'ai' && a.quote);
+  if (!aiAnns.length) {
+    return { userCount: userAnns.length, aiCount: 0, matchedCount: 0, coveragePct: null };
+  }
+  const isOverlap = (q1, q2) => {
+    const a = String(q1 || '').trim();
+    const b = String(q2 || '').trim();
+    if (!a || !b) return false;
+    if (a.includes(b) || b.includes(a)) return true;
+    // 最少 5 字公共片段判定同一句命中
+    const shorter = a.length <= b.length ? a : b;
+    const longer = a.length <= b.length ? b : a;
+    if (shorter.length < 5) return false;
+    for (let i = 0; i <= shorter.length - 5; i += 2) {
+      if (longer.includes(shorter.slice(i, i + 5))) return true;
+    }
+    return false;
+  };
+  let matched = 0;
+  for (const ai of aiAnns) {
+    if (userAnns.some((u) => isOverlap(u.quote, ai.quote))) matched += 1;
+  }
+  return {
+    userCount: userAnns.length,
+    aiCount: aiAnns.length,
+    matchedCount: matched,
+    coveragePct: Math.round((matched / aiAnns.length) * 100),
+  };
+}
+
+/** 为现代文篇目记录一条「十类阅读错题归因 A~J」并返回更新后的篇目对象（纯函数） */
+export function recordModernReadingFault(essay, { code, note = '' } = {}, now = Date.now()) {
+  const def = DELIVERY_FAULTS.find((f) => f.code === String(code || '').trim().toUpperCase());
+  if (!essay || !def) return null;
+  const prev = Array.isArray(essay.readingFaults) ? essay.readingFaults : [];
+  const entry = {
+    id: `mf-${now.toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+    code: def.code,
+    name: def.name,
+    note: String(note || '').trim(),
+    at: now,
+  };
+  return {
+    ...essay,
+    readingFaults: [...prev, entry],
+    updatedAt: now,
+  };
+}
+
+/** 汇总全库现代文阅读十类错因 A~J 统计（按频次降序） */
+export function summarizeModernReadingFaults(essays = []) {
+  const counts = new Map();
+  for (const e of Array.isArray(essays) ? essays : []) {
+    for (const f of Array.isArray(e?.readingFaults) ? e.readingFaults : []) {
+      const code = String(f?.code || '').trim().toUpperCase();
+      if (!DELIVERY_FAULTS.some((d) => d.code === code)) continue;
+      counts.set(code, (counts.get(code) || 0) + 1);
+    }
+  }
+  return DELIVERY_FAULTS.map((d) => ({
+    code: d.code,
+    name: d.name,
+    desc: d.desc || '',
+    count: counts.get(d.code) || 0,
+  })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
 }
 
 export function upsertModernEssay(essay, storage) {
@@ -1395,141 +1393,179 @@ export function completeModernNoteReview(noteId, { plainRewrite = '', loss = '',
   return updated;
 }
 
-/** 本地启发式初筛现代文「反常识 / 妙句」（无 API Key 时立即可用） */
-export function suggestModernHighlightsLocal(rawText, limit = 4) {
-  const clean = cleanRawClassicalText(rawText);
-  const sents = (clean.match(/[^。！？\n]+[。！？]/g) || [])
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 14 && s.length <= 95);
+/**
+ * V2.0 现代文 AI / 免 API 预筛 Prompt：
+ * - 完整注入 R1~R9 九类语言反常定义与识别锚点（搭/详/拟/重/句/余/逻/量/叙）
+ * - 注入 9 大母题与情感色谱（严禁把「人与自然」笼统答成「热爱自然」）
+ * - 严格执行孙绍振还原法三步（替换 → 对比[清点成分/承认矛盾/全篇比例] → 命名）
+ * - 注入好反常三判据（就近取譬 / 拿掉有损失 / 三层不重复）与命题偏好三检
+ * - 内置套话黑名单（严禁输出生动形象、栩栩如生、淋漓尽致、入木三分、跃然纸上、渲染气氛、深化主旨）
+ */
+export function buildModernPreScreenPrompt(rawText = '') {
+  const anomSpec = READING_ANOMALIES.map((a) => `  - ${a.code} ${a.name}：${a.note}（锚点：${a.anchor}）`).join('\n');
+  const themeSpec = MODERN_THEMES.map((t) => `${t.id}:${t.name}(${t.coreTension})`).join(' / ');
+  const emotionSpec = EMOTION_SPECTRUM.map((e) => `${e.axis}[${e.shades.join('、')}]`).join('；');
 
-  const scored = [];
-  for (const s of sents) {
-    let score = 0;
-    let kind = 'gem';
-    let hint = '';
-    if (/(?:却|偏偏|反而|竟然|居然|明明|本该|然而|不是.*而是|既.*又)/.test(s)) {
-      score += 3;
-      kind = 'anomaly';
-      hint = '句内存在语义转折或情绪反差，适合用「平话还原」体会张力。';
-    }
-    if (/(?:像|仿佛|宛如|似的|一样|似乎)/.test(s)) {
-      score += 2;
-      hint = hint || '运用了形象比喻或通感描摹，可对照直白平话体会质感落差。';
-    }
-    if (/(?:没有.*没有|一点点|微微|寂静|落寞|沉重|刺眼|滚烫|冰冷)/.test(s)) {
-      score += 2;
-      hint = hint || '感官细节极度克制而精准，值得标注体会节奏与留白。';
-    }
-    if (score >= 2) {
-      scored.push({ quote: s, kind, score, comment: hint, plainRewrite: '' });
-    }
-  }
-  scored.sort((a, b) => b.score - a.score);
-  const out = scored.slice(0, limit);
-  if (!out.length && sents.length) {
-    return sents.slice(0, Math.min(2, sents.length)).map((s) => ({
-      quote: s,
-      kind: 'gem',
-      comment: '可尝试把本句改写成平白大白话，观察原文丢失了哪些情绪或细节。',
-      plainRewrite: '',
-    }));
-  }
-  return out;
-}
-
-export function buildModernPreScreenPrompt(rawText) {
   return [
-    '你是高中现代文精读导师（擅长孙绍振还原法）。请从下面文章中挑出 3~5 句最有精读价值的「反常识句」或「妙句」，严格只输出 JSON 数组（不要 Markdown 围栏）：',
-    '[{"quote":"原文精确摘句（必须逐字出自原文）","kind":"anomaly 或 gem","anomalyCode":"R1~R9 之一","plainRewrite":"刻意改写成的平白大白话","comment":"对比平话与原文的表达落差（2句以内）"}]',
-    '\n文章正文：\n' + String(rawText || '').slice(0, 3500),
+    '你是高中现代文阅读精读导师（只做阅读层细读，不提前灌输考场答题模板）。请严格遵循以下方法论，对所附现代文完成母题色谱判定与反常句细读，并**只输出合法 JSON 对象**（不要 Markdown 围栏与多余解释）：',
+    '',
+    '【一、九类语言反常（R1~R9 封闭词典，每句必归 1 类）】',
+    anomSpec,
+    '',
+    '【二、九大母题与精细情感色谱】',
+    `- 母题库：${themeSpec}`,
+    `- 情感色谱：${emotionSpec}`,
+    '- 严禁降维禁忌：严禁将「人与自然 / 自然物候」笼统答成「热爱自然」，严禁将「乡土」笼统答成「思乡之情」，必须落到具体复合情调刻度与克制张力。',
+    '',
+    '【三、孙绍振还原法三步（必须逐句走通）】',
+    '1. 替换（plainRewrite）：先改写成普通人最平白、最正常的说法（平话）；',
+    '2. 对比（lossContrast）：拿平话与原文逐项对比，写清替换后**具体损失了什么**（须落实「清点成分 / 承认表层矛盾 / 看全篇篇幅比例」之一）；',
+    '3. 命名（naming）：把上面看到的损失起一个精准名字（修辞或术语只作为分析的结果，绝不作为起点）。',
+    '',
+    '【四、好反常三判据 & 命题偏好三检】',
+    '- 就近取譬（nearMetaphor）：意象/比喻是否从当下场景或生活质地就近生发，而非生造辞藻；',
+    '- 拿掉有损失（lossIfRemoved）：删掉这句/这个反常词后，情感温度、人物心理或结构张力是否明显塌陷；',
+    '- 三层不重复（threeLayers）：字面动作/心理潜台词/全篇母题三层是否层层错位不车轱辘重复（不满足可留空字符串 ""）。',
+    '- 命题偏好三检：优先挑出「有表层矛盾/有闲笔赘余/有视角或详略突变」的句子。',
+    '',
+    `【五、套话黑名单（绝对禁止出现以下任何空壳词）】`,
+    `禁用词：${MODERN_CLICHE_BLACKLIST.join('、')}。凡含上述空话视为不合格。`,
+    '',
+    '【输出严格 JSON 格式】',
+    '{',
+    '  "themeId": "T1~T9 之一",',
+    '  "themeName": "母题名称",',
+    '  "emotionAxis": "所属情感轴",',
+    '  "emotionShade": "精准情调刻度（非空话）",',
+    '  "emotionWarning": "针对本篇的情感降维预警（如：严禁把人与自然答成热爱自然，应落到……）",',
+    '  "annotations": [',
+    '    {',
+    '      "quote": "原文精确摘句（必须逐字出自原文）",',
+    '      "anomalyCode": "R1~R9 之一",',
+    '      "plainRewrite": "还原法第一步·替换：普通人会写的平白大白话",',
+    '      "lossContrast": "还原法第二步·对比：替换后具体损失了什么（清点成分/承认矛盾/全篇比例）",',
+    '      "naming": "还原法第三步·命名：给损失起名（术语作为结果而非起点）",',
+    '      "threeCriteriaCheck": {',
+    '        "nearMetaphor": "就近取譬说明（不满足留空）",',
+    '        "lossIfRemoved": "拿掉后具体损失说明（不满足留空）",',
+    '        "threeLayers": "三层不重复分析（不满足留空）"',
+    '      }',
+    '    }',
+    '  ]',
+    '}',
+    rawText ? `\n【文章正文】\n${String(rawText).slice(0, 4000)}` : '\n请结合所附图片直接识别并完成精读分析。',
   ].join('\n');
 }
 
-/* ---------------------- V1.6 文言文 6 大论证母模 + 同结构照骨对比 + 论证流程图 ---------------------- */
+/**
+ * 解析现代文 AI / 免 API 返回的 JSON（同时兼容 V2.0 对象格式与旧版数组格式）
+ */
+export function parseModernScreenJson(rawText, now = Date.now()) {
+  const cleaned = String(rawText || '')
+    .replace(/^\s*```(?:json)?\s*/i, '')
+    .replace(/\s*```\s*$/i, '')
+    .trim();
+  if (!cleaned) return { ok: false, error: '请先粘贴外部 AI 返回的现代文 JSON' };
 
-export const CLASSICAL_STRUCTURE_MODELS = Object.freeze([
-  Object.freeze({
-    key: 'M1_refute_build',
-    index: 1,
-    label: '1. 立靶驳谬 · 破立结合',
-    shortLabel: '立靶驳谬 · 破立结合',
-    tags: ['【破】立靶破谬', '【立】亮明中心', '【证】双线分证', '【结】收束点题', '【讽】借古讽今'],
-    hint: '先驳斥表面误区，再提出核心真因，以正反/分线史例坐实并收束讽今。',
-  }),
-  Object.freeze({
-    key: 'M2_history_proof',
-    index: 2,
-    label: '2. 史例证道',
-    shortLabel: '史例证道',
-    tags: ['【起】提史立意', '【叙】举史作例', '【议】析因论道', '【结】鉴史明理'],
-    hint: '借历史成败人物或朝代兴亡，提炼普遍治国与处世规律。',
-  }),
-  Object.freeze({
-    key: 'M3_event_allegory',
-    index: 3,
-    label: '3. 借事寓理',
-    shortLabel: '借事寓理',
-    tags: ['【叙】记一事一物', '【转】由事生发', '【理】点破深意', '【结】余韵收束'],
-    hint: '以具体小事或寓言切入，由小见大引申出深刻哲理。',
-  }),
-  Object.freeze({
-    key: 'M4_contrast',
-    index: 4,
-    label: '4. 正反对照',
-    shortLabel: '正反对照',
-    tags: ['【正】正面立标', '【反】反面映衬', '【辨】优劣对照', '【结】归结取舍'],
-    hint: '通篇或中段以正反两面人物、做法或结果鲜明对照，凸显是非利弊。',
-  }),
-  Object.freeze({
-    key: 'M5_progressive',
-    index: 5,
-    label: '5. 层进归因',
-    shortLabel: '层进归因',
-    tags: ['【象】表层现象', '【析】逐层剥茧', '【根】深层根因', '【策】对症立言'],
-    hint: '由浅入深、层层递进剖析因果链条，直指问题最深根源。',
-  }),
-  Object.freeze({
-    key: 'M6_parallel',
-    index: 6,
-    label: '6. 分维并列',
-    shortLabel: '分维并列',
-    tags: ['【总】总纲立论', '【分一】维度一', '【分二】维度二', '【合】收束合论'],
-    hint: '围绕同一中心从多个并列维度依次展开论述，结构工整严密。',
-  }),
-  Object.freeze({
-    key: 'M7_narrative',
-    index: 7,
-    label: '叙事/写景',
-    shortLabel: '叙事/写景',
-    tags: ['【起】背景入笔', '【承】景事铺展', '【转】情志生发', '【合】抒怀收束'],
-    hint: '以人物传记叙事或山水游记写景为主线，寓情于景或借事写人。',
-  }),
-]);
+  let parsed = null;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    const objStart = cleaned.indexOf('{');
+    const objEnd = cleaned.lastIndexOf('}');
+    const arrStart = cleaned.indexOf('[');
+    const arrEnd = cleaned.lastIndexOf(']');
+    const trySlice = (s, e) => {
+      if (s < 0 || e <= s) return null;
+      try { return JSON.parse(cleaned.slice(s, e + 1)); } catch { return null; }
+    };
+    parsed = (objStart >= 0 && (arrStart < 0 || objStart < arrStart))
+      ? (trySlice(objStart, objEnd) || trySlice(arrStart, arrEnd))
+      : (trySlice(arrStart, arrEnd) || trySlice(objStart, objEnd));
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { ok: false, error: '现代文 JSON 解析失败，请确认复制了完整的对象或数组内容' };
+  }
+
+  const rawAnns = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed.annotations)
+      ? parsed.annotations
+      : Array.isArray(parsed.items)
+        ? parsed.items
+        : [];
+
+  const annotations = rawAnns
+    .map((a, idx) => normalizeModernAnnotation({ ...a, source: 'ai' }, now, idx))
+    .filter((a) => a.quote);
+
+  if (!annotations.length) {
+    return { ok: false, error: '未解析到有效的原文批注句（annotations 为空）' };
+  }
+
+  const theme = !Array.isArray(parsed)
+    ? normalizeModernThemeMeta({ id: parsed.themeId || parsed.theme?.id, name: parsed.themeName || parsed.theme?.name || (typeof parsed.theme === 'string' ? parsed.theme : '') })
+    : null;
+
+  const emotionSpectrum = !Array.isArray(parsed) && (parsed.emotionAxis || parsed.emotionShade || parsed.emotionWarning || parsed.emotionSpectrum)
+    ? {
+        axis: String(parsed.emotionAxis || parsed.emotionSpectrum?.axis || '').trim(),
+        shade: String(parsed.emotionShade || parsed.emotionSpectrum?.shade || '').trim(),
+        warning: String(parsed.emotionWarning || parsed.emotionSpectrum?.warning || '').trim(),
+      }
+    : null;
+
+  const clicheHits = new Set();
+  for (const a of annotations) {
+    detectModernCliches(`${a.lossContrast} ${a.naming} ${a.comment}`).forEach((w) => clicheHits.add(w));
+  }
+
+  return {
+    ok: true,
+    data: {
+      theme,
+      emotionSpectrum,
+      annotations,
+      clicheWarnings: [...clicheHits],
+    },
+  };
+}
+
+/* ---------------------- V2.0 文言文三大体裁统一（彻底消除 M1~M7 / C1~C6 分裂） ---------------------- */
+
+export const CLASSICAL_STRUCTURE_MODELS = Object.freeze(
+  CLASSICAL_GENRES.map((g, idx) =>
+    Object.freeze({
+      key: g.key,
+      index: idx + 1,
+      label: `${idx + 1}. ${g.name}`,
+      shortLabel: g.shortLabel,
+      tags: g.readingFocus,
+      hint: g.desc,
+    })
+  )
+);
 
 export const CLASSICAL_STRUCTURE_MAP = Object.freeze(
   Object.fromEntries(CLASSICAL_STRUCTURE_MODELS.map((m) => [m.key, m]))
 );
 
-/** 根据篇目标题、显式字段与清洗正文，运行时判定所属论证母模（6 大母模 + 叙事/写景） */
+/**
+ * 仅从篇目显式字段（genre / structureModel / archetypeKey）读取文言体裁并归一到三大体裁之一：
+ * 彻底废除正则关键词乱猜与默认硬返回 M2 的假逻辑；未标注时诚实返回 null。
+ */
 export function inferClassicalStructureModel(passage = {}) {
-  const explicit = String(passage?.structureModel || passage?.archetypeKey || '').trim();
-  if (explicit && CLASSICAL_STRUCTURE_MAP[explicit]) return CLASSICAL_STRUCTURE_MAP[explicit];
+  const explicit = String(passage?.genre || passage?.structureModel || passage?.archetypeKey || '').trim();
+  if (!explicit) return null;
+  const genreKey = normalizeClassicalGenre(explicit);
+  if (genreKey && CLASSICAL_STRUCTURE_MAP[genreKey]) {
+    return CLASSICAL_STRUCTURE_MAP[genreKey];
+  }
   const byLabel = CLASSICAL_STRUCTURE_MODELS.find(
-    (m) => explicit && (m.label.includes(explicit) || m.shortLabel.includes(explicit))
+    (m) => m.label.includes(explicit) || m.shortLabel.includes(explicit)
   );
-  if (byLabel) return byLabel;
-
-  const title = String(passage?.title || '');
-  const text = `${title} ${passage?.thesis || ''} ${passage?.summary || ''} ${passage?.rawText || ''}`;
-
-  if (/六国论|非.*也.*弊在|或曰.*曰|破谬|驳/.test(text)) return CLASSICAL_STRUCTURE_MAP.M1_refute_build;
-  if (/过秦论|阿房宫赋|史记|资治通鉴|前出师表|兴亡|始皇|汉高祖|论史/.test(text)) return CLASSICAL_STRUCTURE_MAP.M2_history_proof;
-  if (/种树郭橐驼|捕蛇者说|马说|石钟山记|游褒禅山记|寓|驼|说$/.test(text)) return CLASSICAL_STRUCTURE_MAP.M3_event_allegory;
-  if (/师说|劝学|邹忌|对比|古之圣人.*今之众人|正反/.test(text)) return CLASSICAL_STRUCTURE_MAP.M4_contrast;
-  if (/谏太宗十思疏|答司马谏议书|原君|然则.*是以|层进|归因/.test(text)) return CLASSICAL_STRUCTURE_MAP.M5_progressive;
-  if (/滕王阁|兰亭|赤壁赋|醉翁亭|岳阳楼|项脊轩|陈情表|世家|列传|游记|亭记/.test(text)) return CLASSICAL_STRUCTURE_MAP.M7_narrative;
-  if (/其一.*其二|一曰.*二曰|并列/.test(text)) return CLASSICAL_STRUCTURE_MAP.M6_parallel;
-  return CLASSICAL_STRUCTURE_MAP.M2_history_proof;
+  return byLabel || null;
 }
 
 /**
@@ -1609,60 +1645,32 @@ export function cleanClassicalDisplaySource(rawSource) {
   return s;
 }
 
-/** 为任意文言篇目提取「同结构照骨对比」所需的 4 维骨架（破题立靶 / 核心总论点 / 中段展开套路 / 结尾落脚点） */
-export function buildClassicalBoneProfile(passage = {}, points = []) {
+/**
+ * 读取文言篇目「同结构照骨对比」4 维骨架（破题立靶 / 核心总论点 / 中段展开套路 / 结尾落脚点）：
+ * 严格仅读取 AI/免 API/用户已落盘的 `boneProfile` / `thesis` / `thread`，
+ * 彻底废除截首尾句硬拼骨架的本地造假逻辑；缺失时诚实留空并标记 `hasData: false`。
+ */
+export function buildClassicalBoneProfile(passage = {}) {
   const model = inferClassicalStructureModel(passage);
   const saved = passage?.boneProfile && typeof passage.boneProfile === 'object' ? passage.boneProfile : {};
-  const doc = parseClassicalStudyDocument(passage?.rawText || '', points);
-  const blocks = buildLayeredClassicalBlocks(doc);
-  const layers = blocks.filter((b) => b.kind === 'layer');
-  const title = String(passage?.title || '');
-  const isLiuguo = title.includes('六国论');
-
-  if (isLiuguo) {
-    return {
-      passageId: passage.id || 'demo-liuguo',
-      title: cleanClassicalDisplayTitle(passage.title || '《六国论》'),
-      model,
-      opening: saved.opening || '开门否定「兵不利、战不善」世俗误见，立靶直破「弊在赂秦」',
-      thesis: saved.thesis || '六国破灭，弊在赂秦（赂秦力亏 + 不赂者以赂者丧）',
-      middlePattern: saved.middlePattern || '双线分证：先以韩魏楚「抱薪救火」证赂秦力亏，再以齐燕赵失援证全局联动',
-      ending: saved.ending || '「呜呼」转入假设推演，借六国覆辙讽谏北宋统治者勿重蹈妥协旧路',
-      thread: passage?.thread || '起笔破谬立论 → 韩魏楚赂秦力亏 → 齐燕赵失援同丧 → 借古讽今收束',
-      stageTags: model.tags,
-    };
-  }
-
-  const firstLayer = layers[0]?.text || doc.paragraphs[0] || '';
-  const midLayer = layers[Math.min(1, Math.max(0, layers.length - 1))]?.text || firstLayer;
-  const lastLayer = layers[layers.length - 1]?.text || firstLayer;
-  const firstSent = (firstLayer.split(/[。！？]/)[0] || firstLayer).trim().slice(0, 34);
-  const lastSent = (lastLayer.split(/[。！？]/).filter(Boolean).slice(-1)[0] || lastLayer).trim().slice(0, 34);
-
-  const pivots = CLASSICAL_FUNCTION_WORDS.filter((fw) => midLayer.includes(fw.word))
-    .slice(0, 3)
-    .map((fw) => `「${fw.word}」`);
+  const opening = String(saved.opening || '').trim();
+  const thesis = String(saved.thesis || passage?.thesis || '').trim();
+  const middlePattern = String(saved.middlePattern || '').trim();
+  const ending = String(saved.ending || '').trim();
+  const thread = String(passage?.thread || passage?.summary || '').trim();
+  const hasData = Boolean(opening || thesis || middlePattern || ending);
 
   return {
     passageId: passage.id || '',
     title: cleanClassicalDisplayTitle(passage.title || '未命名篇目'),
     model,
-    opening: saved.opening || (firstSent ? `起笔切入：「${firstSent}」` : '开篇立意，直入核心对象'),
-    thesis: saved.thesis || String(passage?.thesis || '').trim() || (firstSent ? `中心锚点：${firstSent}` : `${model.shortLabel}核心主旨`),
-    middlePattern:
-      saved.middlePattern ||
-      (pivots.length
-        ? `中段借 ${pivots.join(' / ')} 推进${model.shortLabel}（共 ${Math.max(1, layers.length)} 个意群层）`
-        : `分 ${Math.max(1, layers.length)} 层展开${model.shortLabel}事实与推论`),
-    ending: saved.ending || (lastSent ? `结尾落脚：「${lastSent}」` : '收束照应全篇主旨'),
-    thread:
-      String(passage?.thread || passage?.summary || '').trim() ||
-      layers
-        .slice(0, 4)
-        .map((ly, i) => `第${i + 1}层·${(ly.text.split(/[，。！？]/)[0] || '').slice(0, 8)}`)
-        .join(' → ') ||
-      model.hint,
-    stageTags: model.tags,
+    hasData,
+    opening,
+    thesis,
+    middlePattern,
+    ending,
+    thread,
+    stageTags: model?.tags || [],
   };
 }
 
@@ -1694,34 +1702,6 @@ export function buildBoneComparisonMatrix(passages = [], pointsByPassage = new M
   };
 }
 
-/**
- * V1.6 句级三色分类（柔和浅松绿=中心句/分论点，暖琥珀=论据，浅天青蓝=逻辑枢纽）
- */
-export function classifyLayerSentencesTriColor(layerText) {
-  const sents = (String(layerText || '').match(/[^。！？]+[。！？]?/g) || [String(layerText || '')])
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return sents.map((text, idx) => {
-    const isHinge =
-      LAYER_PIVOT_RE.test(text) ||
-      /(?:然则|虽然|是以|于是|故曰|故不|是故|岂|况|向使|苟以|呜呼|嗟夫|悲夫|何哉)/.test(text);
-    const isThesis =
-      idx === 0 ||
-      /(?:者，.*也|弊在|之道|之本|非.*也|莫如|不可不|所以.*也|异也|为国者无使)/.test(text) ||
-      (idx === sents.length - 1 && sents.length >= 2 && /[！？]$/.test(text));
-    const isEvidence =
-      /(?:韩|魏|楚|齐|燕|赵|秦|古人云|犹|譬如|昔|尝|史|百倍|斩荆棘|割|城|兵|陈涉|始皇)/.test(text) ||
-      (idx > 0 && !isThesis && !isHinge && text.length >= 12);
-
-    let role = 'normal';
-    if (isThesis && !isHinge) role = 'thesis';
-    else if (isHinge) role = 'hinge';
-    else if (isEvidence) role = 'evidence';
-
-    return { index: idx, text, role };
-  });
-}
-
 function splitClassicalSentences(layerText) {
   return (String(layerText || '').match(/[^。！？]+[。！？]?/g) || [String(layerText || '')])
     .map((s) => s.trim())
@@ -1729,481 +1709,424 @@ function splitClassicalSentences(layerText) {
 }
 
 /**
- * 为「联动点亮」与「抽骨透视」双视图生成精细句级语义标注：
- * - role: 'thesis' | 'evidence' | 'hinge' | 'normal'
- * - linkCapsule: 联动点亮中附在结构句尾的迷你胶囊（总论点/中心句、分论点中心句、正反对比论据、类比/情感论据、逻辑枢纽等）
- * - isCoreSkeleton: 抽骨透视中是否作为核心逻辑骨架句透出（浅松绿底纹 + 深墨字；false 则降为柔和淡灰）
- * - skeletonPrefix: 抽骨透视中嵌入句首的加粗角色标（如【总论点】【分论点】【中心句】【反面假设】【引申】【卒章显志】）
- * - skeletonCapsule: 抽骨透视中附在关键句尾的浅松绿小胶囊（如「总论点/中心句」「中心句/喻证」）
+ * V2.0 句级语义标注（宁缺毋滥版）：
+ * 彻底删除通用正则涂色与强行把首句涂成核心骨架的假逻辑。
+ * 仅当传入了真实 AI/免 API/用户标注（`annotations`）时按真实标注着色；否则一律返回中性原文句（`role: 'normal'`, `isCoreSkeleton: false`）。
  */
+export function classifyLayerSentencesTriColor(layerText, savedAnnotations = null) {
+  const sents = splitClassicalSentences(layerText);
+  const annList = Array.isArray(savedAnnotations) ? savedAnnotations : [];
+  return sents.map((text, idx) => {
+    const hit = annList.find(
+      (a) => a && (a.index === idx || (a.quote && text.includes(a.quote)) || (a.text && text === a.text))
+    );
+    const role = hit && ['thesis', 'evidence', 'hinge'].includes(hit.role) ? hit.role : 'normal';
+    return { index: idx, text, role };
+  });
+}
+
 export function annotateClassicalLayerSentences(
   layerText,
-  { layerIndex = 0, totalLayers = 1, passageTitle = '' } = {}
+  { annotations = null } = {}
 ) {
   const sents = splitClassicalSentences(layerText);
-  const total = Math.max(1, Number(totalLayers) || 1);
-  const isFirstPara = layerIndex === 0;
-  const isLastPara = layerIndex === total - 1 && total > 1;
-  const isLiuguo = String(passageTitle || '').includes('六国论') || /弊在赂秦|赂秦而力亏|以地事秦/.test(String(layerText || ''));
+  const annList = Array.isArray(annotations) ? annotations : [];
 
-  const items = sents.map((text, idx) => {
-    const isLastSent = idx === sents.length - 1;
-    let role = 'normal';
-    let linkCapsule = '';
-    let isCoreSkeleton = false;
-    let skeletonPrefix = '';
-    let skeletonCapsule = '';
-
-    // 1. 针对《六国论》核心句段精准匹配（兼容 4 段示范版与 5/6 段完整教材版，不写死段落下标）
-    if (isLiuguo) {
-      if (/弊在赂秦/.test(text) && /非兵不利/.test(text)) {
-        return { index: idx, text, role: 'thesis', linkCapsule: '总论点/中心句', isCoreSkeleton: true, skeletonPrefix: '【总论点】', skeletonCapsule: '总论点/中心句' };
-      }
-      if (/赂秦而力亏/.test(text)) {
-        return { index: idx, text, role: 'thesis', linkCapsule: '分论点中心句', isCoreSkeleton: true, skeletonPrefix: '【分论点】', skeletonCapsule: '分论点一' };
-      }
-      if (/^或曰/.test(text)) {
-        return { index: idx, text, role: 'hinge', linkCapsule: '逻辑枢纽', isCoreSkeleton: false, skeletonPrefix: '', skeletonCapsule: '' };
-      }
-      if (/不赂者以赂者丧/.test(text)) {
-        return { index: idx, text, role: 'thesis', linkCapsule: '分论点中心句', isCoreSkeleton: true, skeletonPrefix: '【分论点】', skeletonCapsule: '分论点二' };
-      }
-      if (/^故曰/.test(text)) {
-        return { index: idx, text, role: 'hinge', linkCapsule: '逻辑枢纽', isCoreSkeleton: true, skeletonPrefix: '【收束】', skeletonCapsule: '' };
-      }
-      if (/然则诸侯之地有限/.test(text)) {
-        return { index: idx, text, role: 'hinge', linkCapsule: '逻辑枢纽', isCoreSkeleton: true, skeletonPrefix: '【中心句】', skeletonCapsule: '中心句/推论' };
-      }
-      if (/故不战而强弱胜负已判/.test(text)) {
-        return { index: idx, text, role: 'thesis', linkCapsule: '分论点中心句', isCoreSkeleton: true, skeletonPrefix: '【分论点】', skeletonCapsule: '分论点中心句' };
-      }
-      if (/抱薪救火|以地事秦/.test(text)) {
-        return { index: idx, text, role: 'evidence', linkCapsule: '类比/情感论据', isCoreSkeleton: true, skeletonPrefix: '【中心句】', skeletonCapsule: '中心句/喻证' };
-      }
-      if (/较秦之所得|秦以攻取之外|思厥先祖父|今日割五城/.test(text)) {
-        return { index: idx, text, role: 'evidence', linkCapsule: '正反对比论据', isCoreSkeleton: false, skeletonPrefix: '', skeletonCapsule: '' };
-      }
-      if (/齐人未尝赂秦/.test(text)) {
-        return { index: idx, text, role: 'thesis', linkCapsule: '分论点中心句', isCoreSkeleton: true, skeletonPrefix: '【分论点】', skeletonCapsule: '分论点中心句' };
-      }
-      if (/^是故/.test(text)) {
-        return { index: idx, text, role: 'hinge', linkCapsule: '逻辑枢纽', isCoreSkeleton: false, skeletonPrefix: '', skeletonCapsule: '' };
-      }
-      if (/燕赵之君|与嬴而不助|五国既丧|至丹以荆卿|赵尝五战|李牧|洎牧/.test(text)) {
-        return { index: idx, text, role: 'evidence', linkCapsule: '史例论据', isCoreSkeleton: false, skeletonPrefix: '', skeletonCapsule: '' };
-      }
-      if (/以赂秦之地封天下之谋臣/.test(text)) {
-        return { index: idx, text, role: 'evidence', linkCapsule: '类比/情感论据', isCoreSkeleton: true, skeletonPrefix: '【反面假设】', skeletonCapsule: '反面假设' };
-      }
-      if (/^悲夫/.test(text)) {
-        return { index: idx, text, role: 'hinge', linkCapsule: '逻辑枢纽', isCoreSkeleton: false, skeletonPrefix: '', skeletonCapsule: '' };
-      }
-      if (/为国者无使为积威之所劫/.test(text)) {
-        return { index: idx, text, role: 'thesis', linkCapsule: '分论点中心句', isCoreSkeleton: true, skeletonPrefix: '【引申】', skeletonCapsule: '中心句/警醒' };
-      }
-      if (/夫六国与秦皆诸侯/.test(text)) {
-        return { index: idx, text, role: 'evidence', linkCapsule: '正反对比论据', isCoreSkeleton: false, skeletonPrefix: '', skeletonCapsule: '' };
-      }
-      if (/苟以天下之大/.test(text)) {
-        return { index: idx, text, role: 'thesis', linkCapsule: '卒章显志', isCoreSkeleton: true, skeletonPrefix: '【卒章显志】', skeletonCapsule: '卒章显志' };
-      }
-      if (/至于颠覆/.test(text)) {
-        return { index: idx, text, role: 'normal', linkCapsule: '', isCoreSkeleton: false, skeletonPrefix: '', skeletonCapsule: '' };
-      }
+  return sents.map((text, idx) => {
+    const hit = annList.find(
+      (a) => a && (a.index === idx || (a.quote && text.includes(a.quote)) || (a.text && text === a.text))
+    );
+    if (hit) {
+      const role = ['thesis', 'evidence', 'hinge'].includes(hit.role) ? hit.role : 'normal';
+      return {
+        index: idx,
+        text,
+        role,
+        linkCapsule: String(hit.linkCapsule || '').trim(),
+        isCoreSkeleton: Boolean(hit.isCoreSkeleton),
+        skeletonPrefix: String(hit.skeletonPrefix || '').trim(),
+        skeletonCapsule: String(hit.skeletonCapsule || '').trim(),
+      };
     }
-
-    // 2. 任意文言篇目动态语义识别
-    const hasHypothesis = /^(?:呜呼！?)?(?:向使|苟|假使|若使|使|诚使|以.*之地)/.test(text) || /向使|苟以|假使/.test(text);
-    const hasMetaphor = /(?:古人云|犹|譬如|譬之|若夫.*犹|如.*之)/.test(text);
-    const hasHinge =
-      LAYER_PIVOT_RE.test(text) ||
-      /(?:然则|虽然|是以|于是|故曰|故不|是故|岂|况|且夫|悲夫|何哉|然而|何也)/.test(text);
-    const hasThesis =
-      /(?:者，.*也|非.*也|之道|之本|莫如|不可不|所以.*也|弊在|异也|为.*哉|此.*之谓也)/.test(text) ||
-      (isFirstPara && idx === 0) ||
-      (isLastPara && isLastSent);
-    const hasContrast = /(?:较|百倍|非.*于|异变|相反|古之.*今之|强弱|胜负|存亡|成败)/.test(text);
-    const hasEmotion = /(?:呜呼|悲夫|嗟夫|惜|哀|岂不痛哉)/.test(text);
-    const hasEvidence =
-      hasMetaphor ||
-      hasContrast ||
-      /(?:昔|尝|史|秦|齐|楚|燕|赵|韩|魏|陈涉|始皇|汉|唐|君|臣|兵|城|割|斩)/.test(text) ||
-      (idx > 0 && !hasThesis && !hasHinge && text.length >= 14);
-
-    if (isLastPara && isLastSent && (hasThesis || /[！？]$/.test(text) || /也。$/.test(text))) {
-      role = 'thesis';
-      linkCapsule = '卒章显志';
-      isCoreSkeleton = true;
-      skeletonPrefix = '【卒章显志】';
-      skeletonCapsule = '卒章显志';
-    } else if (hasThesis && (!hasHinge || (isFirstPara && idx === 0))) {
-      role = 'thesis';
-      linkCapsule = isFirstPara && idx === 0 ? '总论点/中心句' : '分论点中心句';
-      isCoreSkeleton = true;
-      skeletonPrefix = isFirstPara && idx === 0 ? '【总论点】' : isLastPara ? '【引申】' : '【分论点】';
-      skeletonCapsule = isFirstPara && idx === 0 ? '总论点/中心句' : '分论点中心句';
-    } else if (hasHypothesis) {
-      role = hasHinge ? 'hinge' : 'evidence';
-      linkCapsule = hasHinge ? '逻辑枢纽' : '类比/情感论据';
-      isCoreSkeleton = true;
-      skeletonPrefix = '【反面假设】';
-      skeletonCapsule = '反面假设';
-    } else if (hasMetaphor) {
-      role = 'evidence';
-      linkCapsule = '类比/情感论据';
-      isCoreSkeleton = true;
-      skeletonPrefix = '【中心句】';
-      skeletonCapsule = '中心句/喻证';
-    } else if (hasHinge) {
-      role = 'hinge';
-      linkCapsule = '逻辑枢纽';
-      isCoreSkeleton = /然则|是以|故曰|故不|何也/.test(text) && text.length <= 42;
-      if (isCoreSkeleton) {
-        skeletonPrefix = '【中心句】';
-        skeletonCapsule = '逻辑推论';
-      }
-    } else if (hasEvidence) {
-      role = 'evidence';
-      linkCapsule = hasContrast ? '正反对比论据' : hasEmotion ? '类比/情感论据' : '史例论据';
-      isCoreSkeleton = false;
-    }
-
-    return { index: idx, text, role, linkCapsule, isCoreSkeleton, skeletonPrefix, skeletonCapsule };
+    return {
+      index: idx,
+      text,
+      role: 'normal',
+      linkCapsule: '',
+      isCoreSkeleton: false,
+      skeletonPrefix: '',
+      skeletonCapsule: '',
+    };
   });
-
-  // 兜底：确保每段至少有 1 句核心骨架透出（不出现整段全灰空白），且非核心句保持淡化
-  if (items.length && !items.some((s) => s.isCoreSkeleton)) {
-    const pick = items.find((s) => s.role === 'thesis') || items[0];
-    pick.isCoreSkeleton = true;
-    pick.skeletonPrefix = isFirstPara ? '【总论点】' : isLastPara ? '【卒章显志】' : '【中心句】';
-    pick.skeletonCapsule = isFirstPara ? '总论点/中心句' : isLastPara ? '卒章显志' : '中心句';
-    if (pick.role === 'normal') {
-      pick.role = 'thesis';
-      pick.linkCapsule = pick.skeletonCapsule;
-    }
-  }
-
-  return items;
 }
 
-/** 为任意文言段落生成「第N段 · 精炼段旨（作用）」标题 */
-export function deriveClassicalParagraphTitle(layerText, layerIndex, totalLayers, passage = {}) {
+/**
+ * 段落标题：仅使用已落盘/AI 标注的段旨标题；彻底删除按段落位置硬贴「开篇定调/收束升华/史例分证」的假标题。
+ */
+export function deriveClassicalParagraphTitle(_layerText, layerIndex, _totalLayers, passage = {}) {
   const n = layerIndex + 1;
-  const text = String(layerText || '');
-  const title = String(passage?.title || '');
-  const isLiuguo = title.includes('六国论') || /弊在赂秦|赂秦而力亏/.test(text);
-  const isGuoqin = title.includes('过秦论') || /仁义不施而攻守之势异也|奋六世之余烈/.test(text);
-
-  if (isLiuguo) {
-    if (/非兵不利|弊在赂秦/.test(text)) return `第${n}段 · 提笔破谬（立论）`;
-    if (/较秦之所得|抱薪救火|诸侯之地有限/.test(text)) return `第${n}段 · 赂秦力亏（对比与喻证）`;
-    if (/齐人未尝赂秦|燕赵之君/.test(text)) return `第${n}段 · 不赂者丧（史例分证）`;
-    if (/以赂秦之地封/.test(text) && /苟以天下之大/.test(text)) return `第${n}段 · 反面假设与借古讽今（收束）`;
-    if (/以赂秦之地封|为国者无使/.test(text)) return `第${n}段 · 反面假设（推演警醒）`;
-    if (/苟以天下之大/.test(text)) return `第${n}段 · 借古讽今（卒章显志）`;
-  }
-  if (isGuoqin) {
-    if (/奋六世之余烈|及至始皇/.test(text)) return `第${n}段 · 极写秦兴（铺势立靶）`;
-    if (/陈涉瓮牖/.test(text)) return `第${n}段 · 陈涉起义（微末对照）`;
-    if (/仁义不施/.test(text)) return `第${n}段 · 四重对比与卒章显志（收束）`;
-  }
-
-  const total = Math.max(1, Number(totalLayers) || 1);
-  if (layerIndex === 0) return `第${n}段 · 开篇定调（立论）`;
-  if (layerIndex === total - 1 && total > 1) return `第${n}段 · 收束升华（卒章显志）`;
-  if (/古人云|犹|譬如/.test(text)) return `第${n}段 · 设喻证理（推演）`;
-  if (/较|百倍|非.*于|然而/.test(text)) return `第${n}段 · 正反对比（分证）`;
-  return `第${n}段 · 史例分证（展开）`;
+  const customTitle = String(passage?.layerTitles?.[layerIndex] || '').trim();
+  return customTitle ? `第${n}段 · ${customTitle}` : `第${n}段`;
 }
-
-const ARCHETYPE_STEP_DEFAULTS = Object.freeze({
-  M1_refute_build: [
-    '先立起世俗表面误区作靶子，直指其非根本原因',
-    '紧接亮出核心总论点，并拆出并列或递进的分论主轴',
-    '用正反对比、史例与设喻逐线坐实核心论断',
-    '借反面假设或因果归结收束前文，放大警醒力度',
-    '由史入今卒章显志，直指现实痛点与治世劝诫',
-  ],
-  M2_history_proof: [
-    '提炼历史兴亡核心命题，定下全篇议论基调',
-    '选取典型人物或朝代兴衰史实，铺陈关键细节',
-    '以转折设问剖析成败根因，揭示表象后的规律',
-    '以史为鉴归结治国处世之道，照应开篇主旨',
-  ],
-  M3_event_allegory: [
-    '从具体一事一物写起，细节鲜活克制不空谈',
-    '借枢纽词由具体事件顺势转入普遍事理',
-    '以小见大点破深层哲理，完成由物及理的跃升',
-    '收束点题留白，以简劲议论收拢余韵',
-  ],
-  M4_contrast: [
-    '先立正面标杆或理想图景，确立评判尺度',
-    '紧接以反面做法或结果形成鲜明落差',
-    '围绕核心维度反复辨析优劣利弊与因果',
-    '水到渠成归结取舍之道，强化劝说力量',
-  ],
-  M5_progressive: [
-    '先摆出表层问题或普遍现象，引发阅读关切',
-    '借因果/递进枢纽词剥离表象，逐层推进剖析',
-    '直抵最深层制度或人性根因，完成核心立论',
-    '顺势给出对症治本之策，收束全篇',
-  ],
-  M6_parallel: [
-    '开篇总纲立论，统摄下文各并列维度',
-    '展开第一维度核心分论与典型论据',
-    '展开第二维度并列分论，与前文互为补充',
-    '综合各维收束合论，回扣全篇中心',
-  ],
-  M7_narrative: [
-    '交代时间地点与人物背景，自然引入情境',
-    '依时空或事件顺序铺展景物与关键言行',
-    '由景入情或由事生发，点出内在情志转折',
-    '抒怀议论收束全篇，达到情景交融',
-  ],
-});
 
 function trimShort(str, max = 38) {
   const s = String(str || '').replace(/^[「“]|["」]$/g, '').trim();
   return s.length > max ? `${s.slice(0, max)}…` : s;
 }
 
-function extractEvidenceBullets(layerText, fallbackRole = '') {
-  const sents = splitClassicalSentences(layerText);
-  const picked = [];
-  for (const s of sents) {
-    if (/(?:较|百倍|抱薪救火|古人云|齐|燕|赵|韩|魏|楚|陈涉|始皇|昔|尝|譬如|犹|非.*于)/.test(s)) {
-      picked.push(trimShort(s, 30));
-      if (picked.length >= 2) break;
-    }
+/**
+ * 规范化文言文真实语义有向图（argumentGraph）：
+ * 仅接受含真实节点 `nodes` 与合法语义边 `edges` 的图谱，绝不凭段落顺序伪造连线。
+ */
+export function normalizeArgumentGraph(rawGraph) {
+  if (!rawGraph || typeof rawGraph !== 'object') return null;
+  const rawNodes = Array.isArray(rawGraph.nodes) ? rawGraph.nodes : [];
+  const nodes = [];
+  const idSet = new Set();
+  for (let i = 0; i < rawNodes.length; i += 1) {
+    const n = rawNodes[i];
+    if (!n || typeof n !== 'object') continue;
+    const id = String(n.id || `n${i + 1}`).trim();
+    const label = String(n.label || n.title || '').trim();
+    if (!id || !label || idSet.has(id)) continue;
+    idSet.add(id);
+    const layerIndex = Number.isFinite(Number(n.layerIndex)) ? Math.max(0, Math.round(Number(n.layerIndex))) : 0;
+    nodes.push({
+      id,
+      label,
+      type: String(n.type || 'node').trim() || 'node',
+      layerIndex,
+    });
   }
-  if (!picked.length && fallbackRole) {
-    picked.push(trimShort(fallbackRole, 34));
+  if (!nodes.length) return null;
+
+  const rawEdges = Array.isArray(rawGraph.edges) ? rawGraph.edges : [];
+  const edges = [];
+  const edgeDedup = new Set();
+  for (const e of rawEdges) {
+    if (!e || typeof e !== 'object') continue;
+    const from = String(e.from || e.source || '').trim();
+    const to = String(e.to || e.target || '').trim();
+    const relRaw = String(e.relation || e.label || '').trim();
+    if (!from || !to || from === to || !idSet.has(from) || !idSet.has(to)) continue;
+    const relation = CLASSICAL_GRAPH_RELATIONS.find((r) => relRaw.includes(r)) || relRaw;
+    if (!relation) continue;
+    const key = `${from}->${to}:${relation}`;
+    if (edgeDedup.has(key)) continue;
+    edgeDedup.add(key);
+    edges.push({ from, to, relation });
   }
-  if (!picked.length && sents.length > 1) {
-    picked.push(trimShort(sents[1], 30));
-  }
-  return picked.slice(0, 2);
+  return { nodes, edges };
 }
 
 /**
- * 构建 V1.6 文言文精读单篇的「论证结构图」树状流程数据与「论证母模拆解」步骤（兼容任意篇目动态生成）
+ * 动态拓扑布局 SVG 有向图渲染器：
+ * 彻底取代旧版写死的 3 张固定分叉/汇聚 SVG；
+ * 根据 `argumentGraph.nodes` 与 `argumentGraph.edges` 动态计算拓扑层级、节点坐标、有向折线/贝塞尔连线与真实语义关系胶囊。
+ */
+export function buildDirectedArgumentGraphSvg(argumentGraph) {
+  const graph = normalizeArgumentGraph(argumentGraph);
+  if (!graph || !graph.nodes.length) return '';
+
+  const { nodes, edges } = graph;
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const inDeg = new Map(nodes.map((n) => [n.id, 0]));
+  const adj = new Map(nodes.map((n) => [n.id, []]));
+
+  for (const e of edges) {
+    adj.get(e.from)?.push(e.to);
+    inDeg.set(e.to, (inDeg.get(e.to) || 0) + 1);
+  }
+
+  // Kahn 拓扑分层（带环路安全兜底，按最长路径分配层级）
+  const levelMap = new Map();
+  const queue = [];
+  for (const n of nodes) {
+    if ((inDeg.get(n.id) || 0) === 0) {
+      levelMap.set(n.id, 0);
+      queue.push(n.id);
+    }
+  }
+  if (!queue.length) {
+    levelMap.set(nodes[0].id, 0);
+    queue.push(nodes[0].id);
+  }
+  const visitedOrder = [];
+  while (queue.length) {
+    const cur = queue.shift();
+    visitedOrder.push(cur);
+    const curLv = levelMap.get(cur) || 0;
+    for (const nxt of adj.get(cur) || []) {
+      const nextLv = Math.max(levelMap.get(nxt) ?? 0, curLv + 1);
+      levelMap.set(nxt, nextLv);
+      const deg = (inDeg.get(nxt) || 1) - 1;
+      inDeg.set(nxt, deg);
+      if (deg <= 0 && !visitedOrder.includes(nxt) && !queue.includes(nxt)) {
+        queue.push(nxt);
+      }
+    }
+  }
+  // 未访问到的孤立/环内节点按 layerIndex 排入对应层
+  for (const n of nodes) {
+    if (!levelMap.has(n.id)) {
+      levelMap.set(n.id, Math.max(0, n.layerIndex || 0));
+    }
+  }
+
+  // 按层级分组
+  const rowsMap = new Map();
+  for (const n of nodes) {
+    const lv = levelMap.get(n.id) || 0;
+    if (!rowsMap.has(lv)) rowsMap.set(lv, []);
+    rowsMap.get(lv).push(n);
+  }
+  const levels = [...rowsMap.keys()].sort((a, b) => a - b);
+
+  const nodeW = 176;
+  const nodeH = 54;
+  const gapX = 38;
+  const gapY = 66;
+  const padX = 28;
+  const padY = 24;
+
+  const maxCols = Math.max(1, ...levels.map((lv) => rowsMap.get(lv).length));
+  const svgW = Math.max(460, padX * 2 + maxCols * nodeW + Math.max(0, maxCols - 1) * gapX);
+  const svgH = Math.max(160, padY * 2 + levels.length * nodeH + Math.max(0, levels.length - 1) * gapY);
+
+  const posMap = new Map();
+  levels.forEach((lv, rIdx) => {
+    const rowNodes = rowsMap.get(lv);
+    const rowW = rowNodes.length * nodeW + Math.max(0, rowNodes.length - 1) * gapX;
+    const startX = (svgW - rowW) / 2;
+    const y = padY + rIdx * (nodeH + gapY);
+    rowNodes.forEach((n, cIdx) => {
+      const x = startX + cIdx * (nodeW + gapX);
+      posMap.set(n.id, { x, y, cx: x + nodeW / 2, cy: y + nodeH / 2, row: rIdx });
+    });
+  });
+
+  const REL_COLORS = {
+    转折: { stroke: '#C84B31', bg: '#FDF0EE', fg: '#A3331C' },
+    对比: { stroke: '#B57C2A', bg: '#FBF3E0', fg: '#9A5B13' },
+    因果: { stroke: '#1D4D3C', bg: '#EBF4EE', fg: '#153A2D' },
+    递进: { stroke: '#2B5B84', bg: '#E8F1FA', fg: '#20486A' },
+    并列: { stroke: '#5A8573', bg: '#EDF3EF', fg: '#1D4D3C' },
+    映衬: { stroke: '#7D4E7A', bg: '#F6EEF5', fg: '#62385F' },
+    伏笔: { stroke: '#6B5E4B', bg: '#F5EFE4', fg: '#534736' },
+  };
+
+  const TYPE_STYLES = {
+    thesis: { fill: '#EBF4EE', stroke: '#1D4D3C', strokeW: 2 },
+    conclusion: { fill: '#EBF4EE', stroke: '#1D4D3C', strokeW: 2 },
+    turning: { fill: '#FDF0EE', stroke: '#C84B31', strokeW: 1.6 },
+    event: { fill: '#FBF3E0', stroke: '#B57C2A', strokeW: 1.5 },
+    evidence: { fill: '#FCFBF9', stroke: '#B57C2A', strokeW: 1.4 },
+    character: { fill: '#E8F1FA', stroke: '#2B5B84', strokeW: 1.5 },
+    node: { fill: '#FCFBF9', stroke: '#5A8573', strokeW: 1.4 },
+  };
+
+  const wrapLabel = (txt, maxPerLine = 11) => {
+    const clean = String(txt || '').trim();
+    if (clean.length <= maxPerLine) return [clean];
+    const line1 = clean.slice(0, maxPerLine);
+    const rest = clean.slice(maxPerLine);
+    const line2 = rest.length > maxPerLine ? `${rest.slice(0, maxPerLine - 1)}…` : rest;
+    return [line1, line2];
+  };
+
+  const edgeSvgs = edges
+    .map((e, idx) => {
+      const p1 = posMap.get(e.from);
+      const p2 = posMap.get(e.to);
+      if (!p1 || !p2) return '';
+      const style = REL_COLORS[e.relation] || { stroke: '#5A8573', bg: '#EDF3EF', fg: '#1D4D3C' };
+      const sameRow = p1.row === p2.row;
+      const goingDown = p2.cy >= p1.cy;
+      let pathD = '';
+      let mx = 0;
+      let my = 0;
+
+      if (sameRow) {
+        const leftToRight = p2.cx >= p1.cx;
+        const sx = leftToRight ? p1.x + nodeW : p1.x;
+        const ex = leftToRight ? p2.x : p2.x + nodeW;
+        const sy = p1.cy;
+        const ey = p2.cy;
+        const arcY = sy - 22;
+        mx = (sx + ex) / 2;
+        my = arcY - 2;
+        pathD = `M ${sx} ${sy} Q ${mx} ${arcY} ${ex} ${ey}`;
+      } else {
+        const sx = p1.cx;
+        const sy = goingDown ? p1.y + nodeH : p1.y;
+        const ex = p2.cx;
+        const ey = goingDown ? p2.y : p2.y + nodeH;
+        const midY = (sy + ey) / 2;
+        mx = (sx + ex) / 2 + (idx % 2 === 0 ? 0 : 8);
+        my = midY;
+        pathD = `M ${sx} ${sy} C ${sx} ${midY}, ${ex} ${midY}, ${ex} ${ey}`;
+      }
+
+      const relText = escapeHTML(e.relation);
+      const pillW = Math.max(36, e.relation.length * 12 + 14);
+      const pillH = 20;
+      return `
+        <g class="cn-dag-edge" data-from="${escapeHTML(e.from)}" data-to="${escapeHTML(e.to)}" data-relation="${relText}">
+          <path d="${pathD}" fill="none" stroke="${style.stroke}" stroke-width="1.8" marker-end="url(#cn-dag-arrow)"/>
+          <rect x="${(mx - pillW / 2).toFixed(1)}" y="${(my - pillH / 2).toFixed(1)}" width="${pillW}" height="${pillH}" rx="10" fill="${style.bg}" stroke="${style.stroke}" stroke-width="1"/>
+          <text x="${mx.toFixed(1)}" y="${(my + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="${style.fg}">${relText}</text>
+        </g>`;
+    })
+    .join('');
+
+  const nodeSvgs = nodes
+    .map((n) => {
+      const p = posMap.get(n.id);
+      if (!p) return '';
+      const st = TYPE_STYLES[n.type] || TYPE_STYLES.node;
+      const lines = wrapLabel(n.label, 12);
+      const textSvg =
+        lines.length === 1
+          ? `<text x="${p.cx.toFixed(1)}" y="${(p.cy + 4).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1C2621">${escapeHTML(lines[0])}</text>`
+          : `<text x="${p.cx.toFixed(1)}" y="${(p.cy - 4).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="#1C2621">${escapeHTML(lines[0])}</text>
+             <text x="${p.cx.toFixed(1)}" y="${(p.cy + 13).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="#1C2621">${escapeHTML(lines[1])}</text>`;
+      return `
+        <g class="cn-dag-node" data-testid="cn-dag-node" data-node-id="${escapeHTML(n.id)}" data-layer-idx="${n.layerIndex}" role="button" tabindex="0" style="cursor:pointer">
+          <rect x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" width="${nodeW}" height="${nodeH}" rx="10" fill="${st.fill}" stroke="${st.stroke}" stroke-width="${st.strokeW}"/>
+          ${textSvg}
+        </g>`;
+    })
+    .join('');
+
+  return `<svg class="cn-dag-svg" data-testid="cn-argument-graph-svg" viewBox="0 0 ${svgW} ${svgH}" width="100%" role="img" aria-label="文言文真实语义结构网图">
+    <defs>
+      <marker id="cn-dag-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#5A8573"/>
+      </marker>
+    </defs>
+    <g class="cn-dag-edges">${edgeSvgs}</g>
+    <g class="cn-dag-nodes">${nodeSvgs}</g>
+  </svg>`;
+}
+
+/**
+ * 构建 V2.0 文言文「结构网图 / 论证结构图」（严格宁缺毋滥）：
+ * - 彻底废除按段数硬拼假分叉树与固定 SVG 模板；
+ * - 优先读取 `passage.argumentGraph`（真实语义节点与关系边），输出 `argumentGraph` 与动态 SVG；
+ * - 其次兼容旧 `passage.argumentFlow` 与用户手填 `analysesMap`；
+ * - 无精读结构数据时诚实返回 `{ hasStructure: false, hasGraph: false, argumentGraph: null, model, nodes: [], tree: null, archetypeSteps: [] }`。
  */
 export function buildClassicalArgumentFlow(passage = {}, layers = [], analysesMap = {}) {
   const model = inferClassicalStructureModel(passage);
   const list = Array.isArray(layers) ? layers : [];
-  const title = String(passage?.title || '');
-  const allText = list.map((l) => l?.text || '').join('\n');
-  const isLiuguo = title.includes('六国论') || (/弊在赂秦/.test(allText) && /抱薪救火/.test(allText));
-  const isGuoqin = title.includes('过秦论') || /仁义不施而攻守之势异也/.test(allText);
+  const realGraph = normalizeArgumentGraph(passage?.argumentGraph);
 
-  const nodes = list.map((ly, idx) => {
-    const saved = analysesMap[`${passage.id}#l${idx}`] || null;
-    const an = deriveLayerStructureAnalysis(ly.text, idx, list.length, null, saved);
-    const stageBadge = model.tags[idx] || (idx === 0 ? '【起】立论' : idx === list.length - 1 ? '【结】收束' : `【层 ${idx + 1}】推进`);
-    return {
-      layerIndex: idx,
-      stageBadge,
-      thesis: an.core,
-      evidence: an.role,
-      hinge: an.method,
-    };
-  });
-
-  // 1. 构建右侧竖栏「论证母模拆解」步骤（每步 1~2 行）
-  const profile = buildClassicalBoneProfile(passage, []);
-  const defaultDescs = ARCHETYPE_STEP_DEFAULTS[model.key] || ARCHETYPE_STEP_DEFAULTS.M1_refute_build;
-  const archetypeSteps = model.tags.map((rawTag, i) => {
-    const m = String(rawTag).match(/^(【[^】]+】)\s*(.*)$/);
-    const mark = m ? m[1] : `【步${i + 1}】`;
-    const label = m ? m[2] : rawTag;
-    let desc = defaultDescs[i] || model.hint;
-    if (isLiuguo && model.key === 'M1_refute_build') {
-      const liuguoDescs = [
-        '开篇破除「兵不利、战不善」世俗误见，立靶直击要害',
-        '亮出总论点「弊在赂秦」，拆出赂秦力亏与失援同丧双线',
-        '第2段对比喻证赂秦力亏，第3段逐国史例证不赂者以赂者丧',
-        '第4段反面假设六国并力西向，警醒为国者无使为积威所劫',
-        '篇末卒章显志，借六国覆亡故事讽谏北宋切勿重蹈妥协旧路',
-      ];
-      desc = liuguoDescs[i] || desc;
-    } else if (i === 0 && profile.opening) {
-      desc = trimShort(profile.opening, 42);
-    } else if (i === 1 && profile.thesis) {
-      desc = trimShort(profile.thesis, 42);
-    } else if (i === model.tags.length - 1 && profile.ending) {
-      desc = trimShort(profile.ending, 42);
-    }
-    return { mark, label, desc };
-  });
-
-  // 2. 构建主区可视化树状流程图（顶部总论点 → 分叉并列分论点卡片 → 汇聚过渡/推演 → 底部深框卒章显志）
-  const lastIdx = Math.max(0, list.length - 1);
-  let tree;
-
-  if (isLiuguo && list.length >= 4) {
-    const b1Saved = analysesMap[`${passage.id}#l1`];
-    const b2Saved = analysesMap[`${passage.id}#l2`];
-    const endSaved = analysesMap[`${passage.id}#l${lastIdx}`];
-    tree = {
-      root: {
-        badge: '核心总论点',
-        title: String(passage?.thesis || '').trim() || '六国破灭，非兵不利，战不善，弊在赂秦。',
-        detail: '破「兵不利、战不善」世俗归因 → 立「赂秦力亏 + 不赂者丧」双线主轴',
-        layerIndex: 0,
-      },
-      branches: [
-        {
-          id: 'branch-1',
-          badge: '分论点一 · 第2段',
-          title: b1Saved?.core || '赂秦而力亏，破灭之道也',
-          bullets: b1Saved?.role
-            ? [trimShort(b1Saved.role, 34)]
-            : ['韩魏楚割地：秦所得与诸侯所亡皆「百倍」', '古人喻证：「以地事秦，犹抱薪救火」'],
-          layerIndex: 1,
-        },
-        {
-          id: 'branch-2',
-          badge: '分论点二 · 第3段',
-          title: b2Saved?.core || '不赂者以赂者丧（盖失强援）',
-          bullets: b2Saved?.role
-            ? [trimShort(b2Saved.role, 34)]
-            : ['齐：与嬴而不助五国，五国丧而齐不免', '燕赵：丹以荆卿速祸，赵诛李牧用武不终'],
-          layerIndex: 2,
-        },
-      ],
-      transition: {
-        badge: '反面假设 · 推演过渡',
-        title: '以赂秦之地封谋臣、礼奇才，并力西向',
-        detail: '反衬六国本有胜势，却「为秦人积威之所劫」，推出「为国者无使为积威之所劫哉」',
-        layerIndex: list.length >= 5 ? 3 : lastIdx,
-      },
-      conclusion: {
-        badge: '收束 · 卒章显志',
-        title: endSaved?.core || '借古讽今：苟以天下之大，下而从六国破亡之故事，是又在六国下矣',
-        detail: '以六国破亡故事警醒当朝统治者，将史论升华至现实讽谏',
-        layerIndex: lastIdx,
-      },
-    };
-  } else if (isGuoqin && list.length >= 3) {
-    tree = {
-      root: {
-        badge: '核心总论点',
-        title: String(passage?.thesis || '').trim() || '仁义不施而攻守之势异也。',
-        detail: '以强秦暴兴与陈涉微起构成极端反差，破除唯兵力地势论',
-        layerIndex: lastIdx,
-      },
-      branches: [
-        {
-          id: 'branch-1',
-          badge: '分论一 · 秦兴之盛',
-          title: '始皇奋六世余烈，威振四海、北筑长城',
-          bullets: ['吞二周亡诸侯，南取百越、北却匈奴七百余里', '极言强秦武力与疆域鼎盛，立起反差靶子'],
-          layerIndex: 0,
-        },
-        {
-          id: 'branch-2',
-          badge: '分论二 · 陈涉之微',
-          title: '瓮牖绳枢之子斩木揭竿，天下云集响应',
-          bullets: ['才能、兵卒、兵器远逊九国，却一举亡秦族', '四重极值对比推向「成败异变，何也？」之问'],
-          layerIndex: 1,
-        },
-      ],
-      transition: {
-        badge: '设问推演 · 过渡节点',
-        title: '试使山东之国与陈涉度长絜大，不可同年而语',
-        detail: '一夫作难而七庙隳，强逼读者追问强秦速亡的根本症结',
-        layerIndex: lastIdx,
-      },
-      conclusion: {
-        badge: '收束 · 卒章显志',
-        title: '仁义不施而攻守之势异也',
-        detail: '篇末一句点破主旨，借秦亡鉴戒当朝须行仁义重守成',
-        layerIndex: lastIdx,
-      },
-    };
-  } else {
-    // 任意篇目动态生成树状论证结构图（按真实段落数 N 动态决定分支数与过渡节点）
-    const rootTitle =
-      String(passage?.thesis || '').trim() ||
-      (nodes[0] ? trimShort(nodes[0].thesis.replace(/^起句锚定：/, ''), 36) : `${model.shortLabel}核心主旨`);
-    const rootDetail = nodes[0] ? trimShort(nodes[0].evidence || model.hint, 44) : model.hint;
-
-    let branchIndices = [];
-    let transitionIdx = -1;
-    if (list.length >= 5) {
-      branchIndices = list.length >= 6 ? [1, 2, 3] : [1, 2];
-      transitionIdx = list.length - 2;
-    } else if (list.length === 4) {
-      branchIndices = [1, 2];
-      transitionIdx = -1;
-    } else if (list.length === 3) {
-      branchIndices = [0, 1];
-      transitionIdx = -1;
-    } else if (list.length === 2) {
-      branchIndices = [1];
-    }
-
-    const cnNums = ['一', '二', '三', '四'];
-    const branches = branchIndices.map((lIdx, bIdx) => {
-      const nd = nodes[lIdx];
-      const lyText = list[lIdx]?.text || '';
+  const nodes = list
+    .map((ly, idx) => {
+      const saved = analysesMap?.[`${passage.id}#l${idx}`] || null;
+      const aiLayer = Array.isArray(passage?.layers) ? passage.layers[idx] : null;
+      const an = deriveLayerStructureAnalysis(
+        ly?.text || '',
+        idx,
+        list.length,
+        aiLayer ? { core: aiLayer.core, method: aiLayer.sentenceLogic, role: aiLayer.hooks || '' } : null,
+        saved
+      );
+      if (!an.hasData) return null;
       return {
-        id: `branch-${bIdx + 1}`,
-        badge: `分论点${cnNums[bIdx] || (bIdx + 1)} · 第${lIdx + 1}段`,
-        title: trimShort((nd?.thesis || '').replace(/^起句锚定：/, ''), 34) || `第${lIdx + 1}段核心分论`,
-        bullets: extractEvidenceBullets(lyText, nd?.evidence || ''),
-        layerIndex: lIdx,
+        layerIndex: idx,
+        stageBadge: aiLayer?.title || `第 ${idx + 1} 层`,
+        thesis: an.core,
+        evidence: an.role,
+        hinge: an.method,
       };
-    });
+    })
+    .filter(Boolean);
 
-    let transition = null;
-    if (transitionIdx >= 0 && nodes[transitionIdx]) {
-      transition = {
-        badge: `推演过渡 · 第${transitionIdx + 1}段`,
-        title: trimShort(nodes[transitionIdx].thesis.replace(/^起句锚定：/, ''), 38),
-        detail: trimShort(nodes[transitionIdx].hinge || nodes[transitionIdx].evidence, 44),
-        layerIndex: transitionIdx,
-      };
-    } else if (list.length >= 3) {
-      const lastSents = splitClassicalSentences(list[lastIdx]?.text || '');
-      if (lastSents.length >= 2) {
-        transition = {
-          badge: `中后段推演 · 第${lastIdx + 1}段`,
-          title: trimShort(lastSents[0], 36),
-          detail: trimShort(nodes[lastIdx]?.hinge || '承前分证推演，引出最终落脚点', 42),
-          layerIndex: lastIdx,
-        };
-      }
-    }
-
-    const lastNode = nodes[lastIdx];
-    const lastSents = splitClassicalSentences(list[lastIdx]?.text || '');
-    const closingLine = lastSents.length ? lastSents[lastSents.length - 1] : '';
-    const conclusion = {
-      badge: '收束 · 卒章显志',
-      title: trimShort(closingLine || lastNode?.thesis || profile.ending || '收束全篇，归结主旨', 40),
-      detail: trimShort(lastNode?.evidence || profile.ending || model.hint, 44),
-      layerIndex: lastIdx,
-    };
-
-    tree = {
-      root: {
-        badge: '核心总论点',
-        title: rootTitle,
-        detail: rootDetail,
-        layerIndex: 0,
-      },
-      branches,
-      transition,
-      conclusion,
+  if (realGraph) {
+    return {
+      hasStructure: true,
+      hasGraph: true,
+      argumentGraph: realGraph,
+      graphSvg: buildDirectedArgumentGraphSvg(realGraph),
+      flowChain: Array.isArray(passage?.flowChain) ? passage.flowChain.filter(Boolean) : [],
+      model,
+      nodes,
+      tree: null,
+      archetypeSteps: [],
     };
   }
 
+  // 兼容旧版落盘的 passage.argumentFlow
+  const savedFlow = passage?.argumentFlow && typeof passage.argumentFlow === 'object' ? passage.argumentFlow : null;
+  if (savedFlow && savedFlow.tree && savedFlow.tree.root) {
+    return {
+      hasStructure: true,
+      hasGraph: false,
+      argumentGraph: null,
+      graphSvg: '',
+      flowChain: Array.isArray(passage?.flowChain) ? passage.flowChain.filter(Boolean) : [],
+      model,
+      nodes,
+      tree: savedFlow.tree,
+      archetypeSteps: Array.isArray(savedFlow.archetypeSteps) ? savedFlow.archetypeSteps : [],
+    };
+  }
+
+  // 若用户已手动填写逐层结构分析，按真实手填层数呈现线性真实节点（绝不伪造分支或母模套话）
+  if (nodes.length > 0) {
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    const middleNodes = nodes.length > 2 ? nodes.slice(1, -1) : nodes.slice(1);
+    const tree = {
+      root: {
+        badge: '核心主旨',
+        title: String(passage?.thesis || passage?.summary || '').trim() || trimShort(first.thesis, 38),
+        detail: trimShort(first.evidence || first.hinge || '', 44),
+        layerIndex: first.layerIndex,
+      },
+      branches: middleNodes.map((nd, bIdx) => ({
+        id: `branch-${bIdx + 1}`,
+        badge: `第${nd.layerIndex + 1}层`,
+        title: trimShort(nd.thesis || `第${nd.layerIndex + 1}层`, 34),
+        bullets: [nd.evidence, nd.hinge].filter(Boolean).map((x) => trimShort(x, 34)),
+        layerIndex: nd.layerIndex,
+      })),
+      transition: null,
+      conclusion:
+        nodes.length > 1
+          ? {
+              badge: `收束 · 第${last.layerIndex + 1}层`,
+              title: trimShort(last.thesis || last.evidence || '', 40),
+              detail: trimShort(last.evidence || last.hinge || '', 44),
+              layerIndex: last.layerIndex,
+            }
+          : null,
+    };
+    return {
+      hasStructure: true,
+      hasGraph: false,
+      argumentGraph: null,
+      graphSvg: '',
+      flowChain: Array.isArray(passage?.flowChain) ? passage.flowChain.filter(Boolean) : [],
+      model,
+      nodes,
+      tree,
+      archetypeSteps: [],
+    };
+  }
+
+  // 无 AI / 免 API / 手填精读数据 → 宁缺毋滥，诚实返回空态
   return {
+    hasStructure: false,
+    hasGraph: false,
+    argumentGraph: null,
+    graphSvg: '',
+    flowChain: [],
     model,
-    nodes,
-    tree,
-    archetypeSteps,
+    nodes: [],
+    tree: null,
+    archetypeSteps: [],
   };
 }
 
@@ -2213,9 +2136,16 @@ export const DEMO_COMPARISON_PASSAGES = Object.freeze([
     id: 'demo-liuguo-v16',
     title: '《六国论》',
     source: '苏洵 · 嘉祐集',
-    structureModel: 'M1_refute_build',
+    genre: 'argument',
+    structureModel: 'argument',
     thesis: '六国破灭，非兵不利，战不善，弊在赂秦。',
     thread: '起笔破谬（第1段） → 史例反证赂秦力亏（第2段） → 逐国析因不赂者丧（第3段） → 反面假设借古讽今（第4段）',
+    boneProfile: {
+      opening: '开门否定「兵不利、战不善」世俗误见，立靶直破「弊在赂秦」',
+      thesis: '六国破灭，弊在赂秦（赂秦力亏 + 不赂者以赂者丧）',
+      middlePattern: '双线分证：先以韩魏楚「抱薪救火」证赂秦力亏，再以齐燕赵失援证全局联动',
+      ending: '「呜呼」转入假设推演，借六国覆辙讽谏北宋统治者勿重蹈妥协旧路',
+    },
     rawText: [
       '六国破灭，非兵不利，战不善，弊在赂秦。赂秦而力亏，破灭之道也。或曰：六国互丧，率赂秦耶？曰：不赂者以赂者丧，盖失强援，不能独完。故曰：弊在赂秦也。',
       '秦以攻取之外，小则获邑，大则得城。较秦之所得，与战胜而得者，其实百倍；诸侯之所亡，与战败而亡者，其实亦百倍。然则诸侯之地有限，暴秦之欲无厌，奉之弥繁，侵之愈急。故不战而强弱胜负已判矣。至于颠覆，理固宜然。古人云：“以地事秦，犹抱薪救火，薪不尽，火不灭。”此言得之。',
@@ -2227,7 +2157,8 @@ export const DEMO_COMPARISON_PASSAGES = Object.freeze([
     id: 'demo-guoqin-v16',
     title: '《过秦论》（节选）',
     source: '贾谊 · 新书',
-    structureModel: 'M1_refute_build',
+    genre: 'argument',
+    structureModel: 'argument',
     thesis: '仁义不施而攻守之势异也。',
     thread: '极写秦兴之盛（第1段） → 对比陈涉之微（第2段） → 设问破谬卒章显志（第3段）',
     boneProfile: {
@@ -2244,23 +2175,18 @@ export const DEMO_COMPARISON_PASSAGES = Object.freeze([
   }),
 ]);
 
-/** 构造文言文 AI / 免 API 诊断提示词（白区过滤 + 论证母模 + 行文结构层） */
+/**
+ * V2.0 统一文言文 AI / 免 API 精读提示词（全仓唯一真源：直接复用 classical.js 的 buildClassicalPrompt）
+ */
 export function buildClassicalCapturePrompt(rawText = '') {
-  const modelsList = CLASSICAL_STRUCTURE_MODELS.map((m) => `${m.key} (${m.label})`).join(' / ');
-  return [
-    '你是高中语文文言文精读教研助手。请对所附文言文做运行时白区过滤与行文结构诊断，并只输出合法 JSON（不要 Markdown 围栏）：',
-    '1. 白区过滤：剔除人名、地名、官职与浅白词，仅筛出 5~8 个高价值核心实词/词类活用/特殊句式考点；',
-    `2. 论证母模（structureModel 必须从以下选 1 个）：${modelsList}`,
-    '3. 输出 JSON 格式：',
-    '{"title":"篇名","source":"出处","structureModel":"M1_refute_build","thesis":"一句话总论点","thread":"起笔→中段→结尾脉络","boneProfile":{"opening":"破题立靶","thesis":"核心总论点","middlePattern":"中段展开套路","ending":"结尾落脚点"},"points":[{"term":"字词","category":"shici|huoyong|syntax","sentence":"原句","meaning":"准确释义","misconception":"易错点"}]}',
-    rawText ? `\n原文：\n${String(rawText).slice(0, 3500)}` : '\n请结合所附图片直接识别并完成诊断。',
-  ].join('\n');
+  return buildClassicalPrompt(rawText);
 }
 
 /**
- * 解析文言文 AI / 免 API 诊断返回的 JSON（兼容 Markdown 围栏，自动归一化结构母模与核心考点）
+ * 解析文言文 V2.0 AI / 免 API 诊断返回的 JSON（兼容 Markdown 围栏与旧版格式，完整解析三体裁 / layers / argumentGraph / points）
  */
 export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
+  void fallbackRawProse;
   const cleaned = String(rawText || '')
     .replace(/^\s*```(?:json)?\s*/i, '')
     .replace(/\s*```\s*$/i, '')
@@ -2288,15 +2214,44 @@ export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
 
   const title = String(obj.title || '').trim();
   const source = String(obj.source || '').trim();
-  const thesis = String(obj.thesis || '').trim();
-  const thread = String(obj.thread || '').trim();
+  const summary = String(obj.summary || '').trim();
+  const thesis = String(obj.thesis || summary || '').trim();
+  const flowChain = Array.isArray(obj.flowChain)
+    ? obj.flowChain.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+  const thread = String(obj.thread || '').trim() || (flowChain.length ? flowChain.join(' → ') : '');
   const boneProfile = obj.boneProfile && typeof obj.boneProfile === 'object' ? obj.boneProfile : null;
-  const inferredModel = inferClassicalStructureModel({
-    title,
-    thesis,
-    rawText: fallbackRawProse || '',
-    structureModel: obj.structureModel || obj.archetypeKey || '',
+  const genreMeta = inferClassicalStructureModel({
+    genre: obj.genre || obj.structureModel || obj.archetypeKey || '',
   });
+
+  const layers = (Array.isArray(obj.layers) ? obj.layers : [])
+    .filter((ly) => ly && typeof ly === 'object')
+    .map((ly) => {
+      const hooksStr = ly.hooks === null || ly.hooks === undefined ? '' : String(ly.hooks).trim();
+      const pitfallsStr = ly.pitfalls === null || ly.pitfalls === undefined ? '' : String(ly.pitfalls).trim();
+      const sentences = (Array.isArray(ly.sentences) ? ly.sentences : [])
+        .filter((s) => s && typeof s === 'object' && (s.quote || s.text))
+        .map((s) => ({
+          quote: String(s.quote || s.text || '').trim(),
+          role: ['thesis', 'evidence', 'hinge', 'normal'].includes(s.role) ? s.role : 'normal',
+          linkCapsule: String(s.linkCapsule || s.label || '').trim(),
+          isCoreSkeleton: Boolean(s.isCoreSkeleton),
+          skeletonPrefix: String(s.skeletonPrefix || (s.isCoreSkeleton && s.label ? `【${s.label}】` : '')).trim(),
+          skeletonCapsule: String(s.skeletonCapsule || (s.isCoreSkeleton ? (s.label || '') : '')).trim(),
+        }));
+      return {
+        title: String(ly.title || '').trim(),
+        core: String(ly.core || '').trim(),
+        sentenceLogic: String(ly.sentenceLogic || '').trim(),
+        hooks: hooksStr && hooksStr.toLowerCase() !== 'null' ? hooksStr : null,
+        pitfalls: pitfallsStr && pitfallsStr.toLowerCase() !== 'null' ? pitfallsStr : null,
+        sentences,
+      };
+    });
+
+  const argumentGraph = normalizeArgumentGraph(obj.argumentGraph);
+
   const rawPts = Array.isArray(obj.points) ? obj.points : [];
   const normalizedPts = rawPts
     .filter((p) => p && typeof p === 'object' && String(p.term || '').trim())
@@ -2308,17 +2263,30 @@ export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
       misconception: String(p.misconception || '').trim(),
     }));
 
+  const clicheSet = new Set();
+  const checkTexts = [summary, thesis, ...flowChain, ...layers.flatMap((l) => [l.title, l.core, l.sentenceLogic, l.hooks || ''])];
+  for (const txt of checkTexts) {
+    detectClassicalCliches(txt).forEach((w) => clicheSet.add(w));
+  }
+
   return {
     ok: true,
     data: {
       title,
       source,
-      structureModel: inferredModel.key,
-      structureModelLabel: inferredModel.label,
+      genre: genreMeta?.key || '',
+      structureModel: genreMeta?.key || '',
+      structureModelLabel: genreMeta?.label || '',
+      summary,
+      flowChain,
       thesis,
       thread,
       boneProfile,
+      layers,
+      layerTitles: layers.map((l) => l.title),
+      argumentGraph,
       points: normalizedPts,
+      clicheWarnings: [...clicheSet],
     },
   };
 }

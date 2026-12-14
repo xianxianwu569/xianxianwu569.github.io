@@ -1,16 +1,13 @@
 /**
- * 思彦自学 · V1 封闭标准词典（可热插拔配置）
+ * 思彦自学 · V2.0 全仓唯一权威封闭标准词典
  * ---------------------------------------------------------------------------
- * 本文件是 V1 病灶 / 模型 / 工具标签的唯一封闭来源。业务代码只允许读取这里
- * 导出的常量与查询函数，禁止在各视图、引擎、统计模块里硬编码具体标签名。
+ * 本文件是全仓物理、数学、语文四科的病灶 / 模型 / 诊断 / 体裁标签的唯一封闭来源。
+ * 业务代码只允许读取这里导出的常量与查询函数，禁止在各视图、引擎、统计模块里硬编码第二套标签或关键词乱猜。
  *
- * 替换词典时只需修改本文件与 assets/bank/bank_taxonomy_overlay.json，业务代码零改动。
- * 本文件为纯数据 + 纯函数，零依赖、零副作用，可在浏览器中直接以 ES Module 加载。
- *
- * Task 1A 边界：仅新建本文件与空映射占位文件，不接线、不改既有业务代码。
+ * 本文件为纯数据 + 纯函数，零依赖、零副作用，可在浏览器与 Node 单测中直接以 ES Module 加载。
  */
 
-export const DICTIONARY_VERSION = 'v1-draft';
+export const DICTIONARY_VERSION = 'v2.0';
 export const DICTIONARY_SCOPE = 'closed';
 
 /** 学科标准键与历史写法归一。 */
@@ -27,7 +24,7 @@ export const SUBJECT_ALIASES = Object.freeze({
   chinese: 'chinese',
   cn: 'chinese',
   cn_part1: 'chinese',
-  cn_part2: 'chinese'
+  cn_part2: 'chinese',
 });
 
 export function normalizeSubjectKey(value) {
@@ -35,21 +32,144 @@ export function normalizeSubjectKey(value) {
   return SUBJECT_ALIASES[raw] || SUBJECT_ALIASES[String(value ?? '').trim()] || null;
 }
 
+/* -------------------------------------------------------------------------- */
+/* 全局禁用空词（禁止用「粗心/马虎/大意/没看清」敷衍归因）                      */
+/* -------------------------------------------------------------------------- */
+
+export const BANNED_FAULT_WORDS = Object.freeze([
+  '粗心',
+  '马虎',
+  '大意',
+  '没看清',
+  '粗心大意',
+  '马虎了',
+  '不细心',
+]);
+
+/** 判断文本是否包含禁用敷衍词；命中时返回首个命中的禁词，否则返回 null。 */
+export function findBannedFaultWord(text) {
+  const s = String(text ?? '').trim();
+  if (!s) return null;
+  for (const w of BANNED_FAULT_WORDS) {
+    if (s.includes(w)) return w;
+  }
+  return null;
+}
+
+export function containsBannedFaultWord(text) {
+  return Boolean(findBannedFaultWord(text));
+}
+
+/** 物理「第一刀 / 正确触发路径」禁止仅填章节大词或泛词（必须写出可执行物理动作） */
+export const PHYSICS_BANNED_VAGUE_FIRST_BLADES = Object.freeze([
+  '牛顿定律',
+  '牛顿第二定律',
+  '能量守恒',
+  '机械能守恒',
+  '动能定理',
+  '动量守恒',
+  '受力分析',
+  '受力平衡',
+  '电磁感应',
+  '功能关系',
+  '运动学公式',
+]);
+
+/** 判断物理第一刀/触发路径是否只写了泛泛的章节大词而缺少具体动作 */
+export function isVaguePhysicsFirstBlade(text) {
+  const s = String(text ?? '')
+    .replace(/[，。；：、,.!！?？\s【】\[\]「」()（）]/g, '')
+    .replace(/^(?:用|采用|利用|应用|先用|直接用|列|列写|套用|根据|考虑|做)/, '')
+    .replace(/(?:求解|解题|计算|即可|列式|方程|切入|处理)$/, '')
+    .trim();
+  if (!s) return false;
+  return PHYSICS_BANNED_VAGUE_FIRST_BLADES.includes(s);
+}
+
+/** 数学前向搜索决策链禁用「马后炮」套话 */
+export const MATH_BANNED_HINDSIGHT_WORDS = Object.freeze([
+  '注意到',
+  '不难发现',
+  '易知',
+  '显然可得',
+  '显然有',
+  '容易看出',
+]);
+
+export function findMathHindsightWord(text) {
+  const s = String(text ?? '').trim();
+  if (!s) return null;
+  for (const w of MATH_BANNED_HINDSIGHT_WORDS) {
+    if (s.includes(w)) return w;
+  }
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 物理卡点与主病灶枚举（数学已彻底与物理 P1~P4 解耦）                          */
+/* -------------------------------------------------------------------------- */
+
+/** 物理 4 类过程卡点（严定中文定义，仅供物理学科使用） */
+export const PHYSICS_FAULTS = Object.freeze([
+  Object.freeze({
+    code: 'P1_model',
+    short: 'P1',
+    label: '认不出模型',
+    detail: '未能从题干伪装中辨认出主角模型或接口配角',
+    group: 'process',
+    subjectScope: 'physics',
+    allowFreeText: false,
+  }),
+  Object.freeze({
+    code: 'P2_process',
+    short: 'P2',
+    label: '切不对过程（切少/切多/切错位/忘衔接）',
+    detail: '事件点漏切、多切、错位或遗漏段间物理量衔接',
+    group: 'process',
+    subjectScope: 'physics',
+    allowFreeText: false,
+  }),
+  Object.freeze({
+    code: 'P3_tool',
+    short: 'P3',
+    label: '选错工具',
+    detail: '未按所求倒推最省力定律（如能用动量/能量却硬上牛顿运动学）',
+    group: 'process',
+    subjectScope: 'physics',
+    allowFreeText: false,
+  }),
+  Object.freeze({
+    code: 'P4_calc',
+    short: 'P4',
+    label: '算错',
+    detail: '方程列对但符号、矢量正负、联立消元或代数运算失误',
+    group: 'process',
+    subjectScope: 'physics',
+    allowFreeText: false,
+  }),
+]);
+
 /**
- * 强制病灶枚举：全站只认以下 7 个代码，禁止自由文本标签。
- * A/B/C 为主类，P1~P4 为可叠加的过程级细分。
+ * 全站病灶主类（A/B/C）+ 物理过程卡点（P1~P4）。
+ * 数学不再绑定 P1~P4，改走独立 `MATH_DIAGNOSIS` 五格归因体系。
  */
 export const PATHOLOGIES = Object.freeze([
-  Object.freeze({ code: 'A_knowledge', label: '知识缺口', group: 'knowledge', allowFreeText: false }),
-  Object.freeze({ code: 'B_retrieval', label: '检索触发失败', group: 'retrieval', allowFreeText: false }),
-  Object.freeze({ code: 'C_execution', label: '执行动作失误', group: 'execution', allowFreeText: false }),
-  Object.freeze({ code: 'P1_model', label: '模型识别偏差', group: 'process', allowFreeText: false }),
-  Object.freeze({ code: 'P2_process', label: '过程链条断裂', group: 'process', allowFreeText: false }),
-  Object.freeze({ code: 'P3_tool', label: '工具选用偏差', group: 'process', allowFreeText: false }),
-  Object.freeze({ code: 'P4_calc', label: '计算与表达失误', group: 'process', allowFreeText: false })
+  Object.freeze({ code: 'A_knowledge', label: 'A病 · 知识缺口', group: 'knowledge', subjectScope: 'all', allowFreeText: false }),
+  Object.freeze({ code: 'B_retrieval', label: 'B病 · 检索触发失败', group: 'retrieval', subjectScope: 'all', allowFreeText: false }),
+  Object.freeze({ code: 'C_execution', label: 'C病 · 执行动作失误', group: 'execution', subjectScope: 'all', allowFreeText: false }),
+  ...PHYSICS_FAULTS,
 ]);
 
 export const PATHOLOGY_CODES = Object.freeze(PATHOLOGIES.map((item) => item.code));
+
+/** 按学科返回合法病灶选项（数学严格排除物理 P1~P4） */
+export function getPathologiesForSubject(subject = 'physics') {
+  const key = normalizeSubjectKey(subject);
+  if (key === 'math') {
+    return PATHOLOGIES.filter((p) => p.subjectScope === 'all');
+  }
+  return Array.from(PATHOLOGIES);
+}
 
 /**
  * 客观星级只表示结构拼装复杂度，不作为流转 / 难度路由依据。
@@ -59,7 +179,7 @@ export const DIFFICULTY_SCALE = Object.freeze([
   Object.freeze({ level: 2, star: '★2', name: '标准单模', description: '单一标准模型，路径唯一', routingBasis: false }),
   Object.freeze({ level: 3, star: '★3', name: '单模伪装或单接口', description: '表面伪装，或一个局部接口参与', routingBasis: false }),
   Object.freeze({ level: 4, star: '★4', name: '多过程耦合', description: '两个及以上过程耦合', routingBasis: false }),
-  Object.freeze({ level: 5, star: '★5', name: '无模型或极端压轴', description: '无现成模型或极端综合', routingBasis: false })
+  Object.freeze({ level: 5, star: '★5', name: '无模型或极端压轴', description: '无现成模型或极端综合', routingBasis: false }),
 ]);
 
 export const DIFFICULTY_LEVELS = Object.freeze(DIFFICULTY_SCALE.map((item) => item.level));
@@ -74,54 +194,148 @@ export const BANK_OVERLAY_FIELDS = Object.freeze([
   'tools',
   'knowledgePoints',
   'difficulty',
-  'skeleton'
+  'skeleton',
 ]);
 
 /* -------------------------------------------------------------------------- */
-/* 物理：8 大表面伪装专题 / 26 个标准主角模型 / 15 个标准配角接口或动作        */
+/* 物理：完整 25+1 封闭模型库（按角色分组 role: lead/interface/standalone/topic/nomodel） */
 /* -------------------------------------------------------------------------- */
+
+export const NO_MODEL_SUBFAMILIES = Object.freeze([
+  '纯运动学',
+  '图像即模型',
+  '新情境与超定条件',
+]);
+
+export const PHYSICS_MODEL_ROLE_META = Object.freeze({
+  lead: Object.freeze({ key: 'lead', label: '核心主角', count: 6 }),
+  interface: Object.freeze({ key: 'interface', label: '接口配角', count: 8 }),
+  standalone: Object.freeze({ key: 'standalone', label: '独立小题主角', count: 3 }),
+  topic: Object.freeze({ key: 'topic', label: '实验与专题小模型', count: 8 }),
+  nomodel: Object.freeze({ key: 'nomodel', label: '兜底专项', count: 1 }),
+});
+
+/** 物理 25+1 = 26 个权威模型条目（唯一真源） */
+export const PHYSICS_MODELS = Object.freeze([
+  // 核心主角 (6)
+  Object.freeze({ name: '导轨棒与线框', role: 'lead', tier: 'core_lead', groupLabel: '核心主角', topicId: 'p_induction' }),
+  Object.freeze({ name: '带电粒子在磁场圆周', role: 'lead', tier: 'core_lead', groupLabel: '核心主角', topicId: 'p_fields_particles' }),
+  Object.freeze({ name: '碰撞', role: 'lead', tier: 'core_lead', groupLabel: '核心主角', topicId: 'p_momentum_energy' }),
+  Object.freeze({ name: '带电粒子在电场偏转', role: 'lead', tier: 'core_lead', groupLabel: '核心主角', topicId: 'p_fields_particles' }),
+  Object.freeze({ name: '板块相对滑动', role: 'lead', tier: 'core_lead', groupLabel: '核心主角', topicId: 'p_mech_objects' }),
+  Object.freeze({ name: '气体与热学', role: 'lead', tier: 'core_lead', groupLabel: '核心主角', topicId: 'p_thermal_optics' }),
+
+  // 高频接口配角大卡 (4)
+  Object.freeze({ name: '平抛类抛体', role: 'interface', tier: 'major_interface', groupLabel: '高频接口配角大卡', topicId: 'p_projectile_circle' }),
+  Object.freeze({ name: '斜面滑块', role: 'interface', tier: 'major_interface', groupLabel: '高频接口配角大卡', topicId: 'p_mech_objects' }),
+  Object.freeze({ name: '竖直面圆周', role: 'interface', tier: 'major_interface', groupLabel: '高频接口配角大卡', topicId: 'p_projectile_circle' }),
+  Object.freeze({ name: '弹簧与振动', role: 'interface', tier: 'major_interface', groupLabel: '高频接口配角大卡', topicId: 'p_momentum_energy' }),
+
+  // 独立小题主角 (3)
+  Object.freeze({ name: '静电场与电势', role: 'standalone', tier: 'standalone_lead', groupLabel: '独立小题主角', topicId: 'p_electrostatics_circuit' }),
+  Object.freeze({ name: '原子与核', role: 'standalone', tier: 'standalone_lead', groupLabel: '独立小题主角', topicId: 'p_atomic_unmodeled' }),
+  Object.freeze({ name: '天体与卫星', role: 'standalone', tier: 'standalone_lead', groupLabel: '独立小题主角', topicId: 'p_projectile_circle' }),
+
+  // 小卡接口配角 (4)
+  Object.freeze({ name: '绳杆滑轮连接体', role: 'interface', tier: 'minor_interface', groupLabel: '小卡接口配角', topicId: 'p_mech_objects' }),
+  Object.freeze({ name: '电容与充放电', role: 'interface', tier: 'minor_interface', groupLabel: '小卡接口配角', topicId: 'p_electrostatics_circuit' }),
+  Object.freeze({ name: '一般圆周运动', role: 'interface', tier: 'minor_interface', groupLabel: '小卡接口配角', topicId: 'p_projectile_circle' }),
+  Object.freeze({ name: '传送带', role: 'interface', tier: 'minor_interface', groupLabel: '小卡接口配角', topicId: 'p_mech_objects' }),
+
+  // 实验与专题小模型 (8)
+  Object.freeze({ name: '直流电路', role: 'topic', tier: 'topic_small', groupLabel: '实验与专题小模型', topicId: 'p_electrostatics_circuit' }),
+  Object.freeze({ name: '变化磁场感生电动势', role: 'topic', tier: 'topic_small', groupLabel: '实验与专题小模型', topicId: 'p_induction' }),
+  Object.freeze({ name: '单摆', role: 'topic', tier: 'topic_small', groupLabel: '实验与专题小模型', topicId: 'p_momentum_energy' }),
+  Object.freeze({ name: '光学几何', role: 'topic', tier: 'topic_small', groupLabel: '实验与专题小模型', topicId: 'p_thermal_optics' }),
+  Object.freeze({ name: '波与振动', role: 'topic', tier: 'topic_small', groupLabel: '实验与专题小模型', topicId: 'p_momentum_energy' }),
+  Object.freeze({ name: '交流电有效值', role: 'topic', tier: 'topic_small', groupLabel: '实验与专题小模型', topicId: 'p_electrostatics_circuit' }),
+  Object.freeze({ name: '变压器与输电', role: 'topic', tier: 'topic_small', groupLabel: '实验与专题小模型', topicId: 'p_induction' }),
+  Object.freeze({ name: '自感与互感', role: 'topic', tier: 'topic_small', groupLabel: '实验与专题小模型', topicId: 'p_induction' }),
+
+  // 兜底专项 (1)
+  Object.freeze({
+    name: '无模型题',
+    role: 'nomodel',
+    tier: 'nomodel',
+    groupLabel: '兜底专项',
+    topicId: 'p_atomic_unmodeled',
+    subfamilies: NO_MODEL_SUBFAMILIES,
+  }),
+]);
+
+export const PHYSICS_MODEL_BY_NAME = Object.freeze(
+  Object.fromEntries(PHYSICS_MODELS.map((m) => [m.name, m]))
+);
+
+/** 物理模型按角色分层导出，便于 UI 分组呈现 */
+export const PHYSICS_MODEL_GROUPS = Object.freeze([
+  Object.freeze({ role: 'lead', tier: 'core_lead', label: '核心主角（6）', models: Object.freeze(PHYSICS_MODELS.filter((m) => m.role === 'lead').map((m) => m.name)) }),
+  Object.freeze({ role: 'interface', tier: 'major_interface', label: '高频接口配角大卡（4）', models: Object.freeze(PHYSICS_MODELS.filter((m) => m.tier === 'major_interface').map((m) => m.name)) }),
+  Object.freeze({ role: 'standalone', tier: 'standalone_lead', label: '独立小题主角（3）', models: Object.freeze(PHYSICS_MODELS.filter((m) => m.role === 'standalone').map((m) => m.name)) }),
+  Object.freeze({ role: 'interface', tier: 'minor_interface', label: '小卡接口配角（4）', models: Object.freeze(PHYSICS_MODELS.filter((m) => m.tier === 'minor_interface').map((m) => m.name)) }),
+  Object.freeze({ role: 'topic', tier: 'topic_small', label: '实验与专题小模型（8）', models: Object.freeze(PHYSICS_MODELS.filter((m) => m.role === 'topic').map((m) => m.name)) }),
+  Object.freeze({ role: 'nomodel', tier: 'nomodel', label: '兜底专项（1）', models: Object.freeze(PHYSICS_MODELS.filter((m) => m.role === 'nomodel').map((m) => m.name)), subfamilies: NO_MODEL_SUBFAMILIES }),
+]);
+
+/** 仅用于向后兼容历史已存旧称（不作为关键词猜题表） */
+export const PHYSICS_LEGACY_MODEL_ALIASES = Object.freeze({
+  无模型: '无模型题',
+  纯运动学: '无模型题',
+  图像即模型: '无模型题',
+  新情境与超定条件: '无模型题',
+  带电粒子在复合场运动: '带电粒子在磁场圆周',
+});
+
+/** 严格封闭查表：输入精确词典名或历史兼容别名返回规范名，否则返回 null（绝不关键词乱猜） */
+export function resolveClosedPhysicsModel(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  if (PHYSICS_MODEL_BY_NAME[s]) return s;
+  if (PHYSICS_LEGACY_MODEL_ALIASES[s]) return PHYSICS_LEGACY_MODEL_ALIASES[s];
+  return null;
+}
 
 const PHYSICS_TOPICS = Object.freeze([
   Object.freeze({
     id: 'p_mech_objects',
     name: '力学对象与连接体',
-    leadModels: Object.freeze(['斜面滑块', '传送带', '板块相对滑动', '绳杆滑轮连接体'])
+    leadModels: Object.freeze(['斜面滑块', '传送带', '板块相对滑动', '绳杆滑轮连接体']),
   }),
   Object.freeze({
     id: 'p_projectile_circle',
     name: '抛体与圆周运动',
-    leadModels: Object.freeze(['平抛类抛体', '一般圆周运动', '竖直面圆周', '天体与卫星'])
+    leadModels: Object.freeze(['平抛类抛体', '一般圆周运动', '竖直面圆周', '天体与卫星']),
   }),
   Object.freeze({
     id: 'p_momentum_energy',
     name: '动量与能量过程',
-    leadModels: Object.freeze(['碰撞', '弹簧与振动', '波与振动'])
+    leadModels: Object.freeze(['碰撞', '弹簧与振动', '单摆', '波与振动']),
   }),
   Object.freeze({
     id: 'p_electrostatics_circuit',
     name: '静电场与电路',
-    leadModels: Object.freeze(['静电场与电势', '电容与充放电', '直流电路', '交流电有效值'])
+    leadModels: Object.freeze(['静电场与电势', '电容与充放电', '直流电路', '交流电有效值']),
   }),
   Object.freeze({
     id: 'p_fields_particles',
     name: '带电粒子与场',
-    leadModels: Object.freeze(['带电粒子在电场偏转', '带电粒子在磁场圆周', '带电粒子在复合场运动'])
+    leadModels: Object.freeze(['带电粒子在电场偏转', '带电粒子在磁场圆周']),
   }),
   Object.freeze({
     id: 'p_induction',
     name: '电磁感应与交流',
-    leadModels: Object.freeze(['导轨棒与线框', '变化磁场感生电动势', '自感与互感', '变压器与输电'])
+    leadModels: Object.freeze(['导轨棒与线框', '变化磁场感生电动势', '自感与互感', '变压器与输电']),
   }),
   Object.freeze({
     id: 'p_thermal_optics',
     name: '热学与几何光学',
-    leadModels: Object.freeze(['气体与热学', '光学几何'])
+    leadModels: Object.freeze(['气体与热学', '光学几何']),
   }),
   Object.freeze({
     id: 'p_atomic_unmodeled',
-    name: '原子物理与无模型压轴',
-    leadModels: Object.freeze(['原子与核', '无模型'])
-  })
+    name: '原子物理与无模型专项',
+    leadModels: Object.freeze(['原子与核', '无模型题']),
+  }),
 ]);
 
 const PHYSICS_SUPPORT_MODELS = Object.freeze([
@@ -139,7 +353,7 @@ const PHYSICS_SUPPORT_MODELS = Object.freeze([
   '传送带',
   '磁场找圆心',
   '临界条件',
-  '功能关系'
+  '功能关系',
 ]);
 
 export const PHYSICS_LEAD_MODELS = Object.freeze(
@@ -147,8 +361,129 @@ export const PHYSICS_LEAD_MODELS = Object.freeze(
 );
 
 /* -------------------------------------------------------------------------- */
-/* 数学：8 大表面伪装专题 / 36 个核心破题工具 / 12 个跨专题配角接口或动作      */
+/* 数学：独立诊断词典（五格归因 + 10 类运算故障 + 8 专题 36 工具 12 配角）       */
 /* -------------------------------------------------------------------------- */
+
+export const MATH_CALC_FAULTS = Object.freeze([
+  '掉负号',
+  '通分忘乘',
+  '漏项',
+  '指数错',
+  '约分错',
+  '根式错',
+  '抄错行',
+  '代入错',
+  '平方忘平方',
+  '下标错位',
+]);
+
+export const MATH_READING_FAULTS = Object.freeze([
+  '漏读',
+  '误读',
+  '脑补',
+  '错位',
+]);
+
+export const MATH_WRITING_FAULTS = Object.freeze([
+  '缺综上',
+  '缺n=1',
+  '缺Δ>0',
+  '缺相交',
+  '缺取等',
+]);
+
+export const MATH_RETRIEVAL_FAULTS = Object.freeze([
+  '没念头',
+  '走两步卡住未换刀',
+]);
+
+export const MATH_KNOWLEDGE_FAULTS = Object.freeze([
+  '概念定义覆盖洞',
+  '定理公式记忆洞',
+  '适用条件/边界遗漏',
+]);
+
+/** 数学五格归因体系（彻底独立于物理 P1~P4） */
+export const MATH_FIVE_GRIDS = Object.freeze([
+  Object.freeze({
+    key: 'knowledge',
+    code: 'M_knowledge',
+    label: '知识（覆盖洞）',
+    pathology: 'A_knowledge',
+    desc: '定义、公式、定理或前提条件存在硬性覆盖洞',
+    faults: MATH_KNOWLEDGE_FAULTS,
+  }),
+  Object.freeze({
+    key: 'calc',
+    code: 'M_calc',
+    label: '运算（10 类可诊断故障）',
+    pathology: 'C_execution',
+    desc: '禁止写「粗心」，必须精确定位到 10 类可诊断运算故障之一',
+    faults: MATH_CALC_FAULTS,
+  }),
+  Object.freeze({
+    key: 'reading',
+    code: 'M_reading',
+    label: '审题',
+    pathology: 'C_execution',
+    desc: '条件获取阶段失真：漏读 / 误读 / 脑补 / 错位',
+    faults: MATH_READING_FAULTS,
+  }),
+  Object.freeze({
+    key: 'writing',
+    code: 'M_writing',
+    label: '书写规范',
+    pathology: 'C_execution',
+    desc: '解答过程丢步骤分：缺综上 / 缺n=1 / 缺Δ>0 / 缺相交 / 缺取等',
+    faults: MATH_WRITING_FAULTS,
+  }),
+  Object.freeze({
+    key: 'retrieval',
+    code: 'M_retrieval',
+    label: '检索决策',
+    pathology: 'B_retrieval',
+    desc: '前向搜索与换刀失败：没念头 / 走两步卡住未换刀',
+    faults: MATH_RETRIEVAL_FAULTS,
+  }),
+]);
+
+/** 数学审题 12+6 最贵限定词（12 个显性高频限定词 + 6 个隐含边界限定词） */
+export const MATH_EXPENSIVE_QUALIFIERS = Object.freeze({
+  explicit12: Object.freeze([
+    '非负 / 正数 / 负实数',
+    '正整数 / 整数 / 自然数',
+    '不重合 / 互不相同 / 相异',
+    '仅有一解 / 唯一 / 恰有',
+    '至少 / 至多 / 不少于',
+    '恒成立 / 存在 / 任意',
+    '锐角 / 钝角 / 直角',
+    '单调递增 / 严格单调',
+    '不平行 / 不垂直 / 非零向量',
+    '开区间 / 闭区间 / 端点取等',
+    '有界 / 极值点 / 最值',
+    '依次成等差 / 等比数列',
+  ]),
+  implicit6: Object.freeze([
+    '分母不为零',
+    '对数真数 > 0 且底数 > 0, ≠ 1',
+    '二次项系数是否可能为 0',
+    '等比数列公比 q ≠ 0 且首项 ≠ 0',
+    '联立判别式 Δ > 0 与斜率是否存在',
+    '三角/向量共线同向反向与消元范围收缩',
+  ]),
+});
+
+export const MATH_DIAGNOSIS = Object.freeze({
+  fiveGrids: MATH_FIVE_GRIDS,
+  knowledgeFaults: MATH_KNOWLEDGE_FAULTS,
+  calcFaults: MATH_CALC_FAULTS,
+  readingFaults: MATH_READING_FAULTS,
+  writingFaults: MATH_WRITING_FAULTS,
+  retrievalFaults: MATH_RETRIEVAL_FAULTS,
+  expensiveQualifiers: MATH_EXPENSIVE_QUALIFIERS,
+  bannedWords: BANNED_FAULT_WORDS,
+  hindsightWords: MATH_BANNED_HINDSIGHT_WORDS,
+});
 
 const MATH_TOPICS = Object.freeze([
   Object.freeze({
@@ -159,8 +494,8 @@ const MATH_TOPICS = Object.freeze([
       '函数零点与交点个数',
       '函数奇偶性与对称',
       '指数对数幂比较',
-      '函数图像变换'
-    ])
+      '函数图像变换',
+    ]),
   }),
   Object.freeze({
     id: 'm_derivative',
@@ -171,8 +506,8 @@ const MATH_TOPICS = Object.freeze([
       '导数极值点偏移',
       '导数同构与指对放缩',
       '导数恒成立与能成立',
-      '导数零点定理与单调性'
-    ])
+      '导数零点定理与单调性',
+    ]),
   }),
   Object.freeze({
     id: 'm_sequence',
@@ -182,8 +517,8 @@ const MATH_TOPICS = Object.freeze([
       '递推数列构造',
       '数列不等式放缩',
       '数列单调性与最值',
-      '数列前n项和分析'
-    ])
+      '数列前n项和分析',
+    ]),
   }),
   Object.freeze({
     id: 'm_conic',
@@ -193,13 +528,13 @@ const MATH_TOPICS = Object.freeze([
       '双曲线离心率',
       '抛物线焦点弦',
       '圆锥曲线定点定值',
-      '轨迹方程'
-    ])
+      '轨迹方程',
+    ]),
   }),
   Object.freeze({
     id: 'm_line_circle',
     name: '直线与圆',
-    leadModels: Object.freeze(['直线与圆位置关系', '圆的切线与弦', '参数方程与极坐标'])
+    leadModels: Object.freeze(['直线与圆位置关系', '圆的切线与弦', '参数方程与极坐标']),
   }),
   Object.freeze({
     id: 'm_trig_vector',
@@ -209,19 +544,19 @@ const MATH_TOPICS = Object.freeze([
       '解三角形',
       '正弦型图像与性质',
       '平面向量数量积',
-      '向量最值与范围'
-    ])
+      '向量最值与范围',
+    ]),
   }),
   Object.freeze({
     id: 'm_solid',
     name: '立体几何',
-    leadModels: Object.freeze(['空间向量建系', '线面平行与垂直', '二面角与距离', '体积与表面积'])
+    leadModels: Object.freeze(['空间向量建系', '线面平行与垂直', '二面角与距离', '体积与表面积']),
   }),
   Object.freeze({
     id: 'm_probability',
     name: '概率统计与复数',
-    leadModels: Object.freeze(['概率与分布列', '统计图表与回归', '复数运算与几何意义'])
-  })
+    leadModels: Object.freeze(['概率与分布列', '统计图表与回归', '复数运算与几何意义']),
+  }),
 ]);
 
 const MATH_SUPPORT_MODELS = Object.freeze([
@@ -236,48 +571,188 @@ const MATH_SUPPORT_MODELS = Object.freeze([
   '建系与投影',
   '韦达定理与判别式',
   '基本不等式',
-  '特殊值排除'
+  '特殊值排除',
 ]);
 
 export const MATH_LEAD_MODELS = Object.freeze(MATH_TOPICS.flatMap((topic) => Array.from(topic.leadModels)));
 
 /* -------------------------------------------------------------------------- */
-/* 语文：阅读层 9 反常 / 文言 6 母模（预埋） / 交付层 A~J 十类错因（默认折叠） */
+/* 语文：现代文 9 反常（搭详拟重句余逻量叙）+ 9 母题与情感色谱 + 阅读十类错因 A~J */
+/*      文言文统一三大体裁（biography / argument / narrative）                 */
 /* -------------------------------------------------------------------------- */
 
-const CHINESE_READING_ANOMALIES = Object.freeze([
-  Object.freeze({ code: 'R1', name: '用词反常', note: '词语搭配偏离常规语感' }),
-  Object.freeze({ code: 'R2', name: '搭配反常', note: '主谓、动宾等组合异常' }),
-  Object.freeze({ code: 'R3', name: '语序反常', note: '成分倒装或非常规位置' }),
-  Object.freeze({ code: 'R4', name: '句式反常', note: '长短、整散、疑问句式的刻意变化' }),
-  Object.freeze({ code: 'R5', name: '修辞反常', note: '比喻、通感、反复等的非常规使用' }),
-  Object.freeze({ code: 'R6', name: '逻辑反常', note: '表面矛盾或跳跃的语义关系' }),
-  Object.freeze({ code: 'R7', name: '视角反常', note: '叙述人称或观察位置的切换' }),
-  Object.freeze({ code: 'R8', name: '时空反常', note: '时序、空间尺度的压缩与错位' }),
-  Object.freeze({ code: 'R9', name: '情感反常', note: '情感色彩与语境的背离' })
+export const CHINESE_READING_ANOMALIES = Object.freeze([
+  Object.freeze({
+    code: 'R1',
+    short: '搭',
+    name: '搭 · 超常搭配',
+    note: '词语搭配打破常规语法或语义边界（跨界动宾、修饰语错位、词性活用）',
+    anchor: '盯反常动词、修饰语与对象的越界组合（换常规词后是否立刻变平）',
+  }),
+  Object.freeze({
+    code: 'R2',
+    short: '详',
+    name: '详 · 详略反常',
+    note: '无关大事一笔带过，微末细节反而慢镜细描或骤然留白',
+    anchor: '盯篇幅与事件重要性倒挂处：极细特写或关键处突然省略',
+  }),
+  Object.freeze({
+    code: 'R3',
+    short: '拟',
+    name: '拟 · 拟人拟物与通感',
+    note: '赋物以人情意志、化人为物象质感，或视觉听觉触觉跨界通感',
+    anchor: '盯非人主体的意志动作、人的物化描写及跨感官词',
+  }),
+  Object.freeze({
+    code: 'R4',
+    short: '重',
+    name: '重 · 刻意重复',
+    note: '同一词语、句型、意象或动作不避重复地回环出现，形成节奏或执念',
+    anchor: '盯「明明可合并却偏要再说一遍」的叠词、复沓与意象回响',
+  }),
+  Object.freeze({
+    code: 'R5',
+    short: '句',
+    name: '句 · 句式与标点反常',
+    note: '长短急缓突变、倒装后置、独词成段，或非常规标点切分呼吸',
+    anchor: '盯独词句、超长排句、主谓/定语倒装及破折号/分号/省略号停顿',
+  }),
+  Object.freeze({
+    code: 'R6',
+    short: '余',
+    name: '余 · 看似赘余实有深味',
+    note: '字面看似多余啰嗦的闲笔或补注，删掉后情绪温度与潜台词明显流失',
+    anchor: '盯「拿掉似乎不影响大意、一删味道全无」的闲笔与自我修正',
+  }),
+  Object.freeze({
+    code: 'R7',
+    short: '逻',
+    name: '逻 · 逻辑与情理反常',
+    note: '表层自相矛盾、因果错位或反常情理，折射人物深层心理真实',
+    anchor: '盯「却/偏偏/反而/竟然」背后的表层悖论与情感张力',
+  }),
+  Object.freeze({
+    code: 'R8',
+    short: '量',
+    name: '量 · 数量与尺度反常',
+    note: '极度夸张/微缩、精确到反常的数字，或量词跨界借用',
+    anchor: '盯反常量词、精准零头数字与时空尺度的刻意压缩/放大',
+  }),
+  Object.freeze({
+    code: 'R9',
+    short: '叙',
+    name: '叙 · 叙述视角与时序反常',
+    note: '人称切换、有限视角盲区、时序打乱或客观冷笔与热情感的错位',
+    anchor: '盯叙述人称跳变、儿童/旁观者限制视角、插叙倒叙及语调突变',
+  }),
 ]);
 
-const CHINESE_CLASSICAL_ARCHETYPES = Object.freeze([
-  Object.freeze({ code: 'C1', name: '起承转合式', reservedFor: 'v2' }),
-  Object.freeze({ code: 'C2', name: '对比论证式', reservedFor: 'v2' }),
-  Object.freeze({ code: 'C3', name: '层层递进式', reservedFor: 'v2' }),
-  Object.freeze({ code: 'C4', name: '举例论证式', reservedFor: 'v2' }),
-  Object.freeze({ code: 'C5', name: '引用论证式', reservedFor: 'v2' }),
-  Object.freeze({ code: 'C6', name: '假设反问式', reservedFor: 'v2' })
+/** 现代文 9 大高频母题 */
+export const CHINESE_MODERN_THEMES = Object.freeze([
+  Object.freeze({ id: 'T1', name: '乡土与故园变迁', coreTension: '旧秩序消逝与精神回望' }),
+  Object.freeze({ id: 'T2', name: '亲情与代际隔膜', coreTension: '沉默深爱与难以言说的亏欠' }),
+  Object.freeze({ id: 'T3', name: '底层微光与生存尊严', coreTension: '困顿境遇中的体面与善意' }),
+  Object.freeze({ id: 'T4', name: '自然物候与生命观照', coreTension: '借外物节律映照人的境遇与时间' }),
+  Object.freeze({ id: 'T5', name: '传统技艺与文化记忆', coreTension: '现代效率冲击下的手艺与文脉坚守' }),
+  Object.freeze({ id: 'T6', name: '时代洪流中的个体命运', coreTension: '宏大历史与小人物的承受与抉择' }),
+  Object.freeze({ id: 'T7', name: '成长觉醒与自我叩问', coreTension: '幻灭、羞愧或顿悟带来的精神成人' }),
+  Object.freeze({ id: 'T8', name: '城市异化与精神栖居', coreTension: '拥挤疏离中的孤独与安顿寻找' }),
+  Object.freeze({ id: 'T9', name: '战争苦难与历史反思', coreTension: '创伤记忆里的人性底线与和平期盼' }),
 ]);
 
-const CHINESE_WRITING_FAULTS = Object.freeze([
-  Object.freeze({ code: 'A', name: '审题偏题' }),
-  Object.freeze({ code: 'B', name: '中心不明' }),
-  Object.freeze({ code: 'C', name: '论据不足' }),
-  Object.freeze({ code: 'D', name: '论证无序' }),
-  Object.freeze({ code: 'E', name: '分析浅表' }),
-  Object.freeze({ code: 'F', name: '语言空泛' }),
-  Object.freeze({ code: 'G', name: '句式杂糅' }),
-  Object.freeze({ code: 'H', name: '衔接生硬' }),
-  Object.freeze({ code: 'I', name: '素材陈旧' }),
-  Object.freeze({ code: 'J', name: '卷面与规范失误' })
+/** 现代文精细情感色谱（拒绝「表达了作者的思想感情」式空洞套话） */
+export const CHINESE_EMOTION_SPECTRUM = Object.freeze([
+  Object.freeze({ axis: '眷恋与失落', shades: Object.freeze(['温润怀念', '物是人非的怅惘', '无力挽回的酸楚', '近乡情怯的克制']) }),
+  Object.freeze({ axis: '悲悯与敬重', shades: Object.freeze(['平视的同情', '含泪的敬意', '对卑微尊严的珍视', '不动声色的沉痛']) }),
+  Object.freeze({ axis: '自省与愧疚', shades: Object.freeze(['迟到的醒悟', '隐秘的羞耻', '温和的自嘲', '悬而未决的亏欠']) }),
+  Object.freeze({ axis: '疏离与讽刺', shades: Object.freeze(['冷静的荒诞感', '藏锋的嘲讽', '麻木背后的苍凉', '格格不入的孤寂']) }),
+  Object.freeze({ axis: '豁达与敬畏', shades: Object.freeze(['历经沧桑后的平和', '面对自然的谦卑', '苦中微甜的韧性', '克制的希望']) }),
 ]);
+
+/** 现代文阅读十类错因 A~J（严格替换原写错的作文毛病） */
+export const CHINESE_READING_FAULTS = Object.freeze([
+  Object.freeze({ code: 'A', name: '没读懂', desc: '表层文意、人物关系或指代对象理解错误' }),
+  Object.freeze({ code: 'B', name: '没看见反常', desc: '扫过语言反常点与细节伏笔，停留在平话表层' }),
+  Object.freeze({ code: 'C', name: '方向答反', desc: '情感极性、褒贬态度或因果方向判断颠倒' }),
+  Object.freeze({ code: 'D', name: '没读题干', desc: '漏看限定范围、问答维度或隐含指令' }),
+  Object.freeze({ code: 'E', name: '格子不全', desc: '漏答得分维度（如只答表层手法漏答深层效果/结构作用）' }),
+  Object.freeze({ code: 'F', name: '点不独立', desc: '几个分点车轱辘话重复，本质落在同一个采分点' }),
+  Object.freeze({ code: 'G', name: '可见度低', desc: '关键词埋在长句里或表达晦涩，阅卷难以一眼抓到采分点' }),
+  Object.freeze({ code: 'H', name: '跑出画线范围', desc: '答局部题却脱离画线句语境泛谈全文，或张冠李戴' }),
+  Object.freeze({ code: 'I', name: '字数失控', desc: '写太满挤出格或过度啰嗦导致核心意思被稀释' }),
+  Object.freeze({ code: 'J', name: '时间崩盘', desc: '前松后紧导致后半卷仓促草答或留白' }),
+]);
+
+/** 文言文统一三大体裁（彻底消除 C1~C6 与 M1~M7 双套分裂） */
+export const CLASSICAL_GENRES = Object.freeze([
+  Object.freeze({
+    key: 'biography',
+    code: 'biography',
+    name: '人物传记',
+    shortLabel: '人物传记',
+    desc: '史传、墓志、列传等：按官途履历 / 事件切块 / 人物品格与史家评价切分',
+    readingFocus: Object.freeze(['官职迁谪与时间锚', '典型事件切块', '品格定性与对照人物']),
+  }),
+  Object.freeze({
+    key: 'argument',
+    code: 'argument',
+    name: '议论奏疏家书',
+    shortLabel: '议论奏疏家书',
+    desc: '政论、史论、奏议、劝谏书信：按立靶/论点 / 论据推演 / 借古讽今或劝谏落点切分',
+    readingFocus: Object.freeze(['中心论点与靶子', '正反对比/例证/喻证链', '讽谏落脚点']),
+  }),
+  Object.freeze({
+    key: 'narrative',
+    code: 'narrative',
+    name: '记事游说杂记',
+    shortLabel: '记事游说杂记',
+    desc: '游记、亭台楼阁记、战国游说、笔记杂记：按缘起场景 / 事态转折或交锋 / 寓理抒怀切分',
+    readingFocus: Object.freeze(['缘起与场景锚', '波澜转折/游说层进', '事外之理与抒怀']),
+  }),
+]);
+
+const LEGACY_GENRE_ALIAS_MAP = Object.freeze({
+  biography: 'biography',
+  人物传记: 'biography',
+  传记: 'biography',
+  M7_narrative: 'biography',
+
+  argument: 'argument',
+  议论奏疏家书: 'argument',
+  议论: 'argument',
+  奏疏: 'argument',
+  家书: 'argument',
+  M1_refute_build: 'argument',
+  M2_history_proof: 'argument',
+  M4_contrast: 'argument',
+  M5_progressive: 'argument',
+  M6_remonstrate: 'argument',
+  C1: 'argument',
+  C2: 'argument',
+  C3: 'argument',
+  C4: 'argument',
+  C5: 'argument',
+  C6: 'argument',
+
+  narrative: 'narrative',
+  记事游说杂记: 'narrative',
+  记事: 'narrative',
+  游说: 'narrative',
+  杂记: 'narrative',
+  M3_event_allegory: 'narrative',
+});
+
+/** 将新旧文言体裁/母模值统一归一化为三大体裁键之一，无法识别时返回空字符串 ''（不乱猜默认） */
+export function normalizeClassicalGenre(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  return LEGACY_GENRE_ALIAS_MAP[s] || '';
+}
+
+export function getClassicalGenreMeta(raw) {
+  const key = normalizeClassicalGenre(raw);
+  return CLASSICAL_GENRES.find((g) => g.key === key) || null;
+}
 
 /* -------------------------------------------------------------------------- */
 /* 统一导出                                                                    */
@@ -287,8 +762,12 @@ export const PHYSICS = Object.freeze({
   key: 'physics',
   label: '物理',
   topics: PHYSICS_TOPICS,
+  models: PHYSICS_MODELS,
+  modelGroups: PHYSICS_MODEL_GROUPS,
+  noModelSubfamilies: NO_MODEL_SUBFAMILIES,
+  faults: PHYSICS_FAULTS,
   leadModels: PHYSICS_LEAD_MODELS,
-  supportModels: PHYSICS_SUPPORT_MODELS
+  supportModels: PHYSICS_SUPPORT_MODELS,
 });
 
 export const MATH = Object.freeze({
@@ -296,7 +775,10 @@ export const MATH = Object.freeze({
   label: '数学',
   topics: MATH_TOPICS,
   leadModels: MATH_LEAD_MODELS,
-  supportModels: MATH_SUPPORT_MODELS
+  supportModels: MATH_SUPPORT_MODELS,
+  diagnosis: MATH_DIAGNOSIS,
+  fiveGrids: MATH_FIVE_GRIDS,
+  calcFaults: MATH_CALC_FAULTS,
 });
 
 export const CHINESE = Object.freeze({
@@ -304,12 +786,16 @@ export const CHINESE = Object.freeze({
   label: '语文',
   readingLayer: Object.freeze({
     anomalies: CHINESE_READING_ANOMALIES,
-    classicalArchetypes: CHINESE_CLASSICAL_ARCHETYPES
+    modernThemes: CHINESE_MODERN_THEMES,
+    emotionSpectrum: CHINESE_EMOTION_SPECTRUM,
+    classicalGenres: CLASSICAL_GENRES,
+    // 兼容旧引用键名，指向同一权威三大体裁，彻底消除双套分裂
+    classicalArchetypes: CLASSICAL_GENRES,
   }),
   deliveryLayer: Object.freeze({
     defaultCollapsed: true,
-    faults: CHINESE_WRITING_FAULTS
-  })
+    faults: CHINESE_READING_FAULTS,
+  }),
 });
 
 export const DICTIONARY = Object.freeze({
@@ -318,8 +804,11 @@ export const DICTIONARY = Object.freeze({
   subjects: Object.freeze({ physics: PHYSICS, math: MATH, chinese: CHINESE }),
   pathologies: PATHOLOGIES,
   pathologyCodes: PATHOLOGY_CODES,
+  physicsFaults: PHYSICS_FAULTS,
+  mathDiagnosis: MATH_DIAGNOSIS,
+  bannedFaultWords: BANNED_FAULT_WORDS,
   difficultyScale: DIFFICULTY_SCALE,
-  bankOverlayFields: BANK_OVERLAY_FIELDS
+  bankOverlayFields: BANK_OVERLAY_FIELDS,
 });
 
 /** 按学科键取配置；未知学科返回 null，不抛错，便于前台静默降级。 */
@@ -332,14 +821,21 @@ export function getSubjectDictionary(subject) {
 export function isClosedTag(subject, field, value) {
   const dict = getSubjectDictionary(subject);
   if (!dict || value == null) return false;
-  const pool = field === 'leadModel'
-    ? dict.leadModels
-    : field === 'supportModels' || field === 'supportModel'
-      ? dict.supportModels
-      : field === 'pathology'
-        ? PATHOLOGY_CODES
-        : null;
-  return Array.isArray(pool) && pool.includes(String(value));
+  const val = String(value);
+  if (field === 'leadModel') {
+    return Array.isArray(dict.leadModels) && dict.leadModels.includes(val);
+  }
+  if (field === 'supportModels' || field === 'supportModel') {
+    return Array.isArray(dict.supportModels) && dict.supportModels.includes(val);
+  }
+  if (field === 'pathology') {
+    const allowed = getPathologiesForSubject(subject).map((p) => p.code);
+    return allowed.includes(val);
+  }
+  if (field === 'classicalGenre') {
+    return CLASSICAL_GENRES.some((g) => g.key === val);
+  }
+  return false;
 }
 
 /** 封闭校验：命中返回原值，未命中抛错，供数据层与单测显式使用。 */
@@ -359,23 +855,36 @@ export function createEmptyOverlayEntry() {
     tools: [],
     knowledgePoints: [],
     difficulty: null,
-    skeleton: null
+    skeleton: null,
   };
 }
 
 /* 词典规模自检：防止后续替换配置时悄悄漏项。 */
-if (PHYSICS.topics.length !== 8 || PHYSICS.leadModels.length !== 26 || PHYSICS.supportModels.length !== 15) {
-  throw new Error('[taxonomy-dictionary] 物理词典规模应为 8 专题 / 26 主角 / 15 配角');
+if (
+  PHYSICS.topics.length !== 8 ||
+  PHYSICS.models.length !== 26 ||
+  PHYSICS.leadModels.length !== 26 ||
+  PHYSICS.supportModels.length !== 15 ||
+  PHYSICS.faults.length !== 4
+) {
+  throw new Error('[taxonomy-dictionary] 物理词典规模应为 8 专题 / 25+1(26) 模型 / 15 配角 / 4 卡点');
 }
-if (MATH.topics.length !== 8 || MATH.leadModels.length !== 36 || MATH.supportModels.length !== 12) {
-  throw new Error('[taxonomy-dictionary] 数学词典规模应为 8 专题 / 36 工具 / 12 配角');
+if (
+  MATH.topics.length !== 8 ||
+  MATH.leadModels.length !== 36 ||
+  MATH.supportModels.length !== 12 ||
+  MATH.fiveGrids.length !== 5 ||
+  MATH.calcFaults.length !== 10
+) {
+  throw new Error('[taxonomy-dictionary] 数学词典规模应为 8 专题 / 36 工具 / 12 配角 / 五格归因 / 10 类运算故障');
 }
 if (
   CHINESE.readingLayer.anomalies.length !== 9 ||
-  CHINESE.readingLayer.classicalArchetypes.length !== 6 ||
+  CHINESE.readingLayer.modernThemes.length !== 9 ||
+  CHINESE.readingLayer.classicalGenres.length !== 3 ||
   CHINESE.deliveryLayer.faults.length !== 10
 ) {
-  throw new Error('[taxonomy-dictionary] 语文词典规模应为 9 反常 / 6 母模 / 10 错因');
+  throw new Error('[taxonomy-dictionary] 语文词典规模应为 9 反常 / 9 母题 / 3 文言体裁 / 10 阅读错因');
 }
 
 export default DICTIONARY;

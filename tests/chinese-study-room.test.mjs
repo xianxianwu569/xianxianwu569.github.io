@@ -61,11 +61,14 @@ async function t(name, fn) {
 await db.init();
 
 console.log('=== 1. 封闭词典与交付层折叠 ===');
-await t('阅读层 9 大语言反常 / 文言 6 母模 / 交付层 A~J 十类错因', () => {
+await t('阅读层 9 大语言反常 / 文言 3 大统一体裁 / 现代文阅读 A~J 十类错因', () => {
   assert.equal(READING_ANOMALIES.length, 9);
-  assert.equal(CLASSICAL_ARCHETYPES.length, 6);
+  assert.equal(CLASSICAL_ARCHETYPES.length, 3);
+  assert.deepEqual(CLASSICAL_ARCHETYPES.map((g) => g.key), ['biography', 'argument', 'narrative']);
   assert.equal(DELIVERY_FAULTS.length, 10);
   assert.deepEqual(DELIVERY_FAULTS.map((f) => f.code), [...'ABCDEFGHIJ']);
+  assert.equal(DELIVERY_FAULTS[0].name, '没读懂');
+  assert.equal(DELIVERY_FAULTS[1].name, '没看见反常');
 });
 await t('交付层常量保持折叠锁定，且精读库底部已清理无关「交付层·作文十类错因」折叠条', () => {
   assert.equal(DELIVERY_LAYER_COLLAPSED, true);
@@ -82,6 +85,11 @@ const passage = {
   thesis: '广开言路才能不被蒙蔽',
   locator: '吾妻之美我者，私我也。',
   thread: '比美受蔽 → 入朝进谏 → 纳谏强国',
+  outline: [
+    { id: 'node-1', role: 'thesis', label: '论点 · 1', anchor: '吾妻之美我者，私我也。', pointIds: ['pt-1'] },
+    { id: 'node-2', role: 'evidence', label: '论据 · 2', anchor: '忌不自信，而复问其妾曰。', pointIds: ['pt-2'] },
+    { id: 'node-3', role: 'hinge', label: '枢纽 · 3', anchor: '群臣吏民，能面刺寡人之过者，受上赏。', pointIds: ['pt-3'] },
+  ],
 };
 const pts = [
   { id: 'pt-1', passageId: 'p-study-1', term: '私', sentence: '吾妻之美我者，私我也。', meaning: '偏爱', category: 'shici' },
@@ -97,10 +105,11 @@ await t('顶部全篇总纲条：总论点 / 定位句 / 一行脉络三栏齐�
   assert.equal(bar.locator, '吾妻之美我者，私我也。');
   assert.equal(bar.thread, '比美受蔽 → 入朝进谏 → 纳谏强国');
 });
-await t('骨架节点按 3 类逻辑角色生成，并带原句锚点', () => {
+await t('骨架节点仅从显式 outline 生成（缺失 outline 时绝不按 i%3 取模伪造）', () => {
   assert.equal(nodes.length, 3);
   assert.deepEqual(nodes.map((n) => n.roleClass), ['is-thesis', 'is-evidence', 'is-hinge']);
   assert.ok(nodes.every((n) => n.anchor && passage.rawText.includes(n.anchor)));
+  assert.deepEqual(deriveSkeletonNodes({ id: 'no-outline', title: '无大纲篇目' }, pts), []);
 });
 await t('原文按真实文本片段精准锚定，逻辑底色与朱砂字词虚线可叠加', () => {
   assert.equal(segments.length, 3);
@@ -278,7 +287,7 @@ await t('390px 窄屏：左文右骨纵向折叠且零横向溢出', () => {
   assert.ok(css.includes('@media (max-width: 390px)'));
   assert.ok(css.includes('.cn-reading-grid { grid-template-columns: 1fr; }'));
   assert.ok(css.includes('min-width: 0'));
-  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=20'));
+  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=21'));
 });
 await t('红线：不写理科题库 / 相似度 / merge，也不写历史别名字段', () => {
   const core = read('src/core/chinese-study.js');

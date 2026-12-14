@@ -458,20 +458,21 @@ await test('详情页四格决策卡、红绿对照、逐行遮罩接力揭晓�
   assert.ok(bankSrc.includes('触发词总表') && bankSrc.includes('原题与答案库'));
 });
 
-console.log('[5] 语文精读室：同结构 6+1 归类、横向照骨对比表、三色联动点亮与抽骨透视流程图');
+console.log('[5] 语文精读室：三大统一体裁归类、横向照骨对比表、无假涂色与宁缺毋滥结构图');
 
-await test('文言文 6+1 论证母模归类、2~3 篇横向照骨对比表、三色高亮与抽骨透视流程图', () => {
-  assert.equal(CLASSICAL_STRUCTURE_MODELS.length, 7, '应包含 6 大论证母模 + 1 叙事/写景');
+await test('文言文三大体裁统一（biography / argument / narrative）、照骨对比表与宁缺毋滥结构图', () => {
+  assert.equal(CLASSICAL_STRUCTURE_MODELS.length, 3, '文言体裁应统一为三大体裁（人物传记 / 议论奏疏家书 / 记事游说杂记）');
+  assert.deepEqual(CLASSICAL_STRUCTURE_MODELS.map((m) => m.key), ['biography', 'argument', 'narrative']);
   assert.ok(DEMO_COMPARISON_PASSAGES.length >= 2);
 
   const liuguo = DEMO_COMPARISON_PASSAGES.find((p) => p.title.includes('六国论'));
   const guoqin = DEMO_COMPARISON_PASSAGES.find((p) => p.title.includes('过秦论'));
   const m1 = inferClassicalStructureModel(liuguo);
   const m2 = inferClassicalStructureModel(guoqin);
-  const m3 = inferClassicalStructureModel({ title: '《种树郭橐驼传》', rawText: '借种树之道寓为官治民之理' });
-  assert.equal(m1.key, 'M1_refute_build');
-  assert.equal(m2.key, 'M1_refute_build', '示范对比篇目应同归立靶驳谬母模便于直接照骨对比');
-  assert.equal(m3.key, 'M3_event_allegory');
+  const mUnclassified = inferClassicalStructureModel({ title: '《种树郭橐驼传》', rawText: '借种树之道寓为官治民之理' });
+  assert.equal(m1.key, 'argument');
+  assert.equal(m2.key, 'argument', '示范对比篇目应同归议论奏疏家书便于照骨对比');
+  assert.equal(mUnclassified, null, '未显式定类篇目严禁靠正则乱猜或默认硬返回 M2');
 
   const profile = buildClassicalBoneProfile(liuguo);
   assert.ok(profile.opening && profile.thesis && profile.middlePattern && profile.ending);
@@ -484,19 +485,36 @@ await test('文言文 6+1 论证母模归类、2~3 篇横向照骨对比表、�
     ['1. 破题立靶', '2. 核心总论点', '3. 中段展开套路', '4. 结尾落脚点']
   );
 
-  const tri = classifyLayerSentencesTriColor('六国破灭，非兵不利，战不善，弊在赂秦。然则诸侯之地有限，暴秦之欲无厌。古人云：“以地事秦，犹抱薪救火。”');
-  assert.ok(tri.some((s) => s.role === 'thesis'), '应识别浅松绿中心句');
-  assert.ok(tri.some((s) => s.role === 'hinge'), '应识别浅天蓝逻辑枢纽');
-  assert.ok(tri.some((s) => s.role === 'evidence'), '应识别暖琥珀论据');
-
-  const flow = buildClassicalArgumentFlow(liuguo, [
-    { text: '六国破灭，非兵不利，战不善，弊在赂秦。' },
-    { text: '然则诸侯之地有限，暴秦之欲无厌。' },
-    { text: '齐人未尝赂秦，终继五国迁灭，何哉？' },
-    { text: '呜呼！为国者无使为积威之所劫哉！' },
+  // 无真实标注时不靠正则乱涂色；有真实标注时准确还原三色
+  const triPlain = classifyLayerSentencesTriColor('六国破灭，非兵不利，战不善，弊在赂秦。然则诸侯之地有限。');
+  assert.ok(triPlain.every((s) => s.role === 'normal'));
+  const triReal = classifyLayerSentencesTriColor('六国破灭，非兵不利，战不善，弊在赂秦。然则诸侯之地有限，暴秦之欲无厌。古人云：“以地事秦，犹抱薪救火。”', [
+    { index: 0, role: 'thesis' },
+    { index: 1, role: 'hinge' },
+    { index: 2, role: 'evidence' },
   ]);
-  assert.equal(flow.nodes.length, 4);
-  assert.ok(flow.model.tags.length >= 3);
+  assert.ok(triReal.some((s) => s.role === 'thesis'));
+  assert.ok(triReal.some((s) => s.role === 'hinge'));
+  assert.ok(triReal.some((s) => s.role === 'evidence'));
+
+  // 无手填/AI 结构时诚实返回空态；有手填分析时按真实数据生成结构图
+  const emptyFlow = buildClassicalArgumentFlow(liuguo, [{ text: '六国破灭。' }]);
+  assert.equal(emptyFlow.hasStructure, false);
+  assert.equal(emptyFlow.tree, null);
+
+  const realFlow = buildClassicalArgumentFlow(
+    liuguo,
+    [
+      { text: '六国破灭，非兵不利，战不善，弊在赂秦。' },
+      { text: '呜呼！为国者无使为积威之所劫哉！' },
+    ],
+    {
+      [`${liuguo.id}#l0`]: { core: '弊在赂秦', role: '立论', method: '破立结合' },
+      [`${liuguo.id}#l1`]: { core: '借古讽今', role: '收束', method: '反面假设' },
+    }
+  );
+  assert.equal(realFlow.hasStructure, true);
+  assert.equal(realFlow.nodes.length, 2);
 });
 
 console.log('[6] 铁律红线核验：full_md_books.json SHA256、614 原图与 merge.js 防回弹');
@@ -663,7 +681,7 @@ await test('文言文录入台：论证母模默认「待 AI 自动判定」，A
   }) + '\n```';
   const parsed = parseClassicalDiagnosisJson(rawJson);
   assert.equal(parsed.ok, true);
-  assert.equal(parsed.data.structureModel, 'M1_refute_build');
+  assert.equal(parsed.data.structureModel, 'argument', '旧版 M1_refute_build 应自动兼容归一到三大体裁 argument');
   assert.equal(parsed.data.title, '《六国论》');
   assert.equal(parsed.data.thesis.includes('弊在赂秦'), true);
   assert.equal(parsed.data.points.length, 2);

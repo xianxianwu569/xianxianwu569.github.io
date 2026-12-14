@@ -2569,3 +2569,301 @@
     justify-content: center;
   }
 }
+
+/* ==========================================================================
+   V2.0 语文内核重铸：真实语义有向图 + 弹性层卡 + 现代文母题/色谱/三步还原/A~J错因
+   ========================================================================== */
+
+/* 文言文：动态语义有向图容器 */
+.cn-dag-wrap {
+  width: 100%;
+  overflow-x: auto;
+  padding: 12px;
+  border-radius: 12px;
+  background: #FAF8F3;
+  border: 1px solid var(--line, rgba(29, 77, 60, 0.14));
+}
+.cn-dag-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 280px;
+}
+.cn-dag-node {
+  cursor: pointer;
+  transition: opacity .15s ease;
+}
+.cn-dag-node:hover {
+  opacity: 0.9;
+}
+.cn-dag-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.cn-dag-rel-tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #F4F1EA;
+  border: 1px solid #E3DFD4;
+  color: var(--ink-2, #5E6864);
+}
+.cn-skel-flow-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.cn-skel-flow-step {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pine, #1D4D3C);
+  background: var(--mist-green-bg, #EBF4EE);
+  padding: 3px 9px;
+  border-radius: 8px;
+}
+.cn-skel-flow-arrow {
+  font-size: 12px;
+  color: var(--ink-3, #8A938F);
+}
+.cn-skel-empty-state {
+  padding: 22px 16px;
+  border-radius: 12px;
+  border: 1px dashed #D8D2C5;
+  background: #FAF8F3;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.cn-row-pill.is-pitfall {
+  background: #FDF1EE;
+  color: #9A3B26;
+  border-color: rgba(154, 59, 38, 0.25);
+}
+
+/* 现代文：母题判定 + 情感色谱预警条 */
+.cn-mod-theme-banner {
+  background: #FCFBF8;
+  border: 1px solid var(--line, rgba(29, 77, 60, 0.14));
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cn-mod-theme-top {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.cn-mod-theme-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cn-mod-meta-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pine, #1D4D3C);
+  white-space: nowrap;
+}
+.cn-mod-meta-sel {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.cn-mod-shade-line {
+  font-size: 12.5px;
+  color: var(--ink, #1C2220);
+  font-weight: 600;
+}
+.cn-mod-theme-warn {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #8A4F10;
+  background: #FBF3E0;
+  border-left: 3px solid #B57C2A;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+/* 现代文：盲读先划句 → 对照 AI 复盘覆盖率条 */
+.cn-mod-coverage-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: #F4F1EA;
+  border: 1px solid #E5E0D5;
+  font-size: 12.5px;
+}
+.cn-mod-cov-step {
+  font-weight: 700;
+  color: var(--ink, #1C2220);
+}
+.cn-mod-cov-sep {
+  color: var(--ink-3, #8A938F);
+}
+.cn-mod-cov-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--mist-green-bg, #EBF4EE);
+  color: var(--pine, #1D4D3C);
+  font-weight: 700;
+}
+
+/* 现代文：结构化细读卡（高价值标、孙绍振三步、好反常三判据） */
+.cn-mod-card.is-high-value {
+  border-color: rgba(29, 77, 60, 0.34);
+  background: linear-gradient(180deg, #FCFBF9 0%, #F7FBF8 100%);
+}
+.cn-mod-high-val {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #E8F4ED;
+  color: #1D4D3C;
+  border: 1px solid rgba(29, 77, 60, 0.22);
+}
+.cn-mod-src-tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #F1EEE7;
+  color: #5E6864;
+  font-weight: 600;
+}
+.cn-mod-src-tag.is-ai {
+  background: #EBF2F7;
+  color: #2B5675;
+}
+.cn-mod-3step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cn-mod-naming-val {
+  font-weight: 700;
+  color: var(--pine, #1D4D3C);
+}
+.cn-mod-criteria {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #F5F8F6;
+  border: 1px solid rgba(29, 77, 60, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.cn-mod-criteria-title {
+  font-weight: 700;
+  color: var(--pine, #1D4D3C);
+  font-size: 11.5px;
+}
+.cn-mod-criteria-row {
+  display: flex;
+  gap: 6px;
+  line-height: 1.5;
+  color: var(--ink-2, #46504B);
+}
+.cn-mod-criteria-k {
+  font-weight: 700;
+  color: var(--pine, #1D4D3C);
+  white-space: nowrap;
+}
+
+/* 现代文：十类阅读错题归因 A~J 复盘区 */
+.cn-mod-faults-panel {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: #FCFBF9;
+  border: 1px solid var(--line, rgba(29, 77, 60, 0.14));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cn-mod-fault-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cn-mod-fault-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #DFDAD0;
+  background: #FAF8F3;
+  color: var(--ink-2, #4C5551);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.cn-mod-fault-chip:hover {
+  border-color: var(--pine, #1D4D3C);
+  color: var(--pine, #1D4D3C);
+}
+.cn-mod-fault-chip.is-on {
+  background: var(--pine, #1D4D3C);
+  border-color: var(--pine, #1D4D3C);
+  color: #FFFFFF;
+  font-weight: 700;
+}
+.cn-mod-fault-add-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cn-mod-fault-add-row .input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.cn-mod-fault-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.cn-mod-fault-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #F6F4EE;
+  font-size: 12.5px;
+}
+.cn-mod-fault-badge {
+  font-weight: 700;
+  color: #9A3B26;
+}
+.cn-mod-fault-entry-note {
+  flex: 1 1 140px;
+  color: var(--ink-2, #4C5551);
+}
+
+@media (max-width: 640px) {
+  .cn-mod-theme-top {
+    grid-template-columns: 1fr;
+  }
+  .cn-mod-theme-banner,
+  .cn-mod-faults-panel {
+    padding: 12px;
+  }
+}

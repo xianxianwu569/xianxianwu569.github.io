@@ -277,6 +277,8 @@ export function resolveInteractiveVisualForProblem(rec) {
         return {
           visual: preset.buildVisual(fullHay),
           source: 'preset',
+          isGenericSchematic: true,
+          schematicBadge: '通用原理示意（参数非本题）',
           label: preset.label,
           domain: data.meta?.domain || preset.domain,
         };

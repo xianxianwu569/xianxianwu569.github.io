@@ -59,7 +59,6 @@ const {
   loadModernEssays,
   syncModernAnnotationToPauseNotes,
   loadPauseNotes,
-  suggestModernHighlightsLocal,
 } = await import('../src/core/chinese-study.js');
 
 let pass = 0;
@@ -225,11 +224,14 @@ await t('材料一 / 【甲】 / 出处行渲染为通栏眉标条绝不占第 1
   assert.ok(banners.length >= 2, '材料一与出处行均应输出为通栏眉标条');
   assert.ok(layers.length >= 3 && layers.length <= 4, `单段长古文应智能切分为 3~4 层，实际为 ${layers.length}`);
 
-  const an = deriveLayerStructureAnalysis(layers[0].text, 0, layers.length);
-  assert.ok(an.core && an.method && an.role);
+  const anEmpty = deriveLayerStructureAnalysis(layers[0].text, 0, layers.length);
+  assert.equal(anEmpty.hasData, false, '无 AI/手填结构数据时不得按段序伪造开篇定调等套话');
+  const anSaved = deriveLayerStructureAnalysis(layers[0].text, 0, layers.length, null, { core: '破谬立论', method: '破立结合', role: '总起全篇' });
+  assert.equal(anSaved.hasData, true);
+  assert.equal(anSaved.core, '破谬立论');
 });
 
-await t('白区核心考点筛选：剔除官职/地名/人名与浅白词，提取 5~8 个高价值考点', () => {
+await t('白区核心考点筛选：剔除官职/地名/人名与浅白词，且绝不拿本地 37 词硬表凑假考点', () => {
   assert.equal(isWhiteZoneTerm('太守'), true);
   assert.equal(isWhiteZoneTerm('咸阳'), true);
   assert.equal(isWhiteZoneTerm('齐王'), true);
@@ -238,15 +240,23 @@ await t('白区核心考点筛选：剔除官职/地名/人名与浅白词，提
   assert.equal(isWhiteZoneTerm('率'), false);
 
   const prose =
-    '六国破灭，弊在赂秦。率赂秦耶？思厥先祖父，暴霜露，斩荆棘。奉之弥繁，侵之愈急，胜负之数已判矣。理固宜然，殆与秦相较，苟以天下之大，洎牧以谗诛，始速祸焉，然则诸侯之地有限。';
-  const pts = filterClassicalWhiteZoneCorePoints(prose, [
+    '六国破灭，弊在赂秦。率赂秦耶？思厥先祖父，暴霜露，斩荆棘。奉之弥繁，侵之愈急，胜负之数已判矣。';
+  // 仅传白区词时必须全部过滤并返回 0 条，绝不硬凑 5 条假词
+  const onlyBad = filterClassicalWhiteZoneCorePoints(prose, [
     { id: 'bad-wz', term: '太守', meaning: '官职', sentence: '' },
   ]);
-  assert.ok(pts.length >= 5 && pts.length <= 8, `应返回 5~8 个核心考点，实际 ${pts.length}`);
-  assert.equal(pts.some((p) => p.term === '太守'), false, '白区官职必须被过滤');
+  assert.equal(onlyBad.length, 0);
+
+  // 传入真实 AI/手动考点时保留非白区词并过滤白区词
+  const mixed = filterClassicalWhiteZoneCorePoints(prose, [
+    { id: 'bad-wz', term: '太守', meaning: '官职', sentence: '' },
+    { id: 'good-1', term: '暴', meaning: '冒着', sentence: '暴霜露，斩荆棘。' },
+    { id: 'good-2', term: '率', meaning: '全都', sentence: '率赂秦耶？' },
+  ]);
+  assert.deepEqual(mixed.map((p) => p.term), ['暴', '率']);
 });
 
-await t('现代文全文精读：完整保留自然段 + 本地启发式初筛 + 旧 7 天字段静默忽略不生成复习任务', () => {
+await t('现代文全文精读：完整保留自然段 + 彻底清除本地假初筛 + 旧 7 天字段静默忽略不生成复习任务', () => {
   const store = makeStorage();
   const essay = createModernEssay({
     title: '测试散文',
@@ -254,9 +264,6 @@ await t('现代文全文精读：完整保留自然段 + 本地启发式初筛 +
     rawText: '第一段描写北国清晨，却偏偏显得格外清冷而寂静。\n\n第二段写落叶仿佛一片片无声的信笺，脚踏上去声音也没有，气味也没有。',
   });
   assert.equal(essay.paragraphs.length, 2);
-
-  const hints = suggestModernHighlightsLocal(essay.rawText, 3);
-  assert.ok(hints.length >= 1);
 
   const ann = {
     id: 'a1',

@@ -72,93 +72,78 @@ const trainSrc = read('src/views/train/index.js');
 
 console.log('[1] 改造 1：文言文「抽骨透视」淡化骨架 + 树状论证结构图与母模拆解');
 
-await test('抽骨透视句级标注：核心逻辑句透出角色标与浅松绿胶囊，非核心铺陈淡化', () => {
+await test('抽骨透视句级标注：无 AI/手填标注时返回中性原文不乱涂色；传入真实标注时精准渲染核心骨架与胶囊', () => {
   const liuguo = DEMO_COMPARISON_PASSAGES.find((p) => p.title.includes('六国论'));
   const paras = liuguo.rawText.split(/\n\n+/);
 
-  const p1 = annotateClassicalLayerSentences(paras[0], { layerIndex: 0, totalLayers: 4, passageTitle: liuguo.title });
-  assert.ok(p1.some((s) => s.isCoreSkeleton && s.skeletonPrefix === '【总论点】' && s.skeletonCapsule === '总论点/中心句'));
-  assert.ok(p1.some((s) => s.isCoreSkeleton && s.skeletonPrefix === '【分论点】'));
-  assert.ok(p1.some((s) => !s.isCoreSkeleton), '非核心设问/过渡句应标记为淡化');
+  // 无标注时严禁通用正则假涂色
+  const plain = annotateClassicalLayerSentences(paras[0]);
+  assert.ok(plain.length >= 2);
+  assert.ok(plain.every((s) => s.role === 'normal' && s.isCoreSkeleton === false && s.skeletonPrefix === ''));
 
-  const p2 = annotateClassicalLayerSentences(paras[1], { layerIndex: 1, totalLayers: 4, passageTitle: liuguo.title });
-  assert.ok(p2.some((s) => !s.isCoreSkeleton && s.text.includes('秦以攻取之外')), '非核心论据铺陈应淡化');
-  assert.ok(p2.some((s) => s.isCoreSkeleton && s.skeletonCapsule === '中心句/喻证'), '抱薪救火应标为「中心句/喻证」');
-
-  const p4 = annotateClassicalLayerSentences(paras[3], { layerIndex: 3, totalLayers: 4, passageTitle: liuguo.title });
-  assert.ok(p4.some((s) => s.isCoreSkeleton && s.skeletonPrefix === '【反面假设】'));
-  assert.ok(p4.some((s) => s.isCoreSkeleton && s.skeletonPrefix === '【引申】'));
-  assert.ok(p4.some((s) => s.isCoreSkeleton && s.skeletonPrefix === '【卒章显志】'));
+  // 传入真实 AI/手填标注时精准回显
+  const annotated = annotateClassicalLayerSentences(paras[0], {
+    annotations: [
+      { index: 0, role: 'thesis', linkCapsule: '总论点/中心句', isCoreSkeleton: true, skeletonPrefix: '【总论点】', skeletonCapsule: '总论点/中心句' },
+      { index: 1, role: 'thesis', isCoreSkeleton: true, skeletonPrefix: '【分论点】' },
+    ],
+  });
+  assert.ok(annotated.some((s) => s.isCoreSkeleton && s.skeletonPrefix === '【总论点】' && s.skeletonCapsule === '总论点/中心句'));
+  assert.ok(annotated.some((s) => s.isCoreSkeleton && s.skeletonPrefix === '【分论点】'));
+  assert.ok(annotated.some((s) => !s.isCoreSkeleton), '未标注句保持淡化');
 });
 
-await test('buildClassicalArgumentFlow 动态兼容任意篇目（《六国论》4段 / 《过秦论》3段 / 自定义5段 / 2段短篇）', () => {
-  // 1. 《六国论》4 段
-  const liuguo = DEMO_COMPARISON_PASSAGES.find((p) => p.title.includes('六国论'));
-  const lgLayers = liuguo.rawText.split(/\n\n+/).map((text, layerIndex) => ({ layerIndex, text }));
-  const lgFlow = buildClassicalArgumentFlow(liuguo, lgLayers, {});
-  assert.equal(lgFlow.tree.root.badge, '核心总论点');
-  assert.ok(lgFlow.tree.root.title.includes('弊在赂秦'));
-  assert.equal(lgFlow.tree.branches.length, 2, '《六国论》应生成并列双分论点分支');
-  assert.ok(lgFlow.tree.branches[0].bullets.length >= 1 && lgFlow.tree.branches[1].bullets.length >= 1);
-  assert.ok(lgFlow.tree.transition && lgFlow.tree.transition.title.includes('封谋臣'));
-  assert.ok(lgFlow.tree.conclusion.badge.includes('卒章显志'));
-  assert.equal(lgFlow.archetypeSteps.length, 5, '立靶驳谬母模拆解应含【破】【立】【证】【结】【讽】5 步');
-
-  // 2. 自定义 5 段完全无关篇目（绝不能硬编码《六国论》内容）
+await test('buildClassicalArgumentFlow 宁缺毋滥：无结构数据时返回空态；有真实手填或 AI argumentFlow 时按真实结构输出', () => {
+  // 1. 无 AI/手填结构数据时诚实返回空态（绝不按段数硬拼假分叉树或硬编码六国论）
   const customPassage = {
     id: 'custom-shishuo',
     title: '《师说》节选',
-    structureModel: 'M4_contrast',
+    genre: 'argument',
     thesis: '古之学者必有师。',
   };
   const customLayers = [
     { layerIndex: 0, text: '古之学者必有师。师者，所以传道受业解惑也。' },
     { layerIndex: 1, text: '古之圣人，其出人也远矣，犹且从师而问焉。' },
-    { layerIndex: 2, text: '今之众人，其下圣人也亦远矣，而耻学于师。' },
-    { layerIndex: 3, text: '是故圣益圣，愚益愚。圣人之所以为圣，愚人之所以为愚，其皆出于此乎？' },
-    { layerIndex: 4, text: '余嘉其能行古道，作《师说》以贻之。' },
+    { layerIndex: 2, text: '余嘉其能行古道，作《师说》以贻之。' },
   ];
-  const customFlow = buildClassicalArgumentFlow(customPassage, customLayers, {});
-  assert.equal(customFlow.model.key, 'M4_contrast');
-  assert.equal(customFlow.tree.root.title, '古之学者必有师。');
-  assert.equal(customFlow.tree.branches.length, 2);
-  assert.ok(customFlow.tree.transition, '5 段篇目应动态生成第 4 段推演过渡节点');
-  assert.equal(JSON.stringify(customFlow).includes('六国'), false, '非《六国论》篇目严禁混入硬编码《六国论》文案');
-  assert.equal(JSON.stringify(customFlow).includes('赂秦'), false, '非《六国论》篇目严禁混入硬编码赂秦文案');
+  const emptyFlow = buildClassicalArgumentFlow(customPassage, customLayers, {});
+  assert.equal(emptyFlow.hasStructure, false, '无精读结构数据时不得凭空硬拼假树');
+  assert.equal(emptyFlow.tree, null);
+  assert.equal(emptyFlow.model.key, 'argument');
 
-  // 3. 2 段短篇动态兼容（1 分支无报错）
-  const shortFlow = buildClassicalArgumentFlow(
-    { id: 'short-1', title: '短篇示范', thesis: '以小见大。' },
-    [
-      { layerIndex: 0, text: '古人治学，贵在有恒。' },
-      { layerIndex: 1, text: '故日积月累，终成大器。' },
-    ],
-    {}
-  );
-  assert.equal(shortFlow.tree.branches.length, 1);
-  assert.ok(shortFlow.tree.conclusion.title.length > 0);
+  // 2. 用户手填逐层分析后，按真实手填内容呈现结构
+  const filledFlow = buildClassicalArgumentFlow(customPassage, customLayers, {
+    'custom-shishuo#l0': { core: '提出中心论点：古之学者必有师', role: '立论', method: '定义师道' },
+    'custom-shishuo#l1': { core: '古圣从师与今众耻师对比', role: '对比论证', method: '正反对照' },
+    'custom-shishuo#l2': { core: '交代写作缘由，勉励李蟠', role: '收束', method: '叙事点题' },
+  });
+  assert.equal(filledFlow.hasStructure, true);
+  assert.equal(filledFlow.tree.root.title, '古之学者必有师。');
+  assert.equal(filledFlow.tree.branches.length, 1);
+  assert.ok(filledFlow.tree.conclusion.title.includes('交代写作缘由'));
+  assert.equal(JSON.stringify(filledFlow).includes('六国'), false, '绝不混入硬编码《六国论》文案');
 });
 
-await test('抽骨透视视图与样式：左卡副标/段号/淡灰 + 右卡 68% SVG 分叉汇聚树状图 + 32% 暖米底母模拆解 + 窄屏堆叠', () => {
+await test('抽骨透视视图与样式：左卡副标/段号/淡灰 + 右卡 68% 动态语义有向图 SVG + 32% 暖米底体裁拆解 + 窄屏堆叠', () => {
   for (const s of [
     '原文抽骨透视',
     '仅透视核心逻辑骨架，非核心论据与铺陈已淡化',
-    '全篇论证结构图 · ${flow.model.shortLabel}',
-    '论证母模拆解：${flow.model.shortLabel}',
-    'buildTreeForkSvg',
-    'buildTreeConvergeSvg',
-    'cn-tree-root',
-    'cn-tree-branches',
-    'cn-tree-ev-box',
-    'cn-tree-conclusion',
+    '全篇论证结构图 · ${modelTitleLabel}',
+    '体裁与推进链 · ${modelTitleLabel}',
+    'cn-dag-wrap',
+    'flow.graphSvg',
+    'cn-dag-legend',
     'cn-archetype-card',
+    'cn-skel-empty-state',
   ]) {
     assert.ok(studySrc.includes(s), `study-room.js 抽骨透视缺少关键结构：${s}`);
   }
+  assert.equal(studySrc.includes('buildTreeForkSvg'), false, '已淘汰写死分叉 SVG buildTreeForkSvg');
+  assert.equal(studySrc.includes('buildTreeConvergeSvg'), false, '已淘汰写死汇聚 SVG buildTreeConvergeSvg');
   for (const c of [
     'grid-template-columns: minmax(0, 68fr) minmax(0, 32fr)',
-    '.cn-tree-node.is-conclusion',
-    'border: 2px solid var(--pine, #1D4D3C)',
+    '.cn-dag-wrap',
+    '.cn-dag-svg',
     '.cn-archetype-card',
     '#FAF5EB',
     '.cn-skel-split',
@@ -171,8 +156,8 @@ await test('抽骨透视视图与样式：左卡副标/段号/淡灰 + 右卡 68
 console.log('[2] 改造 2：文言文「联动点亮」逐段齐平 + 三色高亮无红线 + 右侧三栏结构卡与双向联动');
 
 await test('联动点亮结构、零红线约束、总纲白卡与三行彩色胶囊条完整就位', () => {
-  const title1 = deriveClassicalParagraphTitle('六国破灭，非兵不利，战不善，弊在赂秦。', 0, 4, { title: '《六国论》' });
-  assert.equal(title1, '第1段 · 提笔破谬（立论）');
+  assert.equal(deriveClassicalParagraphTitle('六国破灭，非兵不利，战不善，弊在赂秦。', 0, 4, { title: '《六国论》' }), '第1段');
+  assert.equal(deriveClassicalParagraphTitle('六国破灭。', 0, 4, { layerTitles: ['破谬立论'] }), '第1段 · 破谬立论');
 
   // 严禁在文言文精读页渲染任何红色实词下划线
   assert.equal(studySrc.includes('cn-cinnabar-term'), false, '联动点亮左文严禁出现任何红色实词下划线');

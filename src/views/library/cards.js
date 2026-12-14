@@ -11,7 +11,7 @@ import { bus } from '../../core/bus.js';
 import { renderRichText } from '../../core/tex.js';
 import { SUBJECTS, inferSubject, getSubjectLabel } from '../../core/schema.js';
 import { CARD_GROUPS, normalizeCardCategory, extractCardsFromProblem } from '../../core/knowledge-extract.js';
-import { RED_CATEGORIES, RED_CAT_MAP } from '../../core/classical.js';
+import { RED_CATEGORIES, RED_CAT_MAP, deleteClassicalPoint } from '../../core/classical.js';
 import { openCardsPrintModal } from '../../core/print-engine.js';
 import { excludeReserveDerived } from '../../core/review-enroll.js';
 import { buildCognitiveNotebookEntries } from '../../core/train-engine.js';
@@ -724,6 +724,37 @@ export async function renderCardsTab(rootEl, { rerender } = {}) {
                   },
                 },
                 c.mastered ? '✓ 已熟记' : '标记已熟记'
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'kp-mini-btn',
+                  'data-testid': 'card-delete-btn',
+                  style: { color: 'var(--crit-ink, #C84B31)' },
+                  onClick: async () => {
+                    const ok = typeof window === 'undefined' || window.confirm('确定永久删除这张卡片？（写入墓碑，双端同步不会回弹）');
+                    if (!ok) return;
+                    selfSaving = true;
+                    try {
+                      if (c.isClassical && Array.isArray(c.rawPts)) {
+                        for (const rp of c.rawPts) {
+                          await deleteClassicalPoint(rp.id, { confirmed: true });
+                        }
+                      } else {
+                        await db.deleteCard(c.id, { confirmed: true });
+                      }
+                      cards = cards.filter((x) => x.id !== c.id);
+                      selectedIds.delete(c.id);
+                      openSet.delete(c.id);
+                      toast('已删除卡片（已写入同步墓碑防回弹）', 'ok');
+                      render();
+                    } finally {
+                      selfSaving = false;
+                    }
+                  },
+                },
+                '删除'
               ),
               !state.allOpen
                 ? h(

@@ -79,5 +79,75 @@ export async function backfillFourRoundReview({ now = Date.now() } = {}) {
     stats.pointsEnrolled++;
   }
 
-  return stats;
+  const day0Fixed = await remediateDay0Schedule({ now });
+  return { ...stats, ...day0Fixed };
+}
+
+/**
+ * 启动期 Day 0 / Day 1 调度边界自动纠偏（幂等、只顺延不删除）：
+ * 凡录入日期 === 今天 且第 1 轮尚未完成（round === 0）的记录，
+ * 若其到期日（nextDue）落在今天或更早，则自动顺延至明天（startOfDay(now) + DAY）。
+ */
+export async function remediateDay0Schedule({ now = Date.now(), dbRef = db } = {}) {
+  const todayStart = startOfDay(now);
+  const tomorrowStart = todayStart + DAY;
+  const isTodayTs = (ts) => {
+    const n = Number(ts);
+    return Number.isFinite(n) && n >= todayStart && n < tomorrowStart;
+  };
+  const needsDefer = (rec, createdTs) => {
+    if (!rec || rec.isReserve === true) return false;
+    if (rec.inReview === false || rec.reviewStatus === 'not_enrolled' || rec.reviewStatus === 'graduated') return false;
+    if (rec.mastered === true) return false;
+    if ((Number(rec.round) || 0) !== 0) return false;
+    if (!isTodayTs(createdTs)) return false;
+    const due = Number(rec.nextDue);
+    return Number.isFinite(due) && due < tomorrowStart;
+  };
+
+  const [cards, points, reviews, problems] = await Promise.all([
+    dbRef.getAll('cards').catch(() => []),
+    dbRef.getAll('classicalPoints').catch(() => []),
+    dbRef.getAll('reviews').catch(() => []),
+    dbRef.getAll('problems').catch(() => []),
+  ]);
+  const probMap = new Map((Array.isArray(problems) ? problems : []).map((p) => [p?.id, p]));
+
+  let cardsDeferred = 0;
+  let pointsDeferred = 0;
+  let reviewsDeferred = 0;
+
+  for (const c of Array.isArray(cards) ? cards : []) {
+    if (c?.superseded) continue;
+    const createdTs = c?.createdAt || c?.startAt;
+    if (needsDefer(c, createdTs)) {
+      await dbRef.put('cards', { ...c, nextDue: tomorrowStart, reviewUpdatedAt: now, updatedAt: now });
+      cardsDeferred += 1;
+    }
+  }
+
+  for (const pt of Array.isArray(points) ? points : []) {
+    const createdTs = pt?.createdAt || pt?.startAt;
+    if (needsDefer(pt, createdTs)) {
+      await dbRef.put('classicalPoints', { ...pt, nextDue: tomorrowStart, reviewUpdatedAt: now, updatedAt: now });
+      pointsDeferred += 1;
+    }
+  }
+
+  for (const rev of Array.isArray(reviews) ? reviews : []) {
+    const prob = probMap.get(rev?.problemId);
+    if (prob?.isReserve === true) continue;
+    const createdTs = prob?.createdAt || rev?.startAt;
+    if (needsDefer(rev, createdTs)) {
+      await dbRef.put('reviews', { ...rev, nextDue: tomorrowStart, reviewUpdatedAt: now, updatedAt: now });
+      reviewsDeferred += 1;
+    }
+  }
+
+  return {
+    day0Deferred: cardsDeferred + pointsDeferred + reviewsDeferred,
+    cardsDeferred,
+    pointsDeferred,
+    reviewsDeferred,
+  };
 }

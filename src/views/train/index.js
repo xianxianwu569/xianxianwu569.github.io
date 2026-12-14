@@ -15,7 +15,7 @@ import { getReservePool } from '../../core/reserve-bank.js';
 import { resolveProblemStemImages } from '../../core/image-resolver.js';
 import { loadUnifiedLedger } from '../../core/weakness-stats.js';
 import { getSubjectDictionary, normalizeSubjectKey } from '../../core/taxonomy-dictionary.js';
-import { passPoint, failPoint } from '../../core/classical.js';
+import { passPoint, failPoint, deleteClassicalPoint } from '../../core/classical.js';
 import { triggerSystemPrint, openStandalonePrintWindow } from '../../core/print-engine.js';
 import { createRelayMaskState } from '../../core/mistake-card.js';
 import { fmtDate } from '../../core/review.js';
@@ -650,9 +650,33 @@ export async function renderTrainView(rootEl, routeParams = {}) {
                 'div',
                 { className: 'row-between' },
                 h('span', { className: 'tr-cn-term-badge' }, `「${pt.term}」`),
-                isOpen
-                  ? h('a', { href: pt.passageId ? `#/read/study?id=${encodeURIComponent(pt.passageId)}` : '#/read/study', className: 'tr-cn-source-link', 'data-testid': 'cn-card-source-link' }, '查看出处')
-                  : h('span', { className: 'muted', style: { fontSize: '11.5px' } }, `${pt.day0Done ? `${r}/${tot} 轮` : '第 1 轮待测'}${pt.nextDue ? ` · ${fmtDate(pt.nextDue)}` : ''}`)
+                h(
+                  'div',
+                  { className: 'row', style: { gap: '6px', alignItems: 'center' } },
+                  isOpen
+                    ? h('a', { href: pt.passageId ? `#/read/study?id=${encodeURIComponent(pt.passageId)}` : '#/read/study', className: 'tr-cn-source-link', 'data-testid': 'cn-card-source-link' }, '查看出处')
+                    : h('span', { className: 'muted', style: { fontSize: '11.5px' } }, `${pt.day0Done ? `${r}/${tot} 轮` : '第 1 轮待测'}${pt.nextDue ? ` · ${fmtDate(pt.nextDue)}` : ''}`),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'link-btn',
+                      'data-testid': 'memory-card-delete-btn',
+                      title: '永久删除此文言考点卡（带墓碑防回弹）',
+                      style: { fontSize: '11.5px', color: 'var(--crit-ink, #C84B31)', minHeight: '24px' },
+                      onClick: async () => {
+                        const ok = typeof window === 'undefined' || window.confirm(`确定删除文言考点「${pt.term}」？（写入墓碑，双端同步不回弹）`);
+                        if (!ok) return;
+                        await deleteClassicalPoint(pt.id, { confirmed: true });
+                        flipped.delete(pt.id);
+                        await reloadDataFromDb();
+                        toast('已删除该文言考点（带墓碑防回弹）', 'ok');
+                        renderStage();
+                      },
+                    },
+                    '删除'
+                  )
+                )
               ),
               h('div', { className: 'tr-cn-sentence' }, pt.sentence || pt.term),
               isOpen
@@ -746,7 +770,31 @@ export async function renderTrainView(rootEl, routeParams = {}) {
                 h('span', { className: 'pill pill-pine' }, subjLabel),
                 h('span', { className: 'mb-lead-pill' }, c.leadModel || c.topic || '概念公式')
               ),
-              h('span', { className: 'muted', style: { fontSize: '11.5px' } }, `${cRound}/${cTotal} 轮${dueTip}`)
+              h(
+                'div',
+                { className: 'row', style: { gap: '6px', alignItems: 'center' } },
+                h('span', { className: 'muted', style: { fontSize: '11.5px' } }, `${cRound}/${cTotal} 轮${dueTip}`),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'link-btn',
+                    'data-testid': 'memory-card-delete-btn',
+                    title: '永久删除此 4 轮记忆卡（带墓碑防回弹）',
+                    style: { fontSize: '11.5px', color: 'var(--crit-ink, #C84B31)', minHeight: '24px' },
+                    onClick: async () => {
+                      const ok = typeof window === 'undefined' || window.confirm('确定删除这张 4 轮记忆卡？（写入墓碑，双端同步不回弹）');
+                      if (!ok) return;
+                      await db.deleteCard(c.id, { confirmed: true });
+                      flipped.delete(c.id);
+                      await reloadDataFromDb();
+                      toast('已删除该 4 轮记忆卡（带墓碑防回弹）', 'ok');
+                      renderStage();
+                    },
+                  },
+                  '删除'
+                )
+              )
             ),
             h('div', { className: 'tr-fc-q', html: renderRichText(c.q) }),
             isOpen

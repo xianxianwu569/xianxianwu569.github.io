@@ -15,7 +15,9 @@ import { renderRichText } from '../../core/tex.js';
 import { isDue } from '../../core/review.js';
 import { excludeReserveDerived } from '../../core/review-enroll.js';
 import { openProblemsPrintModal, triggerSystemPrint } from '../../core/print-engine.js';
-import { loadUnifiedLedger } from '../../core/weakness-stats.js';
+import { loadUnifiedLedger, buildSubjectAttributionStats } from '../../core/weakness-stats.js';
+import { readActionLogs } from '../../core/bank-usage.js';
+import { loadModernEssays } from '../../core/chinese-study.js';
 import {
   computeCPathologyStats,
   renderCPathologyTrendSvg,
@@ -906,14 +908,203 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
     }
   }
 
+  let activeStatsSubject = 'physics';
+
   function renderPathologyPanel(index) {
     clear(pathologyHost);
     if (!state.showPathologyPanel) return;
     const cStats = computeCPathologyStats({ problems });
     const pCounts = ledger.pathologyCounts || {};
+    const subjAttr = buildSubjectAttributionStats({
+      problems,
+      actionLogs: readActionLogs(),
+      modernEssays: loadModernEssays(),
+    });
 
     const dueCount = globalCounts.fourRoundDue;
     const warnings = ledger.secondaryWarnings || [];
+
+    // V2.0 按学科切分真实归因分布面板（物理 P1~P4 + 25+1 / 数学五格 + 10类运算本月第N次 / 现代文 A~J + R1~R9 盲区）
+    const renderSubjectAttrBody = () => {
+      if (activeStatsSubject === 'physics') {
+        const maxFault = Math.max(1, ...subjAttr.physics.faults.map((f) => f.count));
+        const activeModels = subjAttr.physics.modelDistribution.filter((m) => m.count > 0);
+        return h(
+          'div',
+          { className: 'mb-c-grid', 'data-testid': 'stats-attr-physics' },
+          h(
+            'div',
+            { className: 'mb-c-box' },
+            h('div', { className: 'mb-zone-label' }, `物理四类过程卡点（P1~P4 · 共 ${subjAttr.physics.totalProblems} 题）`),
+            h(
+              'div',
+              { className: 'mb-c-bars' },
+              ...subjAttr.physics.faults.map((f) =>
+                h(
+                  'div',
+                  { className: 'mb-c-bar-row' },
+                  h('span', { className: 'mb-c-bar-name' }, `${f.short} · ${f.label}`),
+                  h('div', { className: 'mb-c-bar-track' }, h('div', { className: 'mb-c-bar-fill', style: { width: `${f.count ? Math.max(10, Math.round((f.count / maxFault) * 100)) : 0}%` } })),
+                  h('span', { className: 'mb-c-bar-val' }, `${f.count} 次`)
+                )
+              )
+            )
+          ),
+          h(
+            'div',
+            { className: 'mb-c-box' },
+            h('div', { className: 'mb-zone-label' }, '物理 25+1 封闭模型分布'),
+            activeModels.length
+              ? h(
+                  'div',
+                  { className: 'mb-c-pills' },
+                  ...activeModels.slice(0, 14).map((m) =>
+                    h('span', { className: 'mb-c-pill is-hit', title: m.groupLabel }, `${m.name}（${m.groupLabel}）· ${m.count}`)
+                  )
+                )
+              : h('p', { className: 'muted', style: { fontSize: '13px', margin: '4px 0' } }, '暂无物理模型错题，录入物理错题后将自动按 25+1 体系汇总分布。')
+          )
+        );
+      }
+
+      if (activeStatsSubject === 'math') {
+        const maxGrid = Math.max(1, ...subjAttr.math.fiveGrids.map((g) => g.count));
+        return h(
+          'div',
+          { className: 'stack', style: { gap: '12px' }, 'data-testid': 'stats-attr-math' },
+          h(
+            'div',
+            { className: 'mb-c-grid' },
+            h(
+              'div',
+              { className: 'mb-c-box' },
+              h('div', { className: 'mb-zone-label' }, `数学五格表失分分布（共 ${subjAttr.math.totalProblems} 题 · 禁用“粗心”）`),
+              h(
+                'div',
+                { className: 'mb-c-bars' },
+                ...subjAttr.math.fiveGrids.map((g) =>
+                  h(
+                    'div',
+                    { className: 'mb-c-bar-row' },
+                    h('span', { className: 'mb-c-bar-name' }, g.label),
+                    h('div', { className: 'mb-c-bar-track' }, h('div', { className: 'mb-c-bar-fill', style: { width: `${g.count ? Math.max(10, Math.round((g.count / maxGrid) * 100)) : 0}%` } })),
+                    h('span', { className: 'mb-c-bar-val' }, `${g.count} 次`)
+                  )
+                )
+              )
+            ),
+            h(
+              'div',
+              { className: 'mb-c-box' },
+              h('div', { className: 'mb-zone-label' }, '10 类可诊断运算故障频次（本月第 N 次）'),
+              h(
+                'div',
+                { className: 'mb-c-pills', 'data-testid': 'stats-math-calc-faults' },
+                ...subjAttr.math.calcFaults.map((cf) =>
+                  h(
+                    'span',
+                    { className: `mb-c-pill${cf.monthCount > 0 || cf.totalCount > 0 ? ' is-hit' : ''}` },
+                    cf.monthCount > 0
+                      ? `${cf.name} · 本月第 ${cf.monthCount} 次（累计 ${cf.totalCount}）`
+                      : `${cf.name} · 累计 ${cf.totalCount}`
+                  )
+                )
+              )
+            )
+          ),
+          subjAttr.math.verifyActions.length
+            ? h(
+                'div',
+                { className: 'mb-c-box', 'data-testid': 'stats-math-verify-card' },
+                h('div', { className: 'mb-zone-label' }, `考前 10 秒验算固定动作小卡纸（${subjAttr.math.verifyActions.length} 条）`),
+                h('div', { className: 'mb-c-pills' }, ...subjAttr.math.verifyActions.slice(0, 12).map((va) => h('span', { className: 'mb-c-pill is-hit' }, `⏱ ${va}`)))
+              )
+            : null
+        );
+      }
+
+      // modern 现代文
+      const maxMod = Math.max(1, ...subjAttr.modern.readingFaults.map((f) => f.count));
+      return h(
+        'div',
+        { className: 'mb-c-grid', 'data-testid': 'stats-attr-modern' },
+        h(
+          'div',
+          { className: 'mb-c-box' },
+          h('div', { className: 'mb-zone-label' }, `现代文阅读十类错因 A~J（共 ${subjAttr.modern.essayCount} 篇）`),
+          h(
+            'div',
+            { className: 'mb-c-bars' },
+            ...subjAttr.modern.readingFaults.map((f) =>
+              h(
+                'div',
+                { className: 'mb-c-bar-row' },
+                h('span', { className: 'mb-c-bar-name' }, `${f.code} · ${f.name}`),
+                h('div', { className: 'mb-c-bar-track' }, h('div', { className: 'mb-c-bar-fill', style: { width: `${f.count ? Math.max(10, Math.round((f.count / maxMod) * 100)) : 0}%` } })),
+                h('span', { className: 'mb-c-bar-val' }, `${f.count} 次`)
+              )
+            )
+          )
+        ),
+        h(
+          'div',
+          { className: 'mb-c-box' },
+          h('div', { className: 'mb-zone-label' }, 'R1~R9 九类语言反常覆盖与盲区'),
+          h(
+            'div',
+            { className: 'mb-c-pills', 'data-testid': 'stats-modern-anomalies' },
+            ...subjAttr.modern.anomalyCoverage.map((a) =>
+              h(
+                'span',
+                { className: `mb-c-pill${a.isBlindSpot ? ' is-warn' : a.totalCount > 0 ? ' is-hit' : ''}` },
+                `${a.code} ${a.short} · 自划${a.userCount}/AI${a.aiCount}${a.isBlindSpot ? ' ⚠盲区' : ''}`
+              )
+            )
+          )
+        )
+      );
+    };
+
+    const subjectAttrCard = h(
+      'section',
+      { className: 'card card-pad stack mb-subj-attr-card', 'data-testid': 'stats-subject-attribution' },
+      h(
+        'div',
+        { className: 'row-between', style: { flexWrap: 'wrap', gap: '8px' } },
+        h(
+          'div',
+          null,
+          h('h2', { className: 'mb-list-title' }, '按学科真实归因分布（V2.0）'),
+          h('div', { className: 'mb-list-sub' }, '物理 P1~P4 与 25+1 模型 · 数学五格表与 10 类运算故障 · 现代文 A~J 错因与 R1~R9 覆盖盲区')
+        ),
+        h(
+          'div',
+          { className: 'mb-subj-tabs', role: 'tablist' },
+          ...[
+            { key: 'physics', label: '物理归因' },
+            { key: 'math', label: '数学五格' },
+            { key: 'modern', label: '现代文盲区' },
+          ].map((tab) =>
+            h(
+              'button',
+              {
+                type: 'button',
+                role: 'tab',
+                'aria-selected': String(activeStatsSubject === tab.key),
+                className: `mb-subj-tab${activeStatsSubject === tab.key ? ' is-on' : ''}`,
+                'data-testid': `stats-tab-${tab.key}`,
+                onClick: () => {
+                  activeStatsSubject = tab.key;
+                  renderPathologyPanel(index);
+                },
+              },
+              tab.label
+            )
+          )
+        )
+      ),
+      renderSubjectAttrBody()
+    );
 
     // 顶部 3 张核心指标卡
     const topWeakSection = cStats.bySection[0]?.name || '';
@@ -1021,6 +1212,7 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
         'div',
         { className: 'stack', style: { gap: '16px' } },
         kpiGrid,
+        subjectAttrCard,
         warningCard,
         h(
           'div',

@@ -470,26 +470,7 @@ export function normalizeProblem(input) {
         collectCols(data.problem?.boardItems);
         collectCols(data.problem?.clues);
 
-        const missing = needWbCols.filter((c) => !colHas.has(c));
-        if (missing.length) {
-          const placeholder = {
-            object: '对象与状态',
-            geometry: '几何关系',
-            contact: '接触与受力',
-          };
-          const firstQ = data.calculation.audit.find((s) => (s?.questions || []).length)?.questions?.[0];
-          for (const col of missing) {
-            const tag = { column: col, label: placeholder[col] || '待补充', placeholder: true };
-            if (firstQ) {
-              firstQ.unlockTags = Array.isArray(firstQ.unlockTags) ? firstQ.unlockTags : [];
-              firstQ.unlockTags.push(tag);
-            } else {
-              data.problem = data.problem && typeof data.problem === 'object' ? data.problem : {};
-              data.problem.whiteboard = Array.isArray(data.problem.whiteboard) ? data.problem.whiteboard : [];
-              data.problem.whiteboard.push(tag);
-            }
-          }
-        }
+        // V2.0 宁缺毋滥：不再向空白白板注入「对象与状态 / 几何关系 / 接触与受力」占位假标签
       }
 
       data.calculation.pitfallSummary = Array.isArray(data.calculation.pitfallSummary)

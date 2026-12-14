@@ -12,6 +12,7 @@ import { inferSubjectFromText, inferTagsFromText } from './boards.js';
 import { getReservePool, RESERVE_SOURCE_TYPE } from './reserve-bank.js';
 import { scoreCandidate } from './similarity.js';
 import { collectReserveStemImages } from './image-resolver.js';
+import { PHYSICS_MODELS, resolveClosedPhysicsModel } from './taxonomy-dictionary.js';
 
 /**
  * 题库来源类型。
@@ -147,41 +148,50 @@ export const DRILL_ACTIONS = [
 ];
 
 /**
- * 源自《高考物理应试工程手册》十三年 428 道计算题主角权重表
+ * 物理封闭模型目录（唯一权威源：taxonomy-dictionary.js 的 25+1 体系）
+ * 彻底废除旧版 12 类关键词硬猜表，严禁按题干子串盲猜模型。
  */
-export const PHYS_MODEL_CATALOG = [
-  { key: '导轨棒与线框', rank: 1, share: '18%', tier: 'TOP4 核心主角', keywords: ['导轨', '导体棒', '线框', '安培力', '电磁感应', '焦耳热', '切割'] },
-  { key: '磁场圆周与动态圆', rank: 2, share: '17%', tier: 'TOP4 核心主角', keywords: ['磁场', '洛伦兹', '动态圆', '圆心', '磁聚焦', '偏转角', '回旋', '质谱'] },
-  { key: '碰撞', rank: 3, share: '11%', tier: 'TOP4 核心主角', keywords: ['碰撞', '弹性碰', '非弹性', '共速', '反冲', '爆炸'] },
-  { key: '电场偏转', rank: 4, share: '8%', tier: 'TOP4 核心主角', keywords: ['电场偏转', '类平抛', '加速电场', '速度选择器', '示波器'] },
-  { key: '气体与热学', rank: 5, share: '6%', tier: 'TOP7 高性价比', keywords: ['气体', '热学', '液柱', '活塞', '气缸', '压强', '玻意耳', '查理', '等温', '等容', '热力学'] },
-  { key: '板块相对滑动', rank: 6, share: '5%', tier: 'TOP7 高频压轴', keywords: ['木板', '板块', '长板', '滑块', '相对滑动', '最小板长', '不滑出'] },
-  { key: '竖直面圆周', rank: 7, share: '4%', tier: '高频接口卡', keywords: ['圆周', '圆弧轨道', '最高点', '最低点', '轻绳', '轻杆', '向心力', '单摆'] },
-  { key: '斜面滑块', rank: 8, share: '4%', tier: '高频接口卡', keywords: ['斜面', '倾角', '自锁', '上滑', '下滑'] },
-  { key: '平抛类抛体', rank: 9, share: '3%', tier: '高频接口卡', keywords: ['平抛', '斜抛', '落点', '抛出'] },
-  { key: '弹簧与振动', rank: 10, share: '3%', tier: '高频接口卡', keywords: ['弹簧', '胡克', '弹性势能', '简谐', '振子'] },
-  { key: '传送带与连接体', rank: 11, share: '2%', tier: '配角小卡', keywords: ['传送带', '滑轮', '连接体'] },
-  { key: '实验与图像', rank: 12, share: '横切面', tier: '必拿专项', keywords: ['实验', '游标卡尺', '螺旋测微器', '纸带', '光电门', '伏安', '内阻', '欧姆表', '图像'] },
-];
+export const PHYS_MODEL_CATALOG = Object.freeze(
+  PHYSICS_MODELS.map((m, idx) =>
+    Object.freeze({
+      key: m.name,
+      rank: idx + 1,
+      role: m.role,
+      tier: m.groupLabel,
+      topicId: m.topicId,
+      subfamilies: m.subfamilies || null,
+    })
+  )
+);
 
+/**
+ * 按封闭词典读取物理题模型归类：
+ * 仅信任显式标注字段（mistakeCardExt / fingerprint / modelMap / motherModel / meta.modules 中的精确封闭词典名），
+ * 绝不对题干或 OCR 做关键词正则乱猜；无归类时诚实返回「待归类」。
+ */
 export function inferPhysicsModelKey(rec) {
-  const meta = rec?.data?.meta || rec?.meta || rec || {};
-  const explicitMain = rec?.data?.calculation?.modelMap?.main || rec?.data?.choice?.modeling?.motherModel || '';
-  if (explicitMain) {
-    for (const item of PHYS_MODEL_CATALOG) {
-      if (explicitMain.includes(item.key) || item.keywords.some((kw) => explicitMain.includes(kw))) return item.key;
-    }
+  const data = rec?.data || rec || {};
+  const meta = data?.meta || rec?.meta || {};
+  const candidates = [
+    rec?.mistakeCardExt?.leadModel,
+    data?.mistakeCardExt?.leadModel,
+    rec?.fingerprint?.leadModel,
+    data?.fingerprint?.leadModel,
+    data?.calculation?.modelMap?.main,
+    data?.choice?.modeling?.motherModel,
+    rec?.modelRole?.main,
+    rec?.leadModel,
+    ...(Array.isArray(meta?.modules) ? meta.modules : []),
+  ];
+  for (const raw of candidates) {
+    const resolved = resolveClosedPhysicsModel(raw);
+    if (resolved) return resolved;
   }
-  const mods = Array.isArray(meta.modules) ? meta.modules.join(' ') : '';
-  const txt = `${meta.title || ''} ${mods} ${rec?.ocrText || ''} ${rec?.topic || ''}`;
-  for (const item of PHYS_MODEL_CATALOG) {
-    if (item.keywords.some((kw) => txt.includes(kw))) return item.key;
-  }
-  return '其他 / 无模型题';
+  return '待归类';
 }
 
 export function getPhysicsModelMeta(key) {
-  return PHYS_MODEL_CATALOG.find((m) => m.key === key) || { key, rank: 99, share: '—', tier: '综合/无模型' };
+  return PHYS_MODEL_CATALOG.find((m) => m.key === key) || { key: key || '待归类', rank: 99, role: 'unclassified', tier: '待归类' };
 }
 
 let seedLoaded = false;

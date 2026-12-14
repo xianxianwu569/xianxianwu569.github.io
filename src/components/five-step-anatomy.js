@@ -391,7 +391,18 @@ export function createFiveStepAnatomyPanel({
               'div',
               { className: 'dw-pane-title-wrap' },
               h('span', { className: 'dw-pane-kicker' }, '交互动图演示'),
-              h('strong', { className: 'dw-pane-title' }, visMatch ? visMatch.label : '分层物理简图骨架')
+              h('strong', { className: 'dw-pane-title' }, visMatch ? visMatch.label : '分层物理简图骨架'),
+              visMatch?.source === 'preset'
+                ? h(
+                    'span',
+                    {
+                      className: 'pill pill-apricot',
+                      'data-testid': 'dw-preset-schematic-badge',
+                      style: { marginLeft: '6px', fontSize: '11px', height: '22px' },
+                    },
+                    visMatch.schematicBadge || '通用原理示意（参数非本题）'
+                  )
+                : null
             ),
             visMatch && skeleton.hasSketch
               ? h(

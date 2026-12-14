@@ -41,10 +41,12 @@ export function buildSolvePrompt({ subject = 'auto', kbSnippets = [], kbIndex = 
   const role = roleMap[subject] || roleMap.auto;
 
   const subjectRule = subject === 'auto'
-    ? '先自动判定题目所属学科 meta.subject（"physics" | "math" | "english" | "chinese"）与细分领域 meta.domain。若是数学题，严禁写"注意到"式马后炮解析：无需分步审题（audit 可留空 []），请重点输出顶层 mathBook（knowledgePoints、anchors 扫锚点与出题人意图、toolbox 含触发信号/代价/失败止损红线的候选方法队列、pitfalls 坑点与二级结论边界、defaultPrescription、anchorCards 裸题信号→工具锚点卡、advanced 横向串联与变题思考）以及清晰解题步骤！'
+    ? '先自动判定题目所属学科 meta.subject（"physics" | "math" | "english" | "chinese"）与细分领域 meta.domain。若是物理题，严格落实 25+1 主配角接口区分、在 calculation.modelMap 写透白送默认条件 freeConditions / 主配角衔接 interfaceCoupling / 事件点切分 processSegments（事件点+所求倒推+一段一定律），严禁在第一刀中只写“牛顿定律/能量守恒/受力分析”等泛词；若是数学题，严禁写“注意到/易知”式马后炮和“粗心”，无需分步审题（audit 可留空 []），请重点输出顶层 mathBook（knowledgePoints、anchors 含未用条件即锚点、toolbox 含裸题触发信号/代价/失败止损红线、pitfalls、defaultPrescription、decisionGap 前向换刀决策链、verifyAction 10秒固定验算动作、anchorCards、advanced）以及清晰解题步骤！'
     : subject === 'math'
-      ? '本题学科已指定为「数学」（meta.subject 必须填 "math"）。严格遵循《数学解题大法》前向搜索思想，严禁写"注意到"式马后炮：无需繁琐审题（audit 可留空 []），请重点写透顶层 mathBook（knowledgePoints、anchors 锚点与出题人意图、toolbox 按代价排序的候选路线+触发信号/代价/失败止损红线、pitfalls 坑点与二级结论边界、defaultPrescription 决策处方、anchorCards 剥离章节名的裸信号→工具锚点复盘卡、advanced 横向串联+变题思考）、按需动态图以及清晰分步解题过程！'
-      : `本题学科已指定为「${getSubjectLabel(subject)}」（meta.subject 必须填 "${subject}"），请严格用${getSubjectLabel(subject)}教研口径拆解。`;
+      ? '本题学科已指定为「数学」（meta.subject 必须填 "math"）。严格遵循《高考数学解题手册》前向搜索思想，严禁写“注意到/易知/显然可得”式马后炮、严禁出现“粗心/马虎”与物理 P1~P4 术语：无需繁琐审题（audit 可留空 []），请重点写透顶层 mathBook（knowledgePoints、anchors 条件溯源与未用条件即锚点、toolbox 按代价排序的候选路线+裸题可见触发信号/立刻落笔第一式/代价短中长/失败止损红线、pitfalls 精确到数学五格表与10类运算故障/12+6最贵限定词、defaultPrescription、decisionGap 前向搜索换刀决策链、verifyAction 10秒固定验算动作、anchorCards 裸信号→工具卡、advanced）、按需动态图以及清晰分步解题过程！'
+      : subject === 'physics'
+        ? '本题学科已指定为「物理」（meta.subject 必须填 "physics"）。严格遵循《高考物理应试工程手册》：基于 25+1 封闭模型库明确区分主角模型（modelMap.main）与配角接口（modelMap.supporting），30秒无约束结构归为「无模型题」；必须写透 modelMap.freeConditions（认出模型白送的默认条件）、modelMap.interfaceCoupling（主配角传递物理量/并行时间对齐）、modelMap.processSegments（按事件点切分 + 按所求量倒推 + 一段一定律）；严禁在第一刀或 triggerNote 中只写“牛顿定律/能量守恒/受力分析”等章节大词，必须写出可执行物理动作！'
+        : `本题学科已指定为「${getSubjectLabel(subject)}」（meta.subject 必须填 "${subject}"），请严格用${getSubjectLabel(subject)}教研口径拆解。`;
 
   const visualRule = subject === 'math'
     ? MATH_VISUAL_GUIDE

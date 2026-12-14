@@ -17,7 +17,9 @@ import { settings } from '../core/settings.js';
 import { CALC_FAULT_TYPES } from '../core/schema.js';
 import {
   PATHOLOGIES,
+  MATH_CALC_FAULTS,
   getSubjectDictionary,
+  getPathologiesForSubject,
 } from '../core/taxonomy-dictionary.js';
 import {
   saveQuickConceptCard,
@@ -51,8 +53,9 @@ import {
   deriveLayerStructureAnalysis,
   createModernEssay,
   upsertModernEssay,
-  suggestModernHighlightsLocal,
+  normalizeModernAnnotation,
   buildModernPreScreenPrompt,
+  parseModernScreenJson,
 } from '../core/chinese-study.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
@@ -777,6 +780,11 @@ export function openQuickCaptureModal({
       h('div', { className: 'qc-engine-row' }, aiBtn, noApiToggleBtn, manualLink)
     );
     engineWrap.appendChild(noApiPanel);
+    engineWrap.openNoApi = () => {
+      engineMode = 'noapi';
+      noApiPanel.classList.remove('hidden');
+      noApiToggleBtn.classList.add('is-on');
+    };
     return engineWrap;
   }
 
@@ -826,10 +834,11 @@ export function openQuickCaptureModal({
       ...supports.map((s) => h('option', { value: s, selected: prefill?.supportModels?.[0] === s }, s))
     );
 
+    const pathologyOptions = getPathologiesForSubject(subj);
     const pathologySel = h(
       'select',
       { className: 'select', 'data-testid': 'qc-b-pathology' },
-      ...PATHOLOGIES.map((p) =>
+      ...pathologyOptions.map((p) =>
         h('option', { value: p.code, selected: (prefill?.pathology || 'B_retrieval') === p.code }, p.label)
       )
     );
@@ -943,8 +952,22 @@ export function openQuickCaptureModal({
     const sourceAreaHost = h('div', { className: 'qc-source-area' });
     const diagCardsHost = h('div', { className: 'qc-diag-cards', role: 'radiogroup', 'aria-label': '错因归口', 'data-testid': 'qc-diag-cards' });
     const diagDetailHost = h('div', { className: 'qc-diag-detail stack' });
+    let parsedScienceExtra = {};
 
     function applyParsedScience(parsed) {
+      parsedScienceExtra = {
+        freeConditions: parsed.freeConditions || [],
+        interfaceCoupling: parsed.interfaceCoupling || '',
+        processSegments: parsed.processSegments || [],
+        noModelSubfamily: parsed.noModelSubfamily || '',
+        mathGrid: parsed.mathGrid || '',
+        mathFaultDetail: parsed.mathFaultDetail || '',
+        expensiveQualifiers: parsed.expensiveQualifiers || [],
+        conditionTrace: parsed.conditionTrace || [],
+        triggerEntry: parsed.triggerEntry || null,
+        decisionGap: parsed.decisionGap || null,
+        verifyAction: parsed.verifyAction || '',
+      };
       if (parsed.category) diagCategory = parsed.category;
       if (parsed.title) titleInput.value = parsed.title;
       if (parsed.leadModel && leads.includes(parsed.leadModel)) {
@@ -977,6 +1000,8 @@ export function openQuickCaptureModal({
       }
       if (parsed.question) qInputA.value = parsed.question;
       if (parsed.answer) aInputA.value = parsed.answer;
+      if (parsed.vagueFirstBladeWarning) toast(parsed.vagueFirstBladeWarning, 'info', 4000);
+      if (parsed.hindsightWarning) toast(parsed.hindsightWarning, 'info', 4000);
       renderDiagCards();
       renderDiagDetail();
     }
@@ -1121,8 +1146,10 @@ export function openQuickCaptureModal({
             );
           }
           clear(calcChipsHost);
-          for (const cf of CALC_FAULT_TYPES) {
-            const on = selectedActionC === cf && selectedPathologyC === 'P4_calc';
+          const calcList = subj === 'math' ? MATH_CALC_FAULTS : CALC_FAULT_TYPES;
+          const calcPathCode = subj === 'math' ? 'C_execution' : 'P4_calc';
+          for (const cf of calcList) {
+            const on = selectedActionC === cf && selectedPathologyC === calcPathCode;
             calcChipsHost.appendChild(
               h(
                 'button',
@@ -1131,7 +1158,7 @@ export function openQuickCaptureModal({
                   className: `qc-chip is-calc${on ? ' is-on' : ''}`,
                   onClick: () => {
                     selectedActionC = cf;
-                    selectedPathologyC = 'P4_calc';
+                    selectedPathologyC = calcPathCode;
                     refreshCChips();
                   },
                 },
@@ -1284,6 +1311,7 @@ export function openQuickCaptureModal({
             rightChain: rightInput.value,
             triggerSignals: sigInput.value,
             relaySteps: stepsInput.value,
+            ...parsedScienceExtra,
             isClassicMaster: isArchiveOnly ? false : masterCheck.checked,
             archiveOnly: isArchiveOnly,
             source: selectedBankSource || '智能录入台',
@@ -1349,8 +1377,8 @@ export function openQuickCaptureModal({
           h(
             'div',
             { className: 'qc-row-2' },
-            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '识别薄弱点（主角模型）'), leadSel),
-            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '对应单点动作'), weakActionSel)
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, subj === 'math' ? '核心数学工具' : '识别薄弱点（主角模型）'), leadSel),
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, subj === 'math' ? '支撑技巧 / 故障点' : '对应单点动作'), weakActionSel)
           ),
           h(
             'div',
@@ -1402,7 +1430,7 @@ export function openQuickCaptureModal({
             temperature: 0.2,
           });
           if (!res.ok) throw new Error(res.error || 'AI 请求失败');
-          const parsed = parseScienceDiagnosisJson(res.raw);
+          const parsed = parseScienceDiagnosisJson(res.raw, subj);
           if (!parsed.ok) throw new Error(parsed.error);
           applyParsedScience(parsed.data);
           toast(`AI 已预判归口「${parsed.data.category}」与 ★${parsed.data.difficulty} 车道，确认后即可入库`, 'ok');
@@ -1411,7 +1439,7 @@ export function openQuickCaptureModal({
         }
       },
       onApplyNoApiJson: (raw) => {
-        const parsed = parseScienceDiagnosisJson(raw);
+        const parsed = parseScienceDiagnosisJson(raw, subj);
         if (!parsed.ok) {
           toast(parsed.error, 'err');
           return;
@@ -1454,6 +1482,11 @@ export function openQuickCaptureModal({
     let candidatePoints = [];
     let selectedStructureKey = ''; // 未诊断前默认空值，显示「待 AI 自动判定（亦可手动选择）」
     let parsedBoneProfile = null;
+    let parsedSummary = '';
+    let parsedFlowChain = [];
+    let parsedLayers = [];
+    let parsedLayerTitles = [];
+    let parsedArgumentGraph = null;
     const checkedIdx = new Set();
 
     const titleInput = h('input', {
@@ -1517,29 +1550,17 @@ export function openQuickCaptureModal({
       if (!sourceInput.value.trim() && analyzedDoc.sourceLine) {
         sourceInput.value = analyzedDoc.sourceLine;
       }
-      const inferredModel = inferClassicalStructureModel({
-        title: titleInput.value,
-        thesis: thesisInput.value,
-        rawText: raw,
-        structureModel: overrideModelKey || selectedStructureKey,
-      });
-      selectedStructureKey = inferredModel.key;
-      structureSel.value = selectedStructureKey;
-
-      const blocks = buildLayeredClassicalBlocks(analyzedDoc);
-      const layers = blocks.filter((b) => b.kind === 'layer');
-      if (!thesisInput.value.trim() && layers.length) {
-        const firstSent = (layers[0].text.split(/[。！？]/)[0] || '').trim();
-        thesisInput.value = firstSent ? `${firstSent}。` : `${inferredModel.shortLabel}主旨`;
-      }
-      if (!threadInput.value.trim() && layers.length) {
-        threadInput.value = layers
-          .slice(0, 4)
-          .map((ly, i) => `第${i + 1}层·${(ly.text.split(/[，。！？]/)[0] || '').slice(0, 10)}`)
-          .join(' → ');
+      const explicitKey = overrideModelKey || selectedStructureKey;
+      if (explicitKey) {
+        const matched = inferClassicalStructureModel({ structureModel: explicitKey });
+        if (matched) {
+          selectedStructureKey = matched.key;
+          structureSel.value = selectedStructureKey;
+        }
       }
 
-      candidatePoints = filterClassicalWhiteZoneCorePoints(raw, presetPoints, { minCount: 5, maxCount: 8 });
+      // V2.0 宁缺毋滥：仅对 AI/免 API/预置真实考点执行白区过滤，绝不本地 37 词硬表凑数或截首句伪造总论点
+      candidatePoints = filterClassicalWhiteZoneCorePoints(raw, presetPoints, { maxCount: 8 });
       checkedIdx.clear();
       candidatePoints.forEach((_, idx) => checkedIdx.add(idx));
       renderPreview();
@@ -1557,11 +1578,20 @@ export function openQuickCaptureModal({
       if (d.thesis) thesisInput.value = d.thesis;
       if (d.thread) threadInput.value = d.thread;
       if (d.boneProfile) parsedBoneProfile = d.boneProfile;
+      parsedSummary = d.summary || '';
+      parsedFlowChain = Array.isArray(d.flowChain) ? d.flowChain : [];
+      parsedLayers = Array.isArray(d.layers) ? d.layers : [];
+      parsedLayerTitles = Array.isArray(d.layerTitles) ? d.layerTitles : [];
+      parsedArgumentGraph = d.argumentGraph || null;
       if (!rawTextarea.value.trim() && d.points.length) {
         rawTextarea.value = d.points.map((p) => p.sentence).filter(Boolean).join('\n\n') || d.thesis || d.title;
       }
       runCleanAndFilter(d.points, d.structureModel);
-      toast(`已自动回填：论证母模「${d.structureModelLabel}」+ ${candidatePoints.length} 个白区核心考点`, 'ok');
+      const graphHint = parsedArgumentGraph
+        ? ` + 语义图(${parsedArgumentGraph.nodes.length}节点/${parsedArgumentGraph.edges.length}边)`
+        : '';
+      const clicheHint = d.clicheWarnings?.length ? ` · 检测到空套话「${d.clicheWarnings.slice(0, 2).join('、')}」，建议手动精修` : '';
+      toast(`已自动回填：${d.structureModelLabel ? `体裁「${d.structureModelLabel}」+ ` : ''}${candidatePoints.length} 个核心考点${graphHint}${clicheHint}`, 'ok', 4200);
     }
 
     const CAT_LABELS = { shici: '实词', huoyong: '活用', syntax: '句式', xuci: '虚词' };
@@ -1571,7 +1601,7 @@ export function openQuickCaptureModal({
       if (!analyzedDoc) return;
       const blocks = buildLayeredClassicalBlocks(analyzedDoc);
       const layers = blocks.filter((b) => b.kind === 'layer');
-      const curModel = CLASSICAL_STRUCTURE_MODELS.find((m) => m.key === selectedStructureKey) || inferClassicalStructureModel({ title: titleInput.value, rawText: rawTextarea.value });
+      const curModel = CLASSICAL_STRUCTURE_MODELS.find((m) => m.key === selectedStructureKey) || null;
 
       // 补录一个核心考点的轻量化行内表单
       const addTermIn = h('input', { type: 'text', className: 'input', placeholder: '新增考点字词（如：率）', 'data-testid': 'qc-cl-add-term' });
@@ -1618,13 +1648,16 @@ export function openQuickCaptureModal({
           'div',
           { className: 'row-between', style: { flexWrap: 'wrap', gap: '6px' } },
           h('strong', { style: { color: 'var(--pine)' } }, '① 行文结构诊断预览（入文言文精读库 · 同结构归类）'),
-          h('span', { className: 'qc-meta-pill is-green', 'data-testid': 'qc-cl-model-badge' }, curModel.label)
+          h('span', { className: 'qc-meta-pill is-green', 'data-testid': 'qc-cl-model-badge' }, curModel ? curModel.label : '待归类体裁')
         ),
         h(
           'div',
           { className: 'qc-preview-meta' },
           h('span', { className: 'qc-meta-pill' }, `篇名：${titleInput.value.trim() || '待填写'}`),
           h('span', { className: 'qc-meta-pill is-green' }, `纯净正文切分为 ${layers.length} 个意群层`),
+          parsedArgumentGraph
+            ? h('span', { className: 'qc-meta-pill is-green' }, `语义结构图：${parsedArgumentGraph.nodes.length} 节点 / ${parsedArgumentGraph.edges.length} 边`)
+            : null,
           analyzedDoc.exercises.length
             ? h('span', { className: 'qc-meta-pill' }, `已剥离 ${analyzedDoc.exercises.length} 道随篇习题`)
             : null
@@ -1635,11 +1668,13 @@ export function openQuickCaptureModal({
           'div',
           { className: 'qc-cl-layer-list', 'data-testid': 'qc-cl-layers-preview' },
           ...layers.slice(0, 6).map((ly, i) => {
-            const an = deriveLayerStructureAnalysis(ly.text, i, layers.length);
+            const aiLy = parsedLayers[i];
+            const an = deriveLayerStructureAnalysis(ly.text, i, layers.length, aiLy);
+            const lbl = aiLy?.title ? `第 ${i + 1} 层 · ${aiLy.title}` : `第 ${i + 1} 层`;
             return h(
               'div',
               { className: 'qc-cl-layer-row' },
-              h('span', { className: 'qc-cl-layer-no' }, `第 ${i + 1} 层`),
+              h('span', { className: 'qc-cl-layer-no' }, lbl),
               h('span', { className: 'qc-cl-layer-core' }, an.core || ly.text.slice(0, 42))
             );
           })
@@ -1760,8 +1795,8 @@ export function openQuickCaptureModal({
           if (!res.ok) throw new Error(res.error || 'AI 诊断失败');
           applyClassicalJson(res.raw);
         } catch (err) {
-          toast(`AI 诊断失败，已改用本地白区过滤：${err?.message || err}`, 'info');
-          if (rawTextarea.value.trim()) runCleanAndFilter();
+          toast(`AI 诊断失败（${err?.message || err}），已为你展开「免 API 助手」（不再本地硬凑假考点）`, 'err', 3800);
+          engineBar.openNoApi?.();
         }
       },
       onApplyNoApiJson: applyClassicalJson,
@@ -1790,23 +1825,22 @@ export function openQuickCaptureModal({
         }));
 
       try {
-        const finalModel =
-          selectedStructureKey ||
-          inferClassicalStructureModel({
-            title: titleInput.value.trim(),
-            thesis: thesisInput.value.trim(),
-            rawText: raw,
-          }).key;
+        const finalModel = selectedStructureKey || '';
         const passage = await saveClassicalPassage(
           {
             title: titleInput.value.trim() || '文言文精读篇目',
             source: sourceInput.value.trim(),
+            genre: finalModel,
             structureModel: finalModel,
             thesis: thesisInput.value.trim(),
             thread: threadInput.value.trim(),
             boneProfile: parsedBoneProfile || undefined,
-            summary: `全篇共 ${buildLayeredClassicalBlocks(analyzedDoc).filter((b) => b.kind === 'layer').length} 个行文层次`,
-            whiteZoneNote: '已自动过滤人名、地名、官职与浅白词',
+            summary: parsedSummary || thesisInput.value.trim() || '',
+            flowChain: parsedFlowChain.length ? parsedFlowChain : undefined,
+            layers: parsedLayers.length ? parsedLayers : undefined,
+            layerTitles: parsedLayerTitles.length ? parsedLayerTitles : undefined,
+            argumentGraph: parsedArgumentGraph || null,
+            whiteZoneNote: '已过滤人名、地名、官职与浅白词',
             points: selectedPts,
             questionTraps: [],
           },
@@ -1866,6 +1900,8 @@ export function openQuickCaptureModal({
   /* ==================== 现代文智能录入工作台 ==================== */
   function renderModernWorkbench() {
     let annotations = [];
+    let parsedTheme = null;
+    let parsedEmotionSpectrum = null;
 
     const titleInput = h('input', {
       type: 'text',
@@ -1883,47 +1919,63 @@ export function openQuickCaptureModal({
       className: 'textarea qc-textarea',
       rows: 4,
       'data-testid': 'qc-mod-raw',
-      placeholder: '粘贴整篇现代文（完整保留自然段，可提取反常识与妙句、平话还原与精读注解）',
+      placeholder: '粘贴整篇现代文（完整保留自然段，可结合 AI/免 API 提取母题、情感色谱与 R1~R9 细读卡）',
     });
 
     const sourceAreaHost = h('div', { className: 'qc-source-area' });
     const annListHost = h('div', { className: 'qc-mod-anns stack' });
 
-    function addQuote(quote, { kind = 'anomaly', plainRewrite = '', comment = '', anomalyCode = '' } = {}) {
+    function addQuote(quote, meta = {}) {
       const clean = String(quote || '').trim();
       if (clean.length < 4) return;
       if (annotations.some((a) => a.quote === clean)) return;
-      annotations.push({
-        id: `qma-${Date.now().toString(36)}-${annotations.length + 1}`,
-        quote: clean,
-        kind: kind === 'anomaly' ? 'anomaly' : 'gem',
-        anomalyCode,
-        plainRewrite,
-        comment,
-      });
+      annotations.push(
+        normalizeModernAnnotation(
+          { ...meta, id: `qma-${Date.now().toString(36)}-${annotations.length + 1}`, quote: clean },
+          Date.now(),
+          annotations.length
+        )
+      );
       renderAnnList();
     }
 
     function applyModernJson(raw) {
-      const cleaned = String(raw || '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
-      try {
-        const start = cleaned.indexOf('[');
-        const end = cleaned.lastIndexOf(']');
-        const arr = JSON.parse(cleaned.slice(start, end + 1));
-        if (!Array.isArray(arr) || !arr.length) throw new Error('空数组');
-        for (const it of arr) {
-          if (it?.quote) addQuote(it.quote, it);
-        }
-        toast(`已自动回填 ${arr.length} 句反常识 / 妙句及平话还原`, 'ok');
-      } catch {
-        toast('现代文 JSON 数组解析失败，请检查粘贴内容', 'err');
+      const parsed = parseModernScreenJson(raw);
+      if (!parsed.ok) {
+        toast(parsed.error || '现代文 JSON 解析失败，请检查粘贴内容', 'err');
+        return;
       }
+      const { theme, emotionSpectrum, annotations: aiAnns, clicheWarnings } = parsed.data;
+      if (theme) parsedTheme = theme;
+      if (emotionSpectrum) parsedEmotionSpectrum = emotionSpectrum;
+      let added = 0;
+      for (const it of aiAnns) {
+        if (it?.quote && !annotations.some((a) => a.quote === it.quote)) {
+          addQuote(it.quote, { ...it, source: 'ai' });
+          added += 1;
+        }
+      }
+      renderAnnList();
+      const clicheHint = clicheWarnings?.length ? ` · 提示：检测到空壳套话「${clicheWarnings.slice(0, 2).join('、')}」，建议手动精修` : '';
+      toast(`已自动回填 ${added} 条结构化细读卡${parsedTheme ? ` + 母题「${parsedTheme.name}」` : ''}${clicheHint}`, 'ok', 4200);
     }
 
     function renderAnnList() {
       clear(annListHost);
+      if (parsedTheme || parsedEmotionSpectrum) {
+        annListHost.appendChild(
+          h(
+            'div',
+            { className: 'qc-preview-meta' },
+            parsedTheme ? h('span', { className: 'qc-meta-pill is-green' }, `母题：${parsedTheme.name}`) : null,
+            parsedEmotionSpectrum?.axis
+              ? h('span', { className: 'qc-meta-pill is-amber' }, `情感色谱：${parsedEmotionSpectrum.axis}${parsedEmotionSpectrum.shade ? ` · ${parsedEmotionSpectrum.shade}` : ''}`)
+              : null
+          )
+        );
+      }
       if (!annotations.length) {
-        annListHost.appendChild(h('div', { className: 'qc-hint' }, '可点击上方「AI 自动诊断」「免 API 助手」或下方「本地初筛」，也可直接在文本框拖选句子标注。'));
+        annListHost.appendChild(h('div', { className: 'qc-hint' }, '可直接存入后进现代文精读室先「盲读划句」，或点击上方「AI 自动诊断」「免 API 助手」一键生成 R1~R9 细读卡。'));
         return;
       }
       annotations.forEach((ann, i) => {
@@ -1933,8 +1985,13 @@ export function openQuickCaptureModal({
             { className: 'qc-mod-ann-item' },
             h(
               'div',
-              { className: 'row-between', style: { gap: '8px' } },
-              h('span', { className: `qc-meta-pill${ann.kind === 'anomaly' ? ' is-amber' : ' is-green'}` }, ann.kind === 'anomaly' ? '反常识' : '妙句'),
+              { className: 'row-between', style: { gap: '8px', flexWrap: 'wrap' } },
+              h(
+                'div',
+                { className: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
+                h('span', { className: `qc-meta-pill${ann.kind === 'anomaly' ? ' is-amber' : ' is-green'}` }, ann.anomalyCode ? `${ann.anomalyCode} · ${ann.anomalyName || '语言反常'}` : (ann.kind === 'anomaly' ? '语言反常' : '妙句')),
+                ann.isHighValue ? h('span', { className: 'qc-meta-pill is-green' }, '★ 高价值妙句') : null
+              ),
               h(
                 'div',
                 { className: 'row', style: { gap: '8px' } },
@@ -1942,8 +1999,9 @@ export function openQuickCaptureModal({
               )
             ),
             h('div', { className: 'qc-mod-quote' }, `「${ann.quote}」`),
-            ann.plainRewrite ? h('div', { className: 'qc-hint', style: { margin: 0 } }, `【平话还原】${ann.plainRewrite}`) : null,
-            ann.comment ? h('div', { className: 'qc-hint', style: { margin: 0 } }, `【精读注解】${ann.comment}`) : null
+            ann.plainRewrite ? h('div', { className: 'qc-hint', style: { margin: 0 } }, `① 替换平话：${ann.plainRewrite}`) : null,
+            ann.lossContrast || ann.comment ? h('div', { className: 'qc-hint', style: { margin: 0 } }, `② 对比损失：${ann.lossContrast || ann.comment}`) : null,
+            ann.naming ? h('div', { className: 'qc-hint', style: { margin: 0 } }, `③ 命名：${ann.naming}`) : null
           )
         );
       });
@@ -1997,10 +2055,9 @@ export function openQuickCaptureModal({
           });
           if (!res.ok) throw new Error(res.error || 'AI 诊断失败');
           applyModernJson(res.raw);
-        } catch {
-          const localHits = suggestModernHighlightsLocal(text, 4);
-          localHits.forEach((item) => addQuote(item.quote, item));
-          toast(`已使用本地初筛提取 ${localHits.length} 句反常识 / 妙句`, 'ok');
+        } catch (err) {
+          toast(`AI 筛选失败（${err?.message || err}），已为你展开「免 API 助手」（不再本地正则假初筛）`, 'err', 3800);
+          engineBar.openNoApi?.();
         }
       },
       onApplyNoApiJson: applyModernJson,
@@ -2018,6 +2075,8 @@ export function openQuickCaptureModal({
         source: sourceInput.value.trim(),
         rawText: text,
         annotations,
+        theme: parsedTheme,
+        emotionSpectrum: parsedEmotionSpectrum,
       });
       upsertModernEssay(essay);
       bus.emit('ledger:changed');
@@ -2042,26 +2101,6 @@ export function openQuickCaptureModal({
           { className: 'qc-row-2' },
           h('label', { className: 'field' }, h('span', { className: 'field-label' }, '文章标题'), titleInput),
           h('label', { className: 'field' }, h('span', { className: 'field-label' }, '作者 / 出处'), sourceInput)
-        ),
-        h(
-          'div',
-          { className: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'btn btn-soft btn-sm',
-              'data-testid': 'qc-mod-prescreen',
-              onClick: () => {
-                const text = rawTextarea.value.trim();
-                if (!text) { toast('请先粘贴现代文正文', 'err'); return; }
-                const hits = suggestModernHighlightsLocal(text, 4);
-                hits.forEach((it) => addQuote(it.quote, it));
-                toast(`已初筛 ${hits.length} 句反常识 / 妙句`, 'ok');
-              },
-            },
-            '本地快速初筛反常 / 妙句'
-          )
         ),
         annListHost,
         h(

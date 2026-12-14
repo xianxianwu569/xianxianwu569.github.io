@@ -5,12 +5,41 @@
  */
 import { h, clear } from '../../core/dom.js';
 import { ERROR_TYPES, CALC_FAULT_TYPES, normalizeErrorType, inferSubject } from '../../core/schema.js';
+import {
+  MATH_CALC_FAULTS,
+  findBannedFaultWord,
+  containsBannedFaultWord,
+} from '../../core/taxonomy-dictionary.js';
 import { findSimilarPastPapers, buildQueryFromProblem } from '../../core/past-papers.js';
 import { renderRichText } from '../../core/tex.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
 
+/** 校验错因说明是否含「粗心/马虎/大意/没看清」禁词（供 UI 与单测共用） */
+export function validateMistakeFaultText(text) {
+  const hit = findBannedFaultWord(text);
+  if (hit) {
+    return {
+      ok: false,
+      bannedWord: hit,
+      message: `禁用「${hit}」等模糊词：请定位到具体可诊断故障（如掉负号、通分忘乘、漏读条件、缺Δ>0）`,
+    };
+  }
+  return { ok: true, bannedWord: null, message: '' };
+}
+
 export const CALC_FAULT_RULES = {
+  '掉负号': '【强制规则】每一次移项或去括号，在草稿纸上圈出所有负号；乘除负数时旁注「翻」字。',
+  '通分忘乘': '【强制规则】通分后把分子整体加括号再展开，严禁跳步心算分子项。',
+  '漏项': '【强制规则】展开括号或求和拆项时先数项数（如 $2\\times3=6$ 项），核对项数后再合并。',
+  '指数错': '【强制规则】幂次运算先写清底数与指数运算法则（同底相加、幂的乘方相乘），不混用。',
+  '约分错': '【强制规则】先因式分解再约分，严禁跨加减号约分；约分前确认分母不为 0。',
+  '根式错': '【强制规则】根号开方先判非负与绝对值，去根号平方时同步补写被开方数 $\\ge 0$。',
+  '抄错行': '【强制规则】草稿纸按题号顺序单栏竖排，每换一行回看上一行末项再落笔。',
+  '代入错': '【强制规则】代入边界值或点坐标前先把字母表达式抄清，算完回代原方程验算。',
+  '平方忘平方': '【强制规则】系数与字母同时平方（如 $(2a)^2=4a^2$），展开 $(a\\pm b)^2$ 必核对交叉项 $2ab$。',
+  '下标错位': '【强制规则】数列/向量下标（$n$、$n-1$、$n+1$）单独对齐书写，递推式强制验 $n=1$。',
+  // 兼容旧 4 类标签
   '符号错误': '【强制规则】每一次移项都在草稿上把变号的项圈出来；每一次乘以/除以负数，在旁边写一个大大的「翻」字。',
   '通分约分': '【强制规则】分式化简每一步都保留分母，严禁「心算约掉」；去分母前先确认分母符号。',
   '分类讨论漏情况': '【强制规则】看到含参二次项或不确定正负的因式，动笔前先在草稿纸搭出三行框架（如 $a=0 / a>0 / a<0$），先搭骨架再填肉。',
@@ -176,6 +205,11 @@ export function createMistakeRemedySection(
 
   function addManual(type, subFault = '') {
     const customNote = noteInput.value.trim();
+    const check = validateMistakeFaultText(customNote || subFault);
+    if (!check.ok) {
+      toast(check.message, 'err', 3800);
+      return;
+    }
     const label = subFault
       ? `${subFault}${customNote ? `：${customNote}` : ''}`
       : (customNote || `手动标记 · ${ERROR_META[type]?.brief || type}`);
@@ -201,8 +235,9 @@ export function createMistakeRemedySection(
     }
     calcSubWrap.style.display = 'flex';
     const activeSubs = new Set(mistakes.map((m) => m.subFault).filter(Boolean));
-    calcSubWrap.appendChild(h('span', { className: 'remedy-quick-lbl' }, '执行失误细化项（告别笼统“粗心”）：'));
-    for (const ft of CALC_FAULT_TYPES) {
+    const faultList = isPhysics ? CALC_FAULT_TYPES : MATH_CALC_FAULTS;
+    calcSubWrap.appendChild(h('span', { className: 'remedy-quick-lbl' }, '运算可诊断故障（严禁写“粗心/马虎/大意/没看清”）：'));
+    for (const ft of faultList) {
       const on = activeSubs.has(ft);
       calcSubWrap.appendChild(
         h(
@@ -364,7 +399,20 @@ export function createMistakeRemedySection(
       'data-testid': 'decision-prescription',
     });
     let saveTimer = null;
+    let lastWarnedWord = '';
     const scheduleSave = () => {
+      const mineCheck = validateMistakeFaultText(mineTa.value);
+      const prescCheck = validateMistakeFaultText(prescTa.value);
+      const bad = !mineCheck.ok ? mineCheck : (!prescCheck.ok ? prescCheck : null);
+      if (bad) {
+        if (lastWarnedWord !== bad.bannedWord) {
+          lastWarnedWord = bad.bannedWord;
+          toast(bad.message, 'err', 3600);
+        }
+        clearTimeout(saveTimer);
+        return;
+      }
+      lastWarnedWord = '';
       decision.mine = mineTa.value;
       decision.prescription = prescTa.value;
       clearTimeout(saveTimer);

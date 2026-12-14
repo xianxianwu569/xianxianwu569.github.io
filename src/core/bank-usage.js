@@ -14,7 +14,13 @@
  */
 import { bus } from './bus.js';
 import { uid } from './dom.js';
-import { PATHOLOGY_CODES, normalizeSubjectKey } from './taxonomy-dictionary.js';
+import {
+  PATHOLOGY_CODES,
+  normalizeSubjectKey,
+  BANNED_FAULT_WORDS,
+  containsBannedFaultWord,
+  findBannedFaultWord,
+} from './taxonomy-dictionary.js';
 
 export const BANK_USAGE_STORAGE_KEY = 'siyan.bankUsagePool.v1';
 export const ACTION_LOGS_STORAGE_KEY = 'siyan.actionLogs.v1';
@@ -23,14 +29,8 @@ export const DAY_MS = 86400000;
 export const COOLDOWN_DAYS = 14;
 export const COOLDOWN_MS = COOLDOWN_DAYS * DAY_MS;
 
-/** 禁用模糊词（全站严禁“粗心/马虎”） */
-export const BANNED_FAULT_WORDS = Object.freeze(['粗心', '马虎', '粗心大意', '马虎了', '不细心']);
-
-export function containsBannedFaultWord(text) {
-  const s = String(text || '').trim();
-  if (!s) return false;
-  return BANNED_FAULT_WORDS.some((w) => s.includes(w));
-}
+/** 禁用模糊词（唯一权威源位于 taxonomy-dictionary.js，此处重导出保持向后兼容） */
+export { BANNED_FAULT_WORDS, containsBannedFaultWord, findBannedFaultWord };
 
 /** 规范化单条复用池记录 */
 export function normalizeUsageEntry(raw) {

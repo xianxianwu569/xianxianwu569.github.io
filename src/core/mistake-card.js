@@ -9,6 +9,7 @@ import { cleanStudyText, isNoiseOrChapterLabel } from './text-clean.js';
 import {
   PATHOLOGIES,
   PATHOLOGY_CODES,
+  MATH_FIVE_GRIDS,
   DIFFICULTY_SCALE,
   getSubjectDictionary,
   normalizeSubjectKey,
@@ -105,6 +106,76 @@ export function normalizeMistakeCard(rec) {
   const pathology = PATHOLOGY_CODES.includes(ext.pathology) ? ext.pathology : 'B_retrieval';
   const difficulty = Math.max(1, Math.min(5, Math.round(Number(ext.difficulty ?? fp.difficulty ?? 3) || 3)));
 
+  // V2.0 物理专属工程字段（兼容旧记录：缺失时为空数组/空串，绝不造假）
+  const freeConditions = cleanArr(ext.freeConditions);
+  const interfaceCoupling = String(ext.interfaceCoupling || '').trim();
+  const noModelSubfamily = String(ext.noModelSubfamily || '').trim();
+  const processSegments = (Array.isArray(ext.processSegments) ? ext.processSegments : [])
+    .filter((s) => s && typeof s === 'object')
+    .map((s) => ({
+      eventTrigger: String(s.eventTrigger || '').trim(),
+      askedTarget: String(s.askedTarget || '').trim(),
+      singleLaw: String(s.singleLaw || '').trim(),
+    }))
+    .filter((s) => s.eventTrigger || s.askedTarget || s.singleLaw);
+
+  // V2.0 数学专属工程字段（兼容 ext 与 data.mathBook 双来源，缺失时诚实留空）
+  const mb = data?.mathBook && typeof data.mathBook === 'object' ? data.mathBook : {};
+  const validGridKeys = MATH_FIVE_GRIDS.map((g) => g.key);
+  const mathGrid = validGridKeys.includes(String(ext.mathGrid || '').trim()) ? String(ext.mathGrid).trim() : '';
+  const mathGridMeta = MATH_FIVE_GRIDS.find((g) => g.key === mathGrid) || null;
+  const mathFaultDetail = String(ext.mathFaultDetail || '').trim();
+  const expensiveQualifiers = cleanArr(ext.expensiveQualifiers);
+  const rawTrace = Array.isArray(ext.conditionTrace) && ext.conditionTrace.length
+    ? ext.conditionTrace
+    : Array.isArray(mb.anchors)
+      ? mb.anchors.map((a) => ({
+          condition: a?.cue || '',
+          translation: a?.translation || '',
+          unused: /未用条件/.test(String(a?.why || '')),
+        }))
+      : [];
+  const conditionTrace = rawTrace
+    .filter((c) => c && typeof c === 'object')
+    .map((c) => ({
+      condition: String(c.condition || c.cue || '').trim(),
+      translation: String(c.translation || '').trim(),
+      unused: Boolean(c.unused),
+    }))
+    .filter((c) => c.condition || c.translation);
+
+  const rawTrig = ext.triggerEntry && typeof ext.triggerEntry === 'object'
+    ? ext.triggerEntry
+    : Array.isArray(mb.toolbox) && mb.toolbox[0]
+      ? {
+          see: mb.toolbox[0].trigger || '',
+          firstMove: mb.toolbox[0].name || '',
+          cost: mb.toolbox[0].cost || '',
+          failSignal: mb.toolbox[0].failSignal || '',
+        }
+      : null;
+  const triggerEntry = rawTrig && (rawTrig.see || rawTrig.firstMove || rawTrig.failSignal)
+    ? {
+        see: String(rawTrig.see || '').trim(),
+        firstMove: String(rawTrig.firstMove || '').trim(),
+        cost: String(rawTrig.cost || '').trim(),
+        failSignal: String(rawTrig.failSignal || '').trim(),
+      }
+    : null;
+
+  const rawGap = (ext.decisionGap && typeof ext.decisionGap === 'object' ? ext.decisionGap : null)
+    || (mb.decisionGap && typeof mb.decisionGap === 'object' ? mb.decisionGap : null);
+  const decisionGap = rawGap && (rawGap.myFirstBlade || rawGap.stuckAt || rawGap.rightBlade || rawGap.gapAnchor)
+    ? {
+        myFirstBlade: String(rawGap.myFirstBlade || '').trim(),
+        stuckAt: String(rawGap.stuckAt || '').trim(),
+        rightBlade: String(rawGap.rightBlade || '').trim(),
+        gapAnchor: String(rawGap.gapAnchor || '').trim(),
+      }
+    : null;
+
+  const verifyAction = String(ext.verifyAction || mb.verifyAction || '').trim();
+
   return {
     id: rec?.id || data?.meta?.id || '',
     subject,
@@ -120,6 +191,20 @@ export function normalizeMistakeCard(rec) {
     rightChain,
     triggerSignals,
     relaySteps,
+    // V2.0 物理专属字段
+    freeConditions,
+    interfaceCoupling,
+    processSegments,
+    noModelSubfamily,
+    // V2.0 数学专属字段
+    mathGrid,
+    mathGridMeta,
+    mathFaultDetail,
+    expensiveQualifiers,
+    conditionTrace,
+    triggerEntry,
+    decisionGap,
+    verifyAction,
     generalizable: Boolean(ext.generalizable),
     isClassicMaster: Boolean(ext.isClassicMaster),
     sourceArchiveOnly: Boolean(rec?.sourceArchiveOnly || ext.sourceArchiveOnly),
@@ -321,7 +406,72 @@ export function applyMistakeCardPatch(rec, patch = {}, now = Date.now()) {
     : cur.stemImages;
   const nextSourceBankId = patch.sourceBankId !== undefined ? String(patch.sourceBankId || '').trim() : cur.sourceBankId;
 
-  for (const txt of [nextWrong, nextRight, ...nextSignals]) {
+  // V2.0 物理专属工程字段补丁
+  const nextFreeConditions = patch.freeConditions !== undefined ? cleanArr(patch.freeConditions) : cur.freeConditions;
+  const nextInterfaceCoupling = patch.interfaceCoupling !== undefined ? String(patch.interfaceCoupling || '').trim() : cur.interfaceCoupling;
+  const nextNoModelSubfamily = patch.noModelSubfamily !== undefined ? String(patch.noModelSubfamily || '').trim() : cur.noModelSubfamily;
+  const nextProcessSegments = patch.processSegments !== undefined
+    ? (Array.isArray(patch.processSegments)
+      ? patch.processSegments
+          .filter((s) => s && typeof s === 'object')
+          .map((s) => ({
+            eventTrigger: String(s.eventTrigger || '').trim(),
+            askedTarget: String(s.askedTarget || '').trim(),
+            singleLaw: String(s.singleLaw || '').trim(),
+          }))
+          .filter((s) => s.eventTrigger || s.askedTarget || s.singleLaw)
+      : [])
+    : cur.processSegments;
+
+  // V2.0 数学专属工程字段补丁
+  const validGridKeys = MATH_FIVE_GRIDS.map((g) => g.key);
+  const nextMathGrid = patch.mathGrid !== undefined
+    ? (validGridKeys.includes(String(patch.mathGrid || '').trim()) ? String(patch.mathGrid).trim() : '')
+    : cur.mathGrid;
+  const nextMathFaultDetail = patch.mathFaultDetail !== undefined ? String(patch.mathFaultDetail || '').trim() : cur.mathFaultDetail;
+  const nextExpensiveQualifiers = patch.expensiveQualifiers !== undefined ? cleanArr(patch.expensiveQualifiers) : cur.expensiveQualifiers;
+  const nextConditionTrace = patch.conditionTrace !== undefined
+    ? (Array.isArray(patch.conditionTrace)
+      ? patch.conditionTrace
+          .filter((c) => c && typeof c === 'object')
+          .map((c) => ({
+            condition: String(c.condition || c.cue || '').trim(),
+            translation: String(c.translation || '').trim(),
+            unused: Boolean(c.unused),
+          }))
+          .filter((c) => c.condition || c.translation)
+      : [])
+    : cur.conditionTrace;
+  const nextTriggerEntry = patch.triggerEntry !== undefined
+    ? (patch.triggerEntry && typeof patch.triggerEntry === 'object' && (patch.triggerEntry.see || patch.triggerEntry.firstMove || patch.triggerEntry.failSignal)
+      ? {
+          see: String(patch.triggerEntry.see || '').trim(),
+          firstMove: String(patch.triggerEntry.firstMove || '').trim(),
+          cost: String(patch.triggerEntry.cost || '').trim(),
+          failSignal: String(patch.triggerEntry.failSignal || '').trim(),
+        }
+      : null)
+    : cur.triggerEntry;
+  const nextDecisionGap = patch.decisionGap !== undefined
+    ? (patch.decisionGap && typeof patch.decisionGap === 'object' && (patch.decisionGap.myFirstBlade || patch.decisionGap.stuckAt || patch.decisionGap.rightBlade || patch.decisionGap.gapAnchor)
+      ? {
+          myFirstBlade: String(patch.decisionGap.myFirstBlade || '').trim(),
+          stuckAt: String(patch.decisionGap.stuckAt || '').trim(),
+          rightBlade: String(patch.decisionGap.rightBlade || '').trim(),
+          gapAnchor: String(patch.decisionGap.gapAnchor || '').trim(),
+        }
+      : null)
+    : cur.decisionGap;
+  const nextVerifyAction = patch.verifyAction !== undefined ? String(patch.verifyAction || '').trim() : cur.verifyAction;
+
+  for (const txt of [
+    nextWrong,
+    nextRight,
+    nextMathFaultDetail,
+    nextDecisionGap?.myFirstBlade || '',
+    nextDecisionGap?.stuckAt || '',
+    ...nextSignals,
+  ]) {
     if (containsBannedFaultWord(txt)) {
       throw new Error('全站禁用“粗心 / 马虎”，请填写具体触发条件或失误环节');
     }
@@ -340,6 +490,19 @@ export function applyMistakeCardPatch(rec, patch = {}, now = Date.now()) {
     reviewTrack: cur.reviewTrack,
     generalizable: nextGeneralizable,
     isClassicMaster: nextIsClassicMaster,
+    // V2.0 物理工程字段
+    ...(nextFreeConditions.length ? { freeConditions: nextFreeConditions } : {}),
+    ...(nextInterfaceCoupling ? { interfaceCoupling: nextInterfaceCoupling } : {}),
+    ...(nextProcessSegments.length ? { processSegments: nextProcessSegments } : {}),
+    ...(nextNoModelSubfamily ? { noModelSubfamily: nextNoModelSubfamily } : {}),
+    // V2.0 数学工程字段
+    ...(nextMathGrid ? { mathGrid: nextMathGrid } : {}),
+    ...(nextMathFaultDetail ? { mathFaultDetail: nextMathFaultDetail } : {}),
+    ...(nextExpensiveQualifiers.length ? { expensiveQualifiers: nextExpensiveQualifiers } : {}),
+    ...(nextConditionTrace.length ? { conditionTrace: nextConditionTrace } : {}),
+    ...(nextTriggerEntry ? { triggerEntry: nextTriggerEntry } : {}),
+    ...(nextDecisionGap ? { decisionGap: nextDecisionGap } : {}),
+    ...(nextVerifyAction ? { verifyAction: nextVerifyAction } : {}),
     ...(nextDeepWorkbenchEnabled ? { deepWorkbenchEnabled: true } : {}),
     ...(nextCustomVisual ? { customVisual: nextCustomVisual } : {}),
     ...(nextMasterAnatomy ? { masterAnatomy: nextMasterAnatomy } : {}),
@@ -614,7 +777,7 @@ export function buildTriggerSignalsTable(problems, { subject = 'all' } = {}) {
       if (!map.has(sig)) {
         map.set(sig, {
           signal: sig,
-          firstMove: card.rightChain || `调用【${card.leadModel}】标准模型切入`,
+          firstMove: card.rightChain || '',
           leadModels: new Set(),
           problemIds: [],
           count: 0,
@@ -626,7 +789,7 @@ export function buildTriggerSignalsTable(problems, { subject = 'all' } = {}) {
       row.subjects.add(card.subject);
       if (card.leadModel) row.leadModels.add(card.leadModel);
       if (card.id && !row.problemIds.includes(card.id)) row.problemIds.push(card.id);
-      if (card.rightChain && (!row.firstMove || row.firstMove.startsWith('调用【'))) {
+      if (card.rightChain && !row.firstMove) {
         row.firstMove = card.rightChain;
       }
     }

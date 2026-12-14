@@ -169,7 +169,20 @@ export const PROBLEM_SCHEMA = {
         visual: { ...VISUAL_SCHEMA },
       },
     ],
-    modelMap: { main: '母题模型', supporting: ['支撑模型'], triggerNote: '下次见到该信号先做什么' },
+    modelMap: {
+      main: '主角模型（25+1 封闭词典）',
+      supporting: ['配角接口模型'],
+      triggerNote: '可执行的第一刀物理动作（禁泛词）',
+      freeConditions: ['认出模型白送的默认条件'],
+      interfaceCoupling: '主配角接口传递物理量或并行时间对齐说明',
+      processSegments: [
+        {
+          eventTrigger: '事件点类型与题干依据',
+          askedTarget: '按本问所求量倒推方程',
+          singleLaw: '一段一定律（主控定律与对象）',
+        },
+      ],
+    },
     derivation: {
       steps: [
         {
@@ -241,6 +254,13 @@ export const PROBLEM_SCHEMA = {
     ],
     pitfalls: ['本题坑点 / 二级结论适用边界（选填秒杀 vs 大题须证）'],
     defaultPrescription: '下次看到 xxx 信号，必须先想到 yyy 方法',
+    decisionGap: {
+      myFirstBlade: '容易先想到的惯性第一刀',
+      stuckAt: '卡在哪一步或触发了什么换刀警报',
+      rightBlade: '应该换成的具体落笔动作（禁“注意到”）',
+      gapAnchor: '差距锚点（未用条件或裸题结构）',
+    },
+    verifyAction: '10 秒固定验算动作（如代 n=1 / 查取等 / 法向量点乘 / 查 Δ>0）',
     anchorCards: [{ id: 'AC1', signal: '裸题信号（不带章节标题）', tool: '→ 对应工具 + 核心公式 + 止损提醒', topic: '专题名' }],
     advanced: { horizontalLink: '它和以前学过的什么其实是同一件事', variantThink: '变题思考（逆转/一般化/去条件）' },
   },
@@ -370,9 +390,14 @@ export const FRONTEND_FIELD_CONTRACT = [
   { path: 'calculation.modules[].entryQuestion.options[].correction.action', consumer: 'modeling.js 纠偏' },
   { path: 'calculation.modules[].conclusion', consumer: 'modeling.js 二级结论' },
   { path: 'calculation.modules[].visual', consumer: 'modeling.js 子过程配图 / math/index.js 动态图解' },
-  { path: 'calculation.modelMap.main', consumer: 'modeling.js / mistake-remedy.js' },
-  { path: 'calculation.modelMap.supporting[]', consumer: 'modeling.js 支撑模型' },
+  { path: 'calculation.modelMap.main', consumer: 'modeling.js / mistake-remedy.js / detail.js' },
+  { path: 'calculation.modelMap.supporting[]', consumer: 'modeling.js / detail.js 支撑配角模型' },
   { path: 'calculation.modelMap.triggerNote', consumer: 'mistake-remedy.js 默认处方' },
+  { path: 'calculation.modelMap.freeConditions[]', consumer: 'detail.js 物理四格01白送条件' },
+  { path: 'calculation.modelMap.interfaceCoupling', consumer: 'detail.js 物理四格01主配角接口衔接' },
+  { path: 'calculation.modelMap.processSegments[].eventTrigger', consumer: 'detail.js 物理四格02事件点切分' },
+  { path: 'calculation.modelMap.processSegments[].askedTarget', consumer: 'detail.js 物理四格02所求倒推' },
+  { path: 'calculation.modelMap.processSegments[].singleLaw', consumer: 'detail.js 物理四格02一段一定律' },
   { path: 'calculation.whiteboard', consumer: 'whiteboard-data.js 主白板数组（兼容源）' },
 
   // ---- calculation.derivation（推演页） ----
@@ -438,6 +463,11 @@ export const FRONTEND_FIELD_CONTRACT = [
   { path: 'mathBook.toolbox[].failSignal', consumer: 'math/index.js 止损红线' },
   { path: 'mathBook.pitfalls[]', consumer: 'math/index.js 坑点' },
   { path: 'mathBook.defaultPrescription', consumer: 'mistake-remedy.js 默认处方' },
+  { path: 'mathBook.decisionGap.myFirstBlade', consumer: 'detail.js 数学四格03前向决策链' },
+  { path: 'mathBook.decisionGap.stuckAt', consumer: 'detail.js 数学四格03换刀卡点' },
+  { path: 'mathBook.decisionGap.rightBlade', consumer: 'detail.js 数学四格03正确换刀' },
+  { path: 'mathBook.decisionGap.gapAnchor', consumer: 'detail.js 数学四格03差距锚点' },
+  { path: 'mathBook.verifyAction', consumer: 'detail.js 数学四格04十秒验算动作' },
   { path: 'mathBook.anchorCards[].id', consumer: 'math/index.js 锚点复盘卡' },
   { path: 'mathBook.anchorCards[].signal', consumer: 'math/index.js 锚点复盘卡' },
   { path: 'mathBook.anchorCards[].tool', consumer: 'math/index.js 锚点复盘卡' },

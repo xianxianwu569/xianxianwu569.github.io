@@ -25,8 +25,11 @@ import { callGemini } from '../../core/gemini.js';
 import {
   BLIND_SECONDS,
   READING_ANOMALIES,
+  MODERN_THEMES,
+  EMOTION_SPECTRUM,
   DELIVERY_FAULTS,
   CLASSICAL_STRUCTURE_MODELS,
+  CLASSICAL_GRAPH_RELATIONS,
   DEMO_COMPARISON_PASSAGES,
   cleanClassicalDisplayTitle,
   cleanClassicalDisplaySource,
@@ -59,86 +62,25 @@ import {
   ensureDefaultModernEssay,
   createModernEssay,
   upsertModernEssay,
-  suggestModernHighlightsLocal,
+  normalizeModernAnnotation,
+  normalizeModernThemeMeta,
+  getEmotionWarningForTheme,
+  computeModernBlindCoverage,
+  recordModernReadingFault,
+  summarizeModernReadingFaults,
   buildModernPreScreenPrompt,
+  parseModernScreenJson,
 } from '../../core/chinese-study.js';
 import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=25';
 import { openModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
 
-// V1.6 单篇文言精读严格只保留 2 个模式选项卡
+// V1.6/V2.0 单篇文言精读严格只保留 2 个模式选项卡（联动点亮 | 抽骨透视）
 const STUDY_MODES = Object.freeze([
   { key: 'link', label: '联动点亮', testid: 'cn-mode-link' },
   { key: 'skeleton', label: '抽骨透视', testid: 'cn-mode-skeleton' },
 ]);
-
-/** 树状论证结构图：SVG 折线分叉箭头（兼容 1 / 2 / 3+ 分支） */
-function buildTreeForkSvg(branchCount) {
-  const stroke = '#5A8573';
-  if (branchCount <= 1) return buildTreeDownSvg();
-  if (branchCount === 2) {
-    return `<svg class="cn-tree-svg is-fork" viewBox="0 0 240 32" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M120 0 V13 M60 13 H180 M60 13 V27 M180 13 V27" fill="none" stroke="${stroke}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
-      <polygon points="55,25 65,25 60,32" fill="${stroke}"/>
-      <polygon points="175,25 185,25 180,32" fill="${stroke}"/>
-    </svg>`;
-  }
-  return `<svg class="cn-tree-svg is-fork" viewBox="0 0 240 32" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M120 0 V13 M40 13 H200 M40 13 V27 M120 13 V27 M200 13 V27" fill="none" stroke="${stroke}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
-    <polygon points="35,25 45,25 40,32" fill="${stroke}"/>
-    <polygon points="115,25 125,25 120,32" fill="${stroke}"/>
-    <polygon points="195,25 205,25 200,32" fill="${stroke}"/>
-  </svg>`;
-}
-
-/** 树状论证结构图：SVG 折线汇聚箭头（兼容 1 / 2 / 3+ 分支） */
-function buildTreeConvergeSvg(branchCount) {
-  const stroke = '#5A8573';
-  if (branchCount <= 1) return buildTreeDownSvg();
-  if (branchCount === 2) {
-    return `<svg class="cn-tree-svg is-converge" viewBox="0 0 240 32" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M60 0 V14 M180 0 V14 M60 14 H180 M120 14 V27" fill="none" stroke="${stroke}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
-      <polygon points="115,25 125,25 120,32" fill="${stroke}"/>
-    </svg>`;
-  }
-  return `<svg class="cn-tree-svg is-converge" viewBox="0 0 240 32" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M40 0 V14 M120 0 V14 M200 0 V14 M40 14 H200 M120 14 V27" fill="none" stroke="${stroke}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
-    <polygon points="115,25 125,25 120,32" fill="${stroke}"/>
-  </svg>`;
-}
-
-/** 树状论证结构图：SVG 单线向下箭头 */
-function buildTreeDownSvg() {
-  const stroke = '#5A8573';
-  return `<svg class="cn-tree-svg is-down" viewBox="0 0 240 26" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M120 0 V20" fill="none" stroke="${stroke}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
-    <polygon points="115,19 125,19 120,26" fill="${stroke}"/>
-  </svg>`;
-}
-
-const LIUGUO_LAYER_PRESETS = [
-  {
-    core: '六国破灭非兵不利、战不善，弊在赂秦（赂秦而力亏 + 不赂者以赂者丧）。',
-    role: '举韩、魏、楚割地与不赂者失援双重事实立论，奠定全篇双线主轴。',
-    method: '「或曰……曰……」「盖……故曰……」设问驳谬 + 因果收束。',
-  },
-  {
-    core: '分论点一：赂秦而力亏，割地妥协必陷恶性循环。',
-    role: '对比秦所得与诸侯所亡（「百倍」），引古人「抱薪救火」设喻坐实。',
-    method: '「然则……」「故……」「至于……」「于是……」层递推演。',
-  },
-  {
-    core: '分论点二：不赂者以赂者丧，齐燕赵终因孤立失援或自毁良将而亡。',
-    role: '逐国例证齐附嬴、燕刺秦速祸、赵诛李牧，证明全局联动效应。',
-    method: '「何哉？」「是故……」「至……」「洎……」设问析因与时序转进。',
-  },
-  {
-    core: '借古讽今：以六国破亡故事警醒当朝统治者切勿为积威所劫。',
-    role: '「以赂秦之地封谋臣」假设反衬现实危机，将史论升华至现实讽谏。',
-    method: '「呜呼！」「悲夫！」「苟以……」叹词转入 + 假设归结。',
-  },
-];
 
 function parseHashQuery() {
   const raw = String(location.hash || '');
@@ -616,10 +558,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                       },
                       displayTitle
                     ),
-                    h('span', { className: 'qc-meta-pill is-green' }, model.shortLabel),
+                    h('span', { className: 'qc-meta-pill is-green' }, model?.shortLabel || '待归类'),
                     displaySource ? h('span', { className: 'muted', style: { fontSize: '12px' } }, displaySource) : null
                   ),
-                  h('div', { className: 'cn-lib-thread' }, `全篇脉络：${profile.thread}`)
+                  h('div', { className: 'cn-lib-thread' }, profile.thread ? `全篇脉络：${profile.thread}` : '全篇脉络：待精读梳理')
                 ),
                 h(
                   'button',
@@ -697,7 +639,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         `全部 (${enriched.length})`
       ),
       ...CLASSICAL_STRUCTURE_MODELS.map((m) => {
-        const cnt = enriched.filter((e) => e.model.key === m.key).length;
+        const cnt = enriched.filter((e) => e.model?.key === m.key).length;
         return h(
           'button',
           {
@@ -714,7 +656,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       })
     );
 
-    const visibleList = enriched.filter((e) => libraryModelFilter === 'all' || e.model.key === libraryModelFilter);
+    const visibleList = enriched.filter((e) => libraryModelFilter === 'all' || e.model?.key === libraryModelFilter);
 
     const renderCompareRow = ({ passage: p, profile, model, displayTitle, displaySource }) => {
       const checked = compareIds.has(p.id);
@@ -762,10 +704,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
               },
               displayTitle
             ),
-            h('span', { className: 'qc-meta-pill is-green' }, model.shortLabel),
+            h('span', { className: 'qc-meta-pill is-green' }, model?.shortLabel || '待归类'),
             displaySource ? h('span', { className: 'muted', style: { fontSize: '12px' } }, displaySource) : null
           ),
-          h('div', { className: 'cn-lib-thread' }, `全篇脉络：${profile.thread}`)
+          h('div', { className: 'cn-lib-thread' }, profile.thread ? `全篇脉络：${profile.thread}` : '全篇脉络：待精读梳理')
         ),
         h(
           'button',
@@ -793,7 +735,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       );
     } else {
       for (const m of CLASSICAL_STRUCTURE_MODELS) {
-        const groupItems = visibleList.filter((e) => e.model.key === m.key);
+        const groupItems = visibleList.filter((e) => e.model?.key === m.key);
         if (!groupItems.length) continue;
         listHost.appendChild(
           h(
@@ -806,6 +748,22 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
               h('span', { className: 'muted', style: { fontSize: '12px' } }, `${groupItems.length} 篇 · ${m.hint}`)
             ),
             h('div', { className: 'cn-lib-rows' }, ...groupItems.map(renderCompareRow))
+          )
+        );
+      }
+      const unclassified = visibleList.filter((e) => !e.model);
+      if (unclassified.length) {
+        listHost.appendChild(
+          h(
+            'section',
+            { className: 'card cn-lib-group-card' },
+            h(
+              'div',
+              { className: 'cn-lib-group-head' },
+              h('strong', null, '待归类体裁'),
+              h('span', { className: 'muted', style: { fontSize: '12px' } }, `${unclassified.length} 篇 · 尚未经过 AI / 免 API 精读定类`)
+            ),
+            h('div', { className: 'cn-lib-rows' }, ...unclassified.map(renderCompareRow))
           )
         );
       }
@@ -1093,10 +1051,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
 
     content.appendChild(thesisCard);
 
-    /* ---------- 视图 B：抽骨透视（左原文抽骨透视淡化卡片 + 右全篇论证结构图树状流程图 & 暖米底论证母模拆解） ---------- */
+    /* ---------- 视图 B：抽骨透视（左原文抽骨透视淡化卡片 + 右全篇真实语义有向图 argumentGraph） ---------- */
     if (studyMode === 'skeleton') {
       const flow = buildClassicalArgumentFlow(passage, proseLayers, layerAnalysesMap);
-      const { tree, archetypeSteps } = flow;
+      const aiLayers = Array.isArray(passage?.layers) ? passage.layers : [];
 
       // 左侧卡片：原文抽骨透视
       const dimmedProse = h(
@@ -1113,9 +1071,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           { className: 'cn-skel-para-list' },
           ...proseLayers.map((ly) => {
             const sents = annotateClassicalLayerSentences(ly.text, {
-              layerIndex: ly.layerIndex,
-              totalLayers: proseLayers.length,
-              passageTitle: passage.title,
+              annotations: aiLayers[ly.layerIndex]?.sentences || null,
             });
             return h(
               'div',
@@ -1148,135 +1104,111 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         )
       );
 
-      // 右侧主区（约 68% 宽）：可视化树状流程图（带 SVG 折线分叉与汇聚箭头）
-      const branchCount = Array.isArray(tree?.branches) ? tree.branches.length : 0;
-      const treeMain = h(
-        'div',
-        { className: 'cn-tree-main', 'data-testid': 'cn-flowchart-list' },
-        // 1. 顶部浅松绿填充节点：核心总论点
-        h(
-          'button',
-          {
-            type: 'button',
-            className: 'cn-tree-node is-root',
-            'data-testid': 'cn-tree-root',
-            dataset: { treeLayer: String(tree.root.layerIndex) },
-            onClick: () => focusParagraphLayer(tree.root.layerIndex),
-          },
-          h('span', { className: 'cn-tree-badge is-root' }, tree.root.badge),
-          h('strong', { className: 'cn-tree-title' }, tree.root.title),
-          tree.root.detail ? h('span', { className: 'cn-tree-detail' }, tree.root.detail) : null
-        ),
-        // 2. 分叉箭头 + 并列分论点卡片（内含论据要点小盒）
-        branchCount > 0
-          ? h('div', { className: 'cn-tree-connector', 'data-testid': 'cn-tree-fork', html: buildTreeForkSvg(branchCount) })
-          : null,
-        branchCount > 0
-          ? h(
-              'div',
-              {
-                className: `cn-tree-branches is-cols-${Math.min(3, branchCount)}`,
-                'data-testid': 'cn-tree-branches',
-              },
-              ...tree.branches.map((br) =>
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'cn-tree-branch-card',
-                    'data-testid': 'cn-tree-branch',
-                    dataset: { treeLayer: String(br.layerIndex) },
-                    onClick: () => focusParagraphLayer(br.layerIndex),
-                  },
-                  h('span', { className: 'cn-tree-badge is-branch' }, br.badge),
-                  h('strong', { className: 'cn-tree-branch-title' }, br.title),
-                  br.bullets && br.bullets.length
-                    ? h(
-                        'div',
-                        { className: 'cn-tree-ev-list' },
-                        ...br.bullets.map((b) => h('div', { className: 'cn-tree-ev-box' }, b))
-                      )
-                    : null
-                )
-              )
-            )
-          : null,
-        // 3. 汇聚箭头 + 中后段推演/过渡节点
-        h('div', {
-          className: 'cn-tree-connector',
-          'data-testid': 'cn-tree-converge',
-          html: branchCount > 0 ? buildTreeConvergeSvg(branchCount) : buildTreeDownSvg(),
-        }),
-        tree.transition
-          ? h(
-              'button',
-              {
-                type: 'button',
-                className: 'cn-tree-node is-transition',
-                'data-testid': 'cn-tree-transition',
-                dataset: { treeLayer: String(tree.transition.layerIndex) },
-                onClick: () => focusParagraphLayer(tree.transition.layerIndex),
-              },
-              h('span', { className: 'cn-tree-badge is-transition' }, tree.transition.badge),
-              h('strong', { className: 'cn-tree-title' }, tree.transition.title),
-              tree.transition.detail ? h('span', { className: 'cn-tree-detail' }, tree.transition.detail) : null
-            )
-          : null,
-        tree.transition
-          ? h('div', { className: 'cn-tree-connector', html: buildTreeDownSvg() })
-          : null,
-        // 4. 底部深框浅松绿强调节点：收束/卒章显志落脚点
-        h(
-          'button',
-          {
-            type: 'button',
-            className: 'cn-tree-node is-conclusion',
-            'data-testid': 'cn-tree-conclusion',
-            dataset: { treeLayer: String(tree.conclusion.layerIndex) },
-            onClick: () => focusParagraphLayer(tree.conclusion.layerIndex),
-          },
-          h('span', { className: 'cn-tree-badge is-conclusion' }, tree.conclusion.badge),
-          h('strong', { className: 'cn-tree-title' }, tree.conclusion.title),
-          tree.conclusion.detail ? h('span', { className: 'cn-tree-detail' }, tree.conclusion.detail) : null
-        )
-      );
+      const modelTitleLabel = flow.model?.shortLabel || '待归类体裁';
 
-      // 右侧竖栏（约 32% 宽）：暖米底卡片「论证母模拆解：{母模名}」
-      const archetypeSidebar = h(
-        'aside',
-        { className: 'cn-archetype-card', 'data-testid': 'cn-archetype-breakdown' },
-        h('h4', { className: 'cn-archetype-card-title' }, `论证母模拆解：${flow.model.shortLabel}`),
-        h(
-          'div',
-          { className: 'cn-archetype-steps' },
-          ...archetypeSteps.map((st) =>
+      // 右侧整卡：「全篇论证结构图」—— 严格读取 passage.argumentGraph 动态绘制真实语义有向图，绝不按段序画假树
+      let flowChartCard;
+      if (!flow.hasGraph || !flow.graphSvg) {
+        flowChartCard = h(
+          'section',
+          { className: 'cn-skel-card-panel cn-skel-chart', 'data-testid': 'cn-skeleton-view' },
+          h(
+            'header',
+            { className: 'cn-skel-panel-head cn-skel-chart-head' },
+            h('h3', { className: 'cn-skel-panel-title' }, `全篇论证结构图 · ${modelTitleLabel}`)
+          ),
+          h(
+            'div',
+            { className: 'card empty-card', 'data-testid': 'cn-skel-empty-state', style: { margin: '12px', boxShadow: 'none' } },
+            h('h4', { style: { marginBottom: '6px' } }, '暂未生成真实语义结构网图（argumentGraph）'),
+            h('p', { className: 'muted', style: { fontSize: '13px', lineHeight: 1.7 } }, '系统已彻底淘汰按段落顺序硬连的固定假树。点击右上角「录入篇目」使用 AI / 免 API 精读助手生成包含「因果 / 转折 / 递进 / 对比 / 并列 / 映衬 / 伏笔」真实语义边的有向图后，将在此动态绘制文脉关系网。'),
             h(
               'div',
-              { className: 'cn-archetype-step', 'data-testid': 'cn-archetype-step' },
-              h('div', { className: 'cn-archetype-step-head' }, h('strong', { className: 'cn-archetype-mark' }, st.mark), h('span', { className: 'cn-archetype-lbl' }, st.label)),
-              h('p', { className: 'cn-archetype-desc' }, st.desc)
+              { className: 'row', style: { gap: '8px', justifyContent: 'center', marginTop: '10px', flexWrap: 'wrap' } },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn-outline btn-sm',
+                  onClick: () => {
+                    studyMode = 'link';
+                    renderClassicalDetailView();
+                  },
+                },
+                '返回联动点亮'
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn-primary btn-sm',
+                  onClick: () => openStudyCapture('classical'),
+                },
+                '去跑 AI / 免 API 精读 →'
+              )
             )
           )
-        )
-      );
+        );
+      } else {
+        const dagHost = h('div', {
+          className: 'cn-dag-wrap',
+          'data-testid': 'cn-dag-wrap',
+          html: flow.graphSvg,
+          onClick: (e) => {
+            const nodeEl = e.target?.closest?.('[data-testid="cn-dag-node"]');
+            if (!nodeEl) return;
+            const lIdx = Number(nodeEl.dataset.layerIdx);
+            if (Number.isFinite(lIdx)) focusParagraphLayer(lIdx);
+          },
+        });
 
-      // 右侧整卡：「全篇论证结构图 · {当前论证母模名}」左右双区结构（68% / 32%）
-      const flowChartCard = h(
-        'section',
-        { className: 'cn-skel-card-panel cn-skel-chart', 'data-testid': 'cn-skeleton-view' },
-        h(
-          'header',
-          { className: 'cn-skel-panel-head cn-skel-chart-head' },
-          h('h3', { className: 'cn-skel-panel-title' }, `全篇论证结构图 · ${flow.model.shortLabel}`)
-        ),
-        h('div', { className: 'cn-skel-right-body' }, treeMain, archetypeSidebar)
-      );
+        const relLegend = h(
+          'div',
+          { className: 'cn-dag-legend' },
+          h('span', { className: 'muted', style: { fontSize: '11.5px' } }, '点击节点可定位左文对应段落 · 语义边：'),
+          ...CLASSICAL_GRAPH_RELATIONS.map((rel) => h('span', { className: 'cn-dag-rel-tag' }, rel))
+        );
+
+        const summarySidebar = h(
+          'aside',
+          { className: 'cn-archetype-card', 'data-testid': 'cn-archetype-breakdown' },
+          h('h4', { className: 'cn-archetype-card-title' }, `体裁与推进链 · ${modelTitleLabel}`),
+          passage.summary
+            ? h('p', { className: 'cn-archetype-desc', style: { marginBottom: '10px', fontWeight: '600', color: 'var(--ink)' } }, passage.summary)
+            : null,
+          flow.flowChain.length
+            ? h(
+                'div',
+                { className: 'cn-archetype-steps' },
+                ...flow.flowChain.map((step, i) =>
+                  h(
+                    'div',
+                    { className: 'cn-archetype-step', 'data-testid': 'cn-flow-step' },
+                    h('div', { className: 'cn-archetype-step-head' }, h('strong', { className: 'cn-archetype-mark' }, `【${i + 1}】`), h('span', { className: 'cn-archetype-lbl' }, step))
+                  )
+                )
+              )
+            : h('p', { className: 'muted', style: { fontSize: '12.5px', lineHeight: 1.65 } }, flow.model?.hint || '共包含真实语义节点与有向关系边。')
+        );
+
+        flowChartCard = h(
+          'section',
+          { className: 'cn-skel-card-panel cn-skel-chart', 'data-testid': 'cn-skeleton-view' },
+          h(
+            'header',
+            { className: 'cn-skel-panel-head cn-skel-chart-head' },
+            h('h3', { className: 'cn-skel-panel-title' }, `全篇论证结构图 · ${modelTitleLabel}`)
+          ),
+          h('div', { className: 'cn-skel-right-body' }, h('div', { className: 'cn-tree-main' }, dagHost, relLegend), summarySidebar)
+        );
+      }
 
       content.appendChild(h('div', { className: 'cn-skel-split', 'data-testid': 'cn-skel-split' }, dimmedProse, flowChartCard));
     } else {
-      /* ---------- 视图 A：联动点亮（逐段左右齐平 52%/48% + 三色语义底纹小标签 + 右侧三栏结构卡双向聚焦） ---------- */
+      /* ---------- 视图 A：联动点亮（逐段左右齐平 52%/48% + 三色语义底纹 + 右侧弹性结构卡） ---------- */
       const readingWrap = h('div', { className: 'cn-para-stack cn-link-sheet cn-reading-grid-host', 'data-testid': 'cn-reading-grid' });
       const currentLayerTexts = proseLayers.map((l) => l.text);
+      const aiLayers = Array.isArray(passage?.layers) ? passage.layers : [];
 
       if (customLayers) {
         readingWrap.appendChild(
@@ -1304,15 +1236,18 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         }
 
         const lIdx = blk.layerIndex;
+        const aiLayer = aiLayers[lIdx] || null;
         const sents = annotateClassicalLayerSentences(blk.text, {
-          layerIndex: lIdx,
-          totalLayers: proseLayers.length,
-          passageTitle: passage.title,
+          annotations: aiLayer?.sentences || null,
         });
         const savedAn = layerAnalysesMap[`${passage.id}#l${lIdx}`] || null;
-        const presetAn = isLiuguo ? LIUGUO_LAYER_PRESETS[lIdx] || null : null;
+        const presetAn = aiLayer
+          ? { core: aiLayer.core || '', method: aiLayer.sentenceLogic || '', role: aiLayer.hooks || '' }
+          : null;
         const an = deriveLayerStructureAnalysis(blk.text, lIdx, proseLayers.length, presetAn, savedAn);
-        const paraTitle = deriveClassicalParagraphTitle(blk.text, lIdx, proseLayers.length, passage);
+        const paraTitle = aiLayer?.title
+          ? `第${lIdx + 1}段 · ${aiLayer.title}`
+          : deriveClassicalParagraphTitle(blk.text, lIdx, proseLayers.length, passage);
         const isLinked = activeLayerIdx === lIdx;
 
         // 左栏（约 52%）：带「第N段」段号列 + 三色语义底纹 + 句尾小标签（严禁任何红色实词下划线）
@@ -1451,13 +1386,45 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
               h('span', { className: 'cn-row-text' }, text)
             );
 
-          analysisBody = h(
-            'div',
-            { className: 'cn-bone-rows', 'data-testid': 'cn-layer-analysis' },
-            makeBoneRow({ roleKey: 'thesis', pillCls: 'is-thesis', pillText: '分论点', text: an.core }),
-            makeBoneRow({ roleKey: 'evidence', pillCls: 'is-evidence', pillText: '论证 / 论据', ariaLabel: '论证论据', text: an.role }),
-            makeBoneRow({ roleKey: 'hinge', pillCls: 'is-hinge', pillText: '逻辑枢纽', text: an.method })
-          );
+          // V2.0 弹性渲染：当携带结构化 AI 精读层（aiLayer）时，hooks 或 pitfalls 为空/null 直接隐藏，绝不留空壳占位框；
+          // 兼容旧文言存档与手填分析不报错。
+          if (aiLayer && !savedAn) {
+            const elasticRows = [];
+            if (aiLayer.core) {
+              elasticRows.push(makeBoneRow({ roleKey: 'thesis', pillCls: 'is-thesis', pillText: '本层核心', ariaLabel: '分论点', text: aiLayer.core }));
+            }
+            if (aiLayer.sentenceLogic) {
+              elasticRows.push(makeBoneRow({ roleKey: 'hinge', pillCls: 'is-hinge', pillText: '句间咬合', ariaLabel: '逻辑枢纽', text: aiLayer.sentenceLogic }));
+            }
+            if (aiLayer.hooks) {
+              elasticRows.push(makeBoneRow({ roleKey: 'evidence', pillCls: 'is-evidence', pillText: '前后钩子', ariaLabel: '论证论据', text: aiLayer.hooks }));
+            }
+            if (aiLayer.pitfalls) {
+              elasticRows.push(
+                h(
+                  'div',
+                  { className: 'cn-bone-row-btn cn-bone-pitfall', 'data-testid': 'cn-layer-pitfall' },
+                  h('span', { className: 'cn-row-pill is-pitfall' }, '排雷'),
+                  h('span', { className: 'cn-row-text' }, aiLayer.pitfalls)
+                )
+              );
+            }
+            analysisBody = h(
+              'div',
+              { className: 'cn-bone-rows', 'data-testid': 'cn-layer-analysis' },
+              ...(elasticRows.length
+                ? elasticRows
+                : [h('div', { className: 'muted', style: { fontSize: '12.5px' } }, '暂未标注（点右上角「编辑」补充）')])
+            );
+          } else {
+            analysisBody = h(
+              'div',
+              { className: 'cn-bone-rows', 'data-testid': 'cn-layer-analysis' },
+              makeBoneRow({ roleKey: 'thesis', pillCls: 'is-thesis', pillText: '分论点', text: an.core || '暂未标注（点右上角「编辑」或触发精读补全）' }),
+              makeBoneRow({ roleKey: 'evidence', pillCls: 'is-evidence', pillText: '论证 / 论据', ariaLabel: '论证论据', text: an.role || '暂未标注' }),
+              makeBoneRow({ roleKey: 'hinge', pillCls: 'is-hinge', pillText: '逻辑枢纽', text: an.method || '暂未标注' })
+            );
+          }
         }
 
         const layerTools = h(
@@ -1588,7 +1555,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
               onClick: () => {
                 if (pendingPts.length) openBlindModal(pendingPts, { practiceOnly: false });
                 else if (pts.length) openBlindModal(pts, { practiceOnly: true });
-                else toast('请先点「跳过自检，直接入 4 轮」自动提取本篇核心考点', 'info');
+                else toast('本篇暂未收录核心考点，请通过「录入篇目」使用 AI / 免 API 助手或手动补充考点', 'info', 3600);
               },
             },
             '当天快刷'
@@ -1618,9 +1585,13 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                   'data-testid': 'cn-blind-skip-all',
                   onClick: async () => {
                     const res = await enrollPassageDirectToFourRound(passage, pts);
+                    if (!res.ok) {
+                      toast('本篇尚无真实收录的核心考点，请先通过 AI / 免 API 助手或手动录入考点', 'info', 3600);
+                      return;
+                    }
                     bus.emit('db:classical-changed');
                     bus.emit('ledger:changed');
-                    toast(res.autoCreated > 0 ? `已自动提取 ${res.autoCreated} 个核心考点并排入 4 轮记忆轨` : `已将 ${res.count} 个考点排入 4 轮记忆轨`, 'ok');
+                    toast(`已将 ${res.count} 个考点排入 4 轮记忆轨`, 'ok');
                     await renderClassicalDetailView();
                   },
                 },
@@ -1741,21 +1712,133 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     const addAnnotationFromSelection = (quote, kind) => {
       const clean = String(quote || '').trim();
       if (clean.length < 4) { toast('请用鼠标拖选至少 4 个字的句子', 'info'); return; }
-      if (essay.annotations.some((a) => a.quote === clean)) { toast('该句已被标注', 'info'); return; }
-      const newAnn = {
+      if ((essay.annotations || []).some((a) => a.quote === clean)) { toast('该句已被标注', 'info'); return; }
+      const newAnn = normalizeModernAnnotation({
         id: `mann-${Date.now().toString(36)}`,
         quote: clean,
-        kind: kind === 'anomaly' ? 'anomaly' : 'gem',
+        kind: kind === 'gem' ? 'gem' : 'anomaly',
+        source: 'user',
         anomalyCode: '',
         plainRewrite: '',
+        lossContrast: '',
+        naming: '',
+        threeCriteriaCheck: { nearMetaphor: '', lossIfRemoved: '', threeLayers: '' },
         comment: '',
         createdAt: Date.now(),
-      };
+      });
       pendingSelectionQuote = '';
       activeAnnId = newAnn.id;
       editingAnnId = newAnn.id;
-      saveEssayAndRender({ ...essay, annotations: [...essay.annotations, newAnn] });
-      toast(`已标为「${kind === 'anomaly' ? '反常识' : '妙句'}」，右侧可补充平话还原与注解`, 'ok');
+      saveEssayAndRender({ ...essay, annotations: [...(essay.annotations || []), newAnn] });
+      toast('已划句自标，请在右侧完成「R1~R9 归类 + 替换平话 → 对比损失 → 命名」', 'ok');
+    };
+
+    const applyModernScreenResult = (rawJsonText) => {
+      const parsed = parseModernScreenJson(rawJsonText);
+      if (!parsed.ok) {
+        toast(parsed.error || '现代文 JSON 解析失败', 'err');
+        return 0;
+      }
+      const { theme, emotionSpectrum, annotations: aiAnns, clicheWarnings } = parsed.data;
+      let added = 0;
+      const nextAnns = [...(essay.annotations || [])];
+      for (const sg of aiAnns) {
+        const q = String(sg?.quote || '').trim();
+        if (!q || nextAnns.some((a) => a.quote === q)) continue;
+        nextAnns.push(normalizeModernAnnotation({ ...sg, source: 'ai' }, Date.now(), added));
+        added += 1;
+      }
+      const nextEssay = {
+        ...essay,
+        theme: theme || essay.theme || null,
+        emotionSpectrum: emotionSpectrum || essay.emotionSpectrum || null,
+        annotations: nextAnns,
+      };
+      const metaChanged = Boolean(theme || emotionSpectrum);
+      if (added > 0 || metaChanged) {
+        saveEssayAndRender(nextEssay);
+        const cov = computeModernBlindCoverage(nextAnns);
+        const covHint = cov.userCount > 0 && cov.coveragePct !== null
+          ? `（盲读自划命中率 ${cov.matchedCount}/${cov.aiCount} = ${cov.coveragePct}%）`
+          : '';
+        const clicheHint = clicheWarnings?.length ? ` · 提示：检测到空壳套话「${clicheWarnings.slice(0, 3).join('、')}」，建议手动替换为实质分析` : '';
+        toast(`已导入 ${added} 处结构化细读批注${metaChanged ? '与母题/情感色谱' : ''}${covHint}${clicheHint}`, 'ok', 4200);
+      } else {
+        toast('未检测到新的有效候选句，请检查原句是否重复或直接鼠标划句自标', 'info');
+      }
+      return added;
+    };
+
+    const openModernNoApiAssistant = (reasonText = '') => {
+      const promptText = buildModernPreScreenPrompt(essay.rawText);
+      const pasteTa = h('textarea', {
+        className: 'textarea',
+        rows: 7,
+        'data-testid': 'cn-mod-noapi-paste',
+        placeholder: '将外部 AI（豆包 / Kimi / DeepSeek / ChatGPT）返回的现代文精读 JSON（对象或数组）粘贴到此处…',
+      });
+      const body = h(
+        'div',
+        { className: 'stack', style: { gap: '10px' } },
+        reasonText ? h('div', { className: 'muted', style: { fontSize: '12.5px' } }, reasonText) : null,
+        h(
+          'div',
+          { className: 'row-between', style: { gap: '8px', flexWrap: 'wrap' } },
+          h('strong', { style: { fontSize: '13px' } }, '第 1 步：复制专属「九类反常 + 孙绍振三步法」提示词发给外部 AI'),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-outline btn-sm',
+              'data-testid': 'cn-mod-noapi-copy',
+              onClick: async () => {
+                try {
+                  await navigator.clipboard.writeText(promptText);
+                  toast('已复制现代文精读提示词，发给任意外部 AI 后把 JSON 粘回下方即可', 'ok');
+                } catch {
+                  toast('复制失败，请手动全选下方提示词复制', 'info');
+                }
+              },
+            },
+            '一键复制提示词'
+          )
+        ),
+        h('textarea', { className: 'textarea', rows: 4, readOnly: true, value: promptText, style: { fontSize: '12px', opacity: '0.88' } }),
+        h('strong', { style: { fontSize: '13px' } }, '第 2 步：粘贴外部 AI 返回的 JSON 并回填母题、情感色谱与细读卡'),
+        pasteTa
+      );
+      const dlg = openModal({
+        title: '免 API 现代文筛选助手',
+        body,
+        footer: h(
+          'div',
+          { className: 'row', style: { justifyContent: 'flex-end', gap: '8px' } },
+          h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => dlg.close() }, '取消'),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-primary btn-sm',
+              'data-testid': 'cn-mod-noapi-apply',
+              onClick: () => {
+                const raw = String(pasteTa.value || '').trim();
+                if (!raw) {
+                  toast('请先粘贴外部 AI 返回的 JSON', 'info');
+                  return;
+                }
+                const res = parseModernScreenJson(raw);
+                if (!res.ok) {
+                  toast(res.error || 'JSON 解析失败', 'err');
+                  return;
+                }
+                applyModernScreenResult(raw);
+                dlg.close();
+              },
+            },
+            '解析并回填细读卡'
+          )
+        ),
+      });
     };
 
     const aiScreenBtn = h(
@@ -1765,62 +1848,55 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         className: 'btn btn-soft btn-sm cn-u-act-btn',
         'data-testid': 'cn-mod-prescreen-btn',
         onClick: async () => {
-          let suggestions = [];
-          if (settings.hasApiKey()) {
-            aiScreenBtn.disabled = true;
-            aiScreenBtn.textContent = 'AI 筛选中…';
-            try {
-              const res = await callGemini({
-                contents: [{ role: 'user', parts: [{ text: buildModernPreScreenPrompt(essay.rawText) }] }],
-                responseMimeType: 'application/json',
-                temperature: 0.3,
-              });
-              if (res.ok) {
-                const rawJson = String(res.raw || '').replace(/```json|```/gi, '').trim();
-                const arr = JSON.parse(rawJson);
-                if (Array.isArray(arr)) suggestions = arr;
-              }
-            } catch { /* fallback local */ } finally {
-              aiScreenBtn.disabled = false;
-              aiScreenBtn.textContent = 'AI 筛选';
-            }
+          if (!settings.hasApiKey()) {
+            toast('未配置 API Key，已为你打开「免 API 现代文筛选助手」（不再本地正则硬凑）', 'info', 3600);
+            openModernNoApiAssistant('当前未配置内置 API Key，严禁本地正则假初筛；请复制提示词给外部 AI 后粘贴回填。');
+            return;
           }
-          if (!suggestions.length) suggestions = suggestModernHighlightsLocal(essay.rawText, 3);
-          let added = 0;
-          const nextAnns = [...essay.annotations];
-          for (const sg of suggestions) {
-            const q = String(sg?.quote || '').trim();
-            if (!q || nextAnns.some((a) => a.quote === q)) continue;
-            nextAnns.push({
-              id: `mann-${Date.now().toString(36)}-${added + 1}`,
-              quote: q,
-              kind: sg.kind === 'anomaly' ? 'anomaly' : 'gem',
-              anomalyCode: sg.anomalyCode || '',
-              plainRewrite: sg.plainRewrite || '',
-              comment: sg.comment || '',
-              createdAt: Date.now(),
+          aiScreenBtn.disabled = true;
+          aiScreenBtn.textContent = 'AI 筛选中…';
+          try {
+            const res = await callGemini({
+              contents: [{ role: 'user', parts: [{ text: buildModernPreScreenPrompt(essay.rawText) }] }],
+              responseMimeType: 'application/json',
+              temperature: 0.3,
             });
-            added += 1;
-          }
-          if (added > 0) {
-            saveEssayAndRender({ ...essay, annotations: nextAnns });
-            toast(`已初筛并高亮 ${added} 处反常识 / 妙句`, 'ok');
-          } else {
-            toast('当前文章候选妙句已全部标注，可直接鼠标划句自标', 'info');
+            if (!res.ok) throw new Error(res.error || 'AI 筛选请求失败');
+            const parsed = parseModernScreenJson(res.raw);
+            if (!parsed.ok) throw new Error(parsed.error || 'AI 未返回有效结构化批注');
+            applyModernScreenResult(res.raw);
+          } catch (err) {
+            toast(`${err?.message || 'AI 筛选失败'}，已切换至「免 API 助手」`, 'err', 3800);
+            openModernNoApiAssistant(`AI 调用未成功（${err?.message || '请检查网络或配额'}），可使用下方免 API 助手完成真实精读筛选。`);
+          } finally {
+            aiScreenBtn.disabled = false;
+            aiScreenBtn.textContent = 'AI 筛选';
           }
         },
       },
       'AI 筛选'
     );
 
-    // 录入入口已统一收口到顶栏唯一「录入篇目」按钮；此处仅保留当前全文的 AI 初筛（内容分析，非录入入口）
+    const noApiModBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn btn-outline btn-sm cn-u-act-btn',
+        'data-testid': 'cn-mod-noapi-open-btn',
+        onClick: () => openModernNoApiAssistant('可先自己「盲读划句」，再通过外部 AI 跑一遍对比命中覆盖率。'),
+      },
+      '免 API 精读助手'
+    );
+
+    // 录入入口已统一收口到顶栏唯一「录入篇目」按钮；此处保留当前全文的 AI/免 API 细读分析
     const modTopBar = h(
       'div',
       { className: 'cn-mod-toolbar', 'data-testid': 'cn-mod-toolbar' },
       h(
         'div',
         { className: 'cn-unified-actions', role: 'group', 'aria-label': '当前篇目内容分析' },
-        aiScreenBtn
+        aiScreenBtn,
+        noApiModBtn
       ),
       h(
         'div',
@@ -1828,6 +1904,82 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         h('button', { type: 'button', role: 'tab', className: `cn-mode-btn${!modernBlindMode ? ' is-on' : ''}`, 'aria-selected': String(!modernBlindMode), onClick: () => { modernBlindMode = false; blindRevealedAnnIds = new Set(); activeAnnId = ''; renderModernView(); } }, '全显注解'),
         h('button', { type: 'button', role: 'tab', className: `cn-mode-btn${modernBlindMode ? ' is-on' : ''}`, 'aria-selected': String(modernBlindMode), onClick: () => { modernBlindMode = true; blindRevealedAnnIds = new Set(); activeAnnId = ''; editingAnnId = ''; renderModernView(); } }, '盲读找句')
       )
+    );
+
+    // 顶部「母题判定 + 情感色谱预警」（9 大母题 + 禁忌提示，如禁答热爱自然）
+    const curTheme = normalizeModernThemeMeta(essay.theme);
+    const curEmotion = essay.emotionSpectrum && typeof essay.emotionSpectrum === 'object' ? essay.emotionSpectrum : null;
+    const themeSel = h(
+      'select',
+      {
+        className: 'select cn-mod-meta-sel',
+        'data-testid': 'cn-mod-theme-select',
+        'aria-label': '母题判定',
+        onChange: () => {
+          const picked = MODERN_THEMES.find((t) => t.id === themeSel.value) || null;
+          saveEssayAndRender({
+            ...essay,
+            theme: picked ? { id: picked.id, name: picked.name, coreTension: picked.coreTension } : null,
+          });
+        },
+      },
+      h('option', { value: '', selected: !curTheme?.id }, '待判定 9 大母题…'),
+      ...MODERN_THEMES.map((t) => h('option', { value: t.id, selected: curTheme?.id === t.id }, `${t.name}（${t.coreTension}）`))
+    );
+    const emotionAxisSel = h(
+      'select',
+      {
+        className: 'select cn-mod-meta-sel',
+        'data-testid': 'cn-mod-emotion-select',
+        'aria-label': '情感色谱轴',
+        onChange: () => {
+          const picked = EMOTION_SPECTRUM.find((e) => e.axis === emotionAxisSel.value) || null;
+          saveEssayAndRender({
+            ...essay,
+            emotionSpectrum: picked
+              ? {
+                  axis: picked.axis,
+                  shade: curEmotion?.shade || picked.shades.slice(0, 2).join(' / '),
+                  warning: picked.warning || curEmotion?.warning || '',
+                }
+              : null,
+          });
+        },
+      },
+      h('option', { value: '', selected: !curEmotion?.axis }, '待判定情感色谱…'),
+      ...EMOTION_SPECTRUM.map((e) => h('option', { value: e.axis, selected: curEmotion?.axis === e.axis }, `${e.axis}：${e.shades.join(' / ')}`))
+    );
+    const activeWarning = getEmotionWarningForTheme(curTheme, curEmotion?.warning);
+    const themeEmotionBanner = h(
+      'section',
+      { className: 'cn-mod-theme-banner', 'data-testid': 'cn-mod-theme-banner' },
+      h(
+        'div',
+        { className: 'cn-mod-theme-top' },
+        h('div', { className: 'cn-mod-theme-field' }, h('span', { className: 'cn-mod-meta-lbl' }, '母题判定'), themeSel),
+        h('div', { className: 'cn-mod-theme-field' }, h('span', { className: 'cn-mod-meta-lbl' }, '情感色谱'), emotionAxisSel)
+      ),
+      curEmotion?.shade
+        ? h('div', { className: 'cn-mod-shade-line' }, `精准情调落点：${curEmotion.axis ? `${curEmotion.axis} · ` : ''}${curEmotion.shade}`)
+        : null,
+      h('div', { className: 'cn-mod-theme-warn', 'data-testid': 'cn-mod-theme-warn' }, `⚠ ${activeWarning}`)
+    );
+
+    // 盲读先划句 → 对照 AI 复盘覆盖率条（保留纯阅读层训练流，不提前灌输考场套路模板）
+    const covStat = computeModernBlindCoverage(essay.annotations || []);
+    const coverageBar = h(
+      'div',
+      { className: 'cn-mod-coverage-bar', 'data-testid': 'cn-mod-coverage-bar' },
+      h('span', { className: 'cn-mod-cov-step' }, `① 盲读自划：${covStat.userCount} 处`),
+      h('span', { className: 'cn-mod-cov-sep' }, '→'),
+      h('span', { className: 'cn-mod-cov-step' }, `② AI 筛出：${covStat.aiCount} 处`),
+      covStat.coveragePct !== null
+        ? h(
+            'span',
+            { className: 'cn-mod-cov-badge' },
+            `复盘命中覆盖率：${covStat.matchedCount}/${covStat.aiCount}（${covStat.coveragePct}%）`
+          )
+        : h('span', { className: 'muted', style: { fontSize: '12px' } }, '建议先在左侧原文独立划出陌生/反常句，再点「AI 筛选 / 免 API 精读助手」对照核验覆盖率')
     );
 
     const selBarHost = h('div', { className: 'cn-mod-sel-host' });
@@ -1842,8 +1994,8 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           h(
             'div',
             { className: 'row', style: { gap: '6px' } },
-            h('button', { type: 'button', className: 'btn btn-primary btn-sm', onClick: () => addAnnotationFromSelection(pendingSelectionQuote, 'anomaly') }, '标为「反常识」'),
-            h('button', { type: 'button', className: 'btn btn-soft btn-sm', onClick: () => addAnnotationFromSelection(pendingSelectionQuote, 'gem') }, '标为「妙句」'),
+            h('button', { type: 'button', className: 'btn btn-primary btn-sm', onClick: () => addAnnotationFromSelection(pendingSelectionQuote, 'anomaly') }, '+ 记为语言反常句'),
+            h('button', { type: 'button', className: 'btn btn-soft btn-sm', onClick: () => addAnnotationFromSelection(pendingSelectionQuote, 'gem') }, '+ 记为高价值妙句'),
             h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => { pendingSelectionQuote = ''; renderSelActionBar(); } }, '取消')
           )
         )
@@ -1855,16 +2007,26 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       ? essay.paragraphs
       : String(essay.rawText || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
 
-    const buildModernAnnCard = (ann) => {
+    const buildModernAnnCard = (rawAnn) => {
+      const ann = normalizeModernAnnotation(rawAnn);
       const annIdx = (essay.annotations || []).findIndex((x) => x.id === ann.id) + 1;
       const isRevealed = !modernBlindMode || blindRevealedAnnIds.has(ann.id);
+      const anomObj = READING_ANOMALIES.find((a) => a.code === ann.anomalyCode) || null;
       const kindPill = h(
         'span',
         { className: `cn-mod-pill${ann.kind === 'anomaly' ? ' is-amber' : ' is-green'}` },
-        ann.kind === 'anomaly' ? '反常识' : '妙句'
+        anomObj ? `${anomObj.code} · ${anomObj.name}` : (ann.kind === 'anomaly' ? '语言反常（待归类）' : '妙句（待归类）')
+      );
+      const highValPill = ann.isHighValue
+        ? h('span', { className: 'cn-mod-high-val', 'data-testid': 'cn-mod-high-value' }, '★ 高价值妙句 / 命题偏好')
+        : null;
+      const srcPill = h(
+        'span',
+        { className: `cn-mod-src-tag${ann.source === 'ai' ? ' is-ai' : ''}` },
+        ann.source === 'ai' ? 'AI' : '自划'
       );
 
-      // 盲读未揭晓：整卡只保留序号、类型胶囊与轻提示，原句/平话/注解/归类全部不渲染
+      // 盲读未揭晓：整卡只保留序号、类型胶囊与轻提示，原句/平话/对比损失/命名/三判据全部不渲染
       if (!isRevealed) {
         return h(
           'article',
@@ -1897,16 +2059,31 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
 
       let bodyBlock;
       if (isEdit) {
-        const kindSel = h('select', { className: 'select' }, h('option', { value: 'anomaly', selected: ann.kind === 'anomaly' }, '反常识'), h('option', { value: 'gem', selected: ann.kind === 'gem' }, '妙句'));
-        const anomSel = h('select', { className: 'select' }, h('option', { value: '' }, '可选：归类 9 大语言反常'), ...READING_ANOMALIES.map((a) => h('option', { value: a.code, selected: ann.anomalyCode === a.code }, `${a.code} · ${a.name}`)));
-        const plainIn = h('textarea', { className: 'textarea', rows: 2, placeholder: '刻意改写成平白大白话，体会表达落差…' }, ann.plainRewrite || '');
-        const commentIn = h('textarea', { className: 'textarea', rows: 3, placeholder: '写下原文妙在何处、平话替换丢失了什么…' }, ann.comment || '');
+        const anomSel = h(
+          'select',
+          { className: 'select', 'data-testid': 'cn-mod-edit-anom' },
+          h('option', { value: '' }, '选择 9 大语言反常（R1~R9）'),
+          ...READING_ANOMALIES.map((a) => h('option', { value: a.code, selected: ann.anomalyCode === a.code }, `${a.code} · ${a.name}`))
+        );
+        const plainIn = h('textarea', { className: 'textarea', rows: 2, placeholder: '还原法① 替换：普通人会怎么平白地说这句？' }, ann.plainRewrite || '');
+        const lossIn = h('textarea', { className: 'textarea', rows: 2, placeholder: '还原法② 对比：换成平话后具体损失了什么？（清点成分 / 承认矛盾 / 全篇比例）' }, ann.lossContrast || ann.comment || '');
+        const namingIn = h('input', { type: 'text', className: 'input', value: ann.naming || '', placeholder: '还原法③ 命名：给损失起名（术语作为结果，而非起点）' });
+        const cNearIn = h('input', { type: 'text', className: 'input', value: ann.threeCriteriaCheck?.nearMetaphor || '', placeholder: '判据1 · 就近取譬：比喻/意象是否来自当下真实场景？（不满足留空）' });
+        const cLossIn = h('input', { type: 'text', className: 'input', value: ann.threeCriteriaCheck?.lossIfRemoved || '', placeholder: '判据2 · 拿掉有损失：删去后情绪/逻辑/画面是否断裂？（不满足留空）' });
+        const cThreeIn = h('input', { type: 'text', className: 'input', value: ann.threeCriteriaCheck?.threeLayers || '', placeholder: '判据3 · 三层不重复：字面 / 心理 / 主旨三层各自推进？（不满足留空）' });
         bodyBlock = h(
           'div',
           { className: 'stack', style: { gap: '8px' } },
-          h('div', { className: 'qc-row-2' }, kindSel, anomSel),
-          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '【平话还原】'), plainIn),
-          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '【精读注解】'), commentIn),
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '语言反常类型（R1~R9）'), anomSel),
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '① 替换平话（还原法第一步）'), plainIn),
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '② 对比损失（还原法第二步）'), lossIn),
+          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '③ 命名（还原法第三步）'), namingIn),
+          h('div', { className: 'cn-mod-criteria-edit stack', style: { gap: '6px' } },
+            h('span', { className: 'field-label' }, '好反常三判据自检（满足 ≥2 项自动标为 ★ 高价值妙句 / 命题偏好）'),
+            cNearIn,
+            cLossIn,
+            cThreeIn
+          ),
           h(
             'div',
             { className: 'row', style: { justifyContent: 'flex-end', gap: '6px' } },
@@ -1917,39 +2094,71 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                 type: 'button',
                 className: 'btn btn-primary btn-sm',
                 onClick: () => {
-                  const updatedAnn = { ...ann, kind: kindSel.value === 'anomaly' ? 'anomaly' : 'gem', anomalyCode: anomSel.value, plainRewrite: plainIn.value.trim(), comment: commentIn.value.trim() };
+                  const updatedAnn = normalizeModernAnnotation({
+                    ...ann,
+                    anomalyCode: anomSel.value,
+                    plainRewrite: plainIn.value.trim(),
+                    lossContrast: lossIn.value.trim(),
+                    naming: namingIn.value.trim(),
+                    comment: lossIn.value.trim(),
+                    threeCriteriaCheck: {
+                      nearMetaphor: cNearIn.value.trim(),
+                      lossIfRemoved: cLossIn.value.trim(),
+                      threeLayers: cThreeIn.value.trim(),
+                    },
+                  });
                   editingAnnId = '';
-                  saveEssayAndRender({ ...essay, annotations: essay.annotations.map((x) => (x.id === ann.id ? updatedAnn : x)) });
-                  toast('已保存现代文精读批注', 'ok');
+                  saveEssayAndRender({ ...essay, annotations: (essay.annotations || []).map((x) => (x.id === ann.id ? updatedAnn : x)) });
+                  toast('已保存现代文结构化细读卡', 'ok');
                 },
               },
-              '保存批注'
+              '保存细读卡'
             )
           )
         );
       } else {
-        const anomObj = READING_ANOMALIES.find((a) => a.code === ann.anomalyCode);
+        const criteriaRows = [
+          ann.threeCriteriaCheck?.nearMetaphor ? { k: '就近取譬', v: ann.threeCriteriaCheck.nearMetaphor } : null,
+          ann.threeCriteriaCheck?.lossIfRemoved ? { k: '拿掉有损失', v: ann.threeCriteriaCheck.lossIfRemoved } : null,
+          ann.threeCriteriaCheck?.threeLayers ? { k: '三层不重复', v: ann.threeCriteriaCheck.threeLayers } : null,
+        ].filter(Boolean);
         bodyBlock = h(
           'div',
           { className: 'cn-mod-card-body' },
           h('div', { className: 'cn-mod-card-quote' }, `「${ann.quote}」`),
-          h('div', { className: 'cn-mod-note-row' }, h('span', { className: 'cn-mod-note-lbl' }, '【平话还原】'), h('span', null, ann.plainRewrite || '待补充平话对照')),
-          h('div', { className: 'cn-mod-note-row' }, h('span', { className: 'cn-mod-note-lbl' }, '【精读注解】'), h('span', null, ann.comment || '待写下对比损失与语言质感分析')),
-          anomObj ? h('div', { className: 'cn-mod-anom-line' }, `语言反常归类：${anomObj.code} · ${anomObj.name}`) : null
+          h(
+            'div',
+            { className: 'cn-mod-3step', 'data-testid': 'cn-mod-3step' },
+            h('div', { className: 'cn-mod-note-row' }, h('span', { className: 'cn-mod-note-lbl' }, '① 替换平话'), h('span', null, ann.plainRewrite || '待写下普通人的平白说法')),
+            h('div', { className: 'cn-mod-note-row' }, h('span', { className: 'cn-mod-note-lbl' }, '② 对比损失'), h('span', null, ann.lossContrast || ann.comment || '待写下替换后损失的具体成分与张力')),
+            ann.naming
+              ? h('div', { className: 'cn-mod-note-row' }, h('span', { className: 'cn-mod-note-lbl' }, '③ 命名落点'), h('span', { className: 'cn-mod-naming-val' }, ann.naming))
+              : null
+          ),
+          criteriaRows.length
+            ? h(
+                'div',
+                { className: 'cn-mod-criteria', 'data-testid': 'cn-mod-criteria' },
+                h('div', { className: 'cn-mod-criteria-title' }, '好反常三判据检验'),
+                ...criteriaRows.map((c) =>
+                  h('div', { className: 'cn-mod-criteria-row' }, h('span', { className: 'cn-mod-criteria-k' }, `✓ ${c.k}`), h('span', null, c.v))
+                )
+              )
+            : null
         );
       }
 
       return h(
         'article',
         {
-          className: `cn-mod-card${isAct ? ' is-active' : ''}`,
+          className: `cn-mod-card${isAct ? ' is-active' : ''}${ann.isHighValue ? ' is-high-value' : ''}`,
           'data-testid': 'cn-mod-ann-card',
           onClick: () => { if (!isEdit && activeAnnId !== ann.id) { activeAnnId = ann.id; renderModernView(); } },
         },
         h(
           'div',
           { className: 'cn-mod-card-head' },
-          kindPill,
+          h('div', { className: 'row', style: { gap: '6px', flexWrap: 'wrap', alignItems: 'center' } }, kindPill, highValPill, srcPill),
           h(
             'div',
             { className: 'row', style: { gap: '4px' } },
@@ -1971,7 +2180,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                 )
               : null,
             h('button', { type: 'button', className: 'cn-mini-action', onClick: (e) => { e.stopPropagation(); editingAnnId = isEdit ? '' : ann.id; renderModernView(); } }, isEdit ? '收起' : '编辑'),
-            h('button', { type: 'button', className: 'cn-mini-action', onClick: (e) => { e.stopPropagation(); saveEssayAndRender({ ...essay, annotations: essay.annotations.filter((x) => x.id !== ann.id) }); toast('已移除该条批注', 'info'); } }, '移除')
+            h('button', { type: 'button', className: 'cn-mini-action', onClick: (e) => { e.stopPropagation(); saveEssayAndRender({ ...essay, annotations: (essay.annotations || []).filter((x) => x.id !== ann.id) }); toast('已移除该条批注', 'info'); } }, '移除')
           )
         ),
         bodyBlock
@@ -2050,7 +2259,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       h(
         'div',
         { className: 'cn-mod-notes-head' },
-        h('strong', null, `精读批注（${annTotal} 处）`),
+        h('strong', null, `精读细读卡（${annTotal} 处）`),
         modernBlindMode
           ? h(
               'div',
@@ -2087,15 +2296,111 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                 '全部遮盖'
               )
             )
-          : h('span', { className: 'muted', style: { fontSize: '12px' } }, '在左侧拖选任意句子即可标注')
+          : h('span', { className: 'muted', style: { fontSize: '12px' } }, '左侧先盲读划句，再对照 AI 复盘')
       ),
       ...hasAnnotations
         ? (essay.annotations || []).map((ann) => buildModernAnnCard(ann))
-        : [h('div', { className: 'cn-mod-empty' }, h('p', null, '暂未标注妙句或反常识句。用鼠标在左侧文章中拖选句子，或点上方「AI 筛选」。'))]
+        : [h('div', { className: 'cn-mod-empty' }, h('p', null, '暂未标注语言反常或高价值妙句。建议先在左侧原文独立拖选划句，再点上方「AI 筛选 / 免 API 精读助手」对照核验。'))]
+    );
+
+    // 现代文阅读十类错题归因 A~J（做题后复盘统计，不提前灌输答题模板）
+    let pickedFaultCode = 'B';
+    const faultNoteIn = h('input', {
+      type: 'text',
+      className: 'input',
+      'data-testid': 'cn-mod-fault-note',
+      placeholder: '选填：记录具体丢分题号与原因（如：第8题漏看画线句外延）',
+    });
+    const faultStats = summarizeModernReadingFaults(modernEssays);
+    const faultCountMap = new Map(faultStats.map((x) => [x.code, x.count]));
+    const faultChipBtns = [];
+    const faultsPanel = h(
+      'section',
+      { className: 'cn-mod-faults-panel', 'data-testid': 'cn-mod-faults-panel' },
+      h(
+        'div',
+        { className: 'row-between', style: { gap: '8px', flexWrap: 'wrap' } },
+        h('strong', { style: { fontSize: '14px', color: 'var(--pine)' } }, '做题后复盘 · 现代文阅读十类错因归因（A~J）'),
+        h('span', { className: 'muted', style: { fontSize: '12px' } }, `本篇已记 ${(essay.readingFaults || []).length} 条 · 全库累计 ${faultStats.reduce((s, x) => s + x.count, 0)} 条`)
+      ),
+      h(
+        'div',
+        { className: 'cn-mod-fault-chips', 'data-testid': 'cn-mod-fault-chips' },
+        ...DELIVERY_FAULTS.map((f) => {
+          const cnt = faultCountMap.get(f.code) || 0;
+          const btn = h(
+            'button',
+            {
+              type: 'button',
+              className: `cn-mod-fault-chip${f.code === pickedFaultCode ? ' is-on' : ''}`,
+              'data-fault-code': f.code,
+              title: f.desc || f.name,
+              onClick: () => {
+                pickedFaultCode = f.code;
+                faultChipBtns.forEach((b) => b.classList.toggle('is-on', b.getAttribute('data-fault-code') === pickedFaultCode));
+              },
+            },
+            `${f.code} · ${f.name}${cnt ? ` (${cnt})` : ''}`
+          );
+          faultChipBtns.push(btn);
+          return btn;
+        })
+      ),
+      h(
+        'div',
+        { className: 'cn-mod-fault-add-row' },
+        faultNoteIn,
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'btn btn-soft btn-sm',
+            'data-testid': 'cn-mod-fault-add',
+            onClick: () => {
+              const updated = recordModernReadingFault(essay, { code: pickedFaultCode, note: faultNoteIn.value.trim() });
+              if (!updated) return;
+              saveEssayAndRender(updated);
+              toast(`已记录现代文错因 ${pickedFaultCode}`, 'ok');
+            },
+          },
+          '+ 记录本次错因'
+        )
+      ),
+      Array.isArray(essay.readingFaults) && essay.readingFaults.length
+        ? h(
+            'div',
+            { className: 'cn-mod-fault-log', 'data-testid': 'cn-mod-fault-log' },
+            ...essay.readingFaults.map((rf) =>
+              h(
+                'div',
+                { className: 'cn-mod-fault-entry' },
+                h('span', { className: 'cn-mod-fault-badge' }, `${rf.code} · ${rf.name}`),
+                rf.note ? h('span', { className: 'cn-mod-fault-entry-note' }, rf.note) : null,
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'cn-mini-action',
+                    onClick: () => {
+                      saveEssayAndRender({
+                        ...essay,
+                        readingFaults: (essay.readingFaults || []).filter((x) => x.id !== rf.id),
+                      });
+                    },
+                  },
+                  '删除'
+                )
+              )
+            )
+          )
+        : null
     );
 
     content.appendChild(modTopBar);
+    content.appendChild(themeEmotionBanner);
+    content.appendChild(coverageBar);
     content.appendChild(h('div', { className: 'cn-mod-grid', 'data-testid': 'cn-mod-grid' }, leftProsePane, rightNotesPane));
+    content.appendChild(faultsPanel);
   }
 
   async function renderContent() {

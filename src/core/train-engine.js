@@ -145,14 +145,7 @@ export function inspectTrainingItemMeta(item) {
     cleanPitfalls.length ? `避坑提醒：${cleanPitfalls.join('；')}` : '',
   ].filter(Boolean);
 
-  const fallbackRight =
-    cleanSkel ||
-    analysisLead ||
-    (leadModel && cleanTools.length
-      ? `识别核心模型【${leadModel}】，优先调用「${cleanTools.join(' + ')}」列出首步核心方程`
-      : leadModel
-        ? `识别核心模型【${leadModel}】，先定研究对象与受力/过程边界再列核心方程`
-        : '');
+  const fallbackRight = cleanSkel || analysisLead || '';
 
   return {
     id: item.id,
@@ -629,8 +622,20 @@ export function buildTodayFlashQueues({
   };
 }
 
+/** 判定记录是否属于今天（Day 0）新录入且尚未进入第 1 轮复刷 */
+export function isDay0FreshRecord(rec, now = Date.now()) {
+  if (!rec) return false;
+  const todayStart = startOfDay(now);
+  const ts = Number(rec.createdAt || rec.startAt || 0);
+  const createdToday = Number.isFinite(ts) && ts >= todayStart && ts < todayStart + DAY;
+  return createdToday && (Number(rec.round) || 0) === 0;
+}
+
 /**
  * V1.6 栏 2「4 轮记忆复习」（1 / 3 / 7 / 15 天记忆轨，物理 | 数学 | 语文严格隔离，不设全部混排）
+ * 【Day 0 / Day 1 边界铁律】：
+ * 当天（Day 0）录入的 A 类概念卡与文言核心考点当天仅进「当天快刷」，第 1 轮到期日为「录入日 + 1 天」，
+ * 绝不在录入当天出现在 4 轮记忆复习队列中。
  */
 export function buildFourRoundMemoryQueues({
   cards = [],
@@ -640,7 +645,7 @@ export function buildFourRoundMemoryQueues({
 } = {}) {
   const notebook = buildCognitiveNotebookEntries({ cards, problems, classicalPoints });
   const filterA = (list) => {
-    const active = list.filter((c) => !c.mastered);
+    const active = list.filter((c) => !c.mastered && !isDay0FreshRecord(c, now));
     const explicit = active.filter((c) => c.pathology === 'A_knowledge' || c.quickCapture === true);
     const pool = explicit.length ? explicit : active;
     return pool
@@ -651,7 +656,7 @@ export function buildFourRoundMemoryQueues({
   const physics = filterA(notebook.physicsCards);
   const math = filterA(notebook.mathCards);
   const chinese = notebook.chinesePoints
-    .filter((pt) => !isPointFinished(pt))
+    .filter((pt) => !isPointFinished(pt) && Boolean(pt.day0Done) && !isDay0FreshRecord(pt, now))
     .map((pt) => ({ ...pt, _isDue: isPointDue(pt, now) }))
     .sort((a, b) => Number(b._isDue) - Number(a._isDue) || (a.nextDue || 0) - (b.nextDue || 0));
 
@@ -721,17 +726,22 @@ export function buildRetrievalRoundQueues({
   for (const p of fg) {
     const meta = inspectTrainingItemMeta(p);
     if (!meta) continue;
+    const createdBase = p.createdAt || now;
     const rev = revMap.get(p.id) || {
       problemId: p.id,
       reviewTrack: TRACK_RETRIEVAL,
       round: 0,
       totalRounds: 3,
-      startAt: p.createdAt || now,
-      nextDue: startOfDay(now),
+      startAt: createdBase,
+      nextDue: startOfDay(createdBase) + DAY,
       inReview: true,
       reviewStatus: 'active',
     };
     const roundIdx = Math.max(0, Math.min(2, Number(rev.round) || 0));
+    // Day 0 当天录入的理数 B 类错题：当天仅建档不进快刷、不强制盲测，第 1 轮严格顺延至明天（Day 1）
+    if (roundIdx === 0 && isDay0FreshRecord({ createdAt: p.createdAt, startAt: rev.startAt, round: rev.round }, now)) {
+      continue;
+    }
     const lane = getStarReviewLane(meta.difficulty);
     const due = isDualTrackDue(rev, now, { examSprint }) || isDue(rev, now);
     const effDue = getEffectiveNextDue(rev, { examSprint });
@@ -812,125 +822,14 @@ export function setActionStuckState(itemId, isStuck, { elapsedMs = 0, storage = 
   return all;
 }
 
-const CONDITION_TRANSLATION_RULES = {
-  physics: [
-    { keyword: '光滑', pattern: /光滑/, translation: '无摩擦力（$f = 0$）：接触面仅存弹力，系统在该方向合外力为零时优先检验动量守恒或机械能守恒。' },
-    { keyword: '匀速', pattern: /匀速/, translation: '加速度 $a = 0$，所受合外力 $F_{\\text{合}} = 0$（受力平衡）；若涉及匀速传送带，须先算共速时刻再判断静摩擦力方向突变。' },
-    { keyword: '恰好', pattern: /恰好|刚好|临界/, translation: '临界极值条件：按对象立即写临界方程（脱离 $F_N=0$、轻绳最高点 $T=0$、恰好不滑出端速 $v=0$ 或与木板共速）。' },
-    { keyword: '足够长', pattern: /足够长/, translation: '物体有充足距离完成减速或与木板/传送带共速，先求共速速度 $v_{\\text{共}}$ 与相对位移，再校验后续阶段受力。' },
-    { keyword: '缓慢', pattern: /缓慢|准静态/, translation: '全过程每一时刻均近似受力平衡（$F_{\\text{合}} = 0$），优先画受力矢量三角形或动态平衡图追踪力的极值。' },
-    { keyword: '阻力恒定', pattern: /阻力恒定|恒力/, translation: '恒力作用加速度恒定，优先直接用动能定理 $W_{\\text{合}}=\\Delta E_k$ 或动量定理 $I=\\Delta p$ 绕开中间复杂位移。' },
-    { keyword: '轻绳', pattern: /轻绳|细绳/, translation: '轻绳仅提供沿绳方向的拉力（不可受压），绷紧瞬时两端沿绳分速度相等；竖直面最高点临界 $T=0 \\Rightarrow v=\\sqrt{gR}$。' },
-    { keyword: '轻杆', pattern: /轻杆|细杆/, translation: '轻杆既可提供拉力也可提供支持力，竖直圆周最高点临界速度可降为 $v=0$。' },
-    { keyword: '轻弹簧', pattern: /轻弹簧|弹簧/, translation: '弹簧弹力 $F=kx$ 不可突变（剪断瞬间保持原值），弹性势能 $E_p=\\frac{1}{2}kx^2$，双物块共速时形变量达极值。' },
-    { keyword: '相切', pattern: /相切/, translation: '轨道或轨迹圆与边界相切：由圆心到边界（切线）的几何距离等于半径 $R$ 建立核心几何方程。' },
-    { keyword: '不计一切阻力', pattern: /不计.*阻力|忽略.*阻力/, translation: '无空气阻力与耗散力：机械能守恒（或仅重力/电场力做功），直接由守恒方程或平抛独立运动分解求解。' },
-    { keyword: '垂直', pattern: /垂直.*磁场|垂直边界/, translation: '带电粒子垂直进入匀强磁场做匀速圆周运动：$qvB=m\\frac{v^2}{R}$，先找圆心、定半径与偏转圆心角。' },
-  ],
-  math: [
-    { keyword: '恒成立', pattern: /恒成立/, translation: '全称恒成立：转化为最值不等式（$f(x)\\ge a \\Leftrightarrow f(x)_{\\min}\\ge a$），优先分离参数或先用端点效应探求必要范围。' },
-    { keyword: '能成立', pattern: /能成立|存在.*使/, translation: '存在性成立：转化为反向最值（存在 $x_0$ 使 $f(x_0)\\le a \\Leftrightarrow f(x)_{\\min}\\le a$），切勿与恒成立混淆。' },
-    { keyword: '相切', pattern: /相切|切线/, translation: '先分清「在点处」（已知切点）还是「过点」（设切点 $(x_0, f(x_0))$），由 $k=f\'(x_0)$ 列切线方程并代入已知点坐标。' },
-    { keyword: '隐零点', pattern: /隐零点/, translation: '导函数零点无法显式解出时设 $f\'(x_0)=0$，将超越项（$e^{x_0}$ 或 $\\ln x_0$）整体代换回原函数，再结合 $x_0$ 范围估最值。' },
-    { keyword: '单调递增', pattern: /单调递增|单调递减/, translation: '区间单调等价于导函数保号（递增 $f\'(x)\\ge 0$、递减 $f\'(x)\\le 0$ 恒成立且不恒为零），先标定义域再分参或讨论。' },
-    { keyword: '双极值点', pattern: /极值点|两个零点/, translation: '由 $f\'(x_1)=f\'(x_2)=0$ 联立消去参数，采用比值代换 $t=\\frac{x_2}{x_1}>1$ 或对称差函数 $g(x)=f(x)-f(2x_0-x)$ 化单变量。' },
-    { keyword: '同构', pattern: /同构|放缩/, translation: '指对混合优先配成同结构函数（如 $g(t)=te^t$ 或 $t+\\ln t$），或用切线放缩 $e^x\\ge x+1$、$\\ln x\\le x-1$ 降维。' },
-  ],
-};
-
-function findConditionRule(subject, text) {
-  const rules = CONDITION_TRANSLATION_RULES[subject] || CONDITION_TRANSLATION_RULES.physics;
-  const s = String(text || '');
-  return rules.find((r) => r.pattern.test(s)) || null;
-}
-
-const BUILTIN_TRANSLATE_CARDS = {
-  physics: [
-    {
-      id: 'bt-p1',
-      cue: '恰好不滑出传送带顶端',
-      stemText: '倾斜传送带以恒定速率向上运行，物块以初速度 $v_0$ 滑上传送带后，恰好不滑出传送带顶端。',
-      highlightClause: '恰好不滑出传送带顶端',
-      leadModel: '传送带',
-      standard: '到达顶端时速度恰好减为 $v=0$，或先与传送带共速后比较 $\\mu$ 与 $\\tan\\theta$ 判断静摩擦力突变方向。',
-      problemId: '',
-    },
-    {
-      id: 'bt-p2',
-      cue: '木块置于光滑的水平台面上',
-      stemText: '质量为 $2m$、长为 $l$ 的木块置于光滑的水平台面上，质量为 $m$ 的子弹以初速度 $v_0$ 水平向右射向木块。',
-      highlightClause: '质量为 $2m$、长为 $l$ 的木块置于光滑的水平台面上',
-      leadModel: '子弹打木块',
-      standard: '桌面光滑即水平方向无外力（$f_{\\text{地}}=0$），子弹与木块系统水平动量守恒：$mv_0 = mv_1 + 2mv_2$。',
-      problemId: '',
-    },
-    {
-      id: 'bt-p3',
-      cue: '恰好不穿出右边界',
-      stemText: '带电粒子以速率 $v_0$ 垂直边界进入宽为 $d$ 的匀强磁场，且恰好不穿出右边界。',
-      highlightClause: '且恰好不穿出右边界',
-      leadModel: '带电粒子在磁场圆周',
-      standard: '轨迹圆与右边界相切：先找圆心、由 $qvB=m\\frac{v^2}{R}$ 标出半径 $R$ 与磁场宽度 $d$ 的几何关系（$R+R\\sin\\theta=d$）。',
-      problemId: '',
-    },
-    {
-      id: 'bt-p4',
-      cue: '恰好通过最高点',
-      stemText: '长为 $R$ 的轻绳拉着质量为 $m$ 的小球在竖直面内做圆周运动，小球恰好通过最高点。',
-      highlightClause: '小球恰好通过最高点',
-      leadModel: '竖直面圆周',
-      standard: '轻绳只能提供拉力，最高点临界条件 $T = 0 \\Rightarrow mg = m\\frac{v^2}{R}$，解得临界速度 $v = \\sqrt{gR}$。',
-      problemId: '',
-    },
-  ],
-  math: [
-    {
-      id: 'bt-m1',
-      cue: '存在 x0 使 f(x0) <= a 成立',
-      stemText: '已知函数 $f(x)=x\\ln x$，若存在 $x_0 \\in (0, +\\infty)$ 使 $f(x_0) \\le a$ 成立，求实数 $a$ 的取值范围。',
-      highlightClause: '若存在 $x_0 \\in (0, +\\infty)$ 使 $f(x_0) \\le a$ 成立',
-      leadModel: '导数恒成立与能成立',
-      standard: '能成立（存在性）等价于 $a \\ge f(x)_{\\min}$，而非最大值！先分离参数再求 $f(x)$ 在区间内的最小值。',
-      problemId: '',
-    },
-    {
-      id: 'bt-m2',
-      cue: '过点 P 作曲线的切线',
-      stemText: '已知曲线 $y = f(x) = \\ln x - 1$，若过点 $P(0, b)$ 的直线与曲线相切，求切线斜率的取值范围。',
-      highlightClause: '若过点 $P(0, b)$ 的直线与曲线相切',
-      leadModel: '导数切线与公切线',
-      standard: '「过点 $P$」时 $P$ 未必是切点：必须先设切点 $(x_0, f(x_0))$，列切线方程 $y-f(x_0)=f\'(x_0)(x-x_0)$ 再代入 $P$ 点坐标。',
-      problemId: '',
-    },
-    {
-      id: 'bt-m3',
-      cue: '恒成立',
-      stemText: '已知 $x > 0$ 时不等式 $e^x - a\\ln x \\ge 0$ 恒成立，求参数 $a$ 的取值范围。',
-      highlightClause: '不等式 $e^x - a\\ln x \\ge 0$ 恒成立',
-      leadModel: '导数同构与指对放缩',
-      standard: '指对混合先尝试同构：将 $e^x$ 与 $\\ln x$ 配成同结构单调函数 $g(t)=te^t$ 或 $t+\\ln t$，或用切线放缩降维。',
-      problemId: '',
-    },
-    {
-      id: 'bt-m4',
-      cue: '单调递增',
-      stemText: '已知函数 $f(x) = \\frac{2x^3}{3} - \\frac{ax^2}{2} + \\ln x$ 在 $(0, +\\infty)$ 上为单调递增函数，求实数 $a$ 的取值范围。',
-      highlightClause: '在 $(0, +\\infty)$ 上为单调递增函数',
-      leadModel: '导数单调性',
-      standard: '区间单调递增等价于 $f\'(x)=2x^2-ax+\\frac{1}{x}\\ge 0$ 在 $(0,+\\infty)$ 恒成立，立即分离参数 $a \\le 2x + \\frac{1}{x^2}$ 求右侧最小值。',
-      problemId: '',
-    },
-  ],
-};
-
 /** 最低有效字符准入门槛（严禁空白或残缺答案进入训练队列） */
 export const MIN_ACTION_ANSWER_CHARS = 6;
 
 /**
- * 构建 V1.6 动作特训子栏 1（审题转译）、子栏 2（首步破题）、子栏 4（坑点狙击）题卡池（0 API 自动抽取）
+ * 构建 V2.0 动作特训子栏 1（审题转译）、子栏 2（首步破题）、子栏 4（坑点狙击）题卡池（严格宁缺毋滥）
  * - 全部题干、高亮短句、标准答案均先经过 cleanStudyText 剥离 HTML 注释、页码与截断残字；
- * - 审题转译采用句内完整短句高亮（stemText + highlightClause），彻底取消单字浮窗；
- * - 首步破题与坑点狙击强制校验有效答案长度 >= 6 字符，彻底杜绝空白答案卡片。
+ * - 彻底删除本地写死规则转译表、内置示例假卡、写死 checklist 与万能假陷阱：无真实数据时诚实返回空数组 []；
+ * - 首步破题与坑点狙击强制校验有效答案长度 >= 6 字符，彻底杜绝空白或捏造卡片。
  */
 export function buildActionSubtabCards({
   problems = [],
@@ -956,22 +855,15 @@ export function buildActionSubtabCards({
     const pushTranslateCard = (m, rawCue, isForeground) => {
       const cleanStem = cleanStudyText(m.stem || '', { stripQuestionIndex: true });
       const rawCueClean = cleanStudyText(rawCue || '', { stripTrailingDangle: false });
-      const ruleFromCue = !isNoiseOrChapterLabel(rawCueClean) ? findConditionRule(subj, rawCueClean) : null;
-      const ruleFromStem = findConditionRule(subj, cleanStem);
-      const effectiveCue = (!isNoiseOrChapterLabel(rawCueClean) && rawCueClean) || ruleFromStem?.keyword || '';
-      if (!effectiveCue && !cleanStem) return;
+      const effectiveCue = !isNoiseOrChapterLabel(rawCueClean) ? rawCueClean : '';
+      if (!effectiveCue || !cleanStem) return;
 
       const located = locateClauseForCue(cleanStem, effectiveCue);
-      const clauseRule = findConditionRule(subj, located.highlightClause) || ruleFromCue || ruleFromStem;
-
-      // 优先取四格决策卡中的正确触发路径，其次取规则转译映射，最后取清洗后的解析/骨架
       const cleanRight = cleanStudyText(m.rightChain || '', { stripMarkdownHeading: true, stripTrailingDangle: false });
       const analysisLead = extractFirstCleanSentence(m.analysis || m.raw?.analysis || '', 120);
       let standard = '';
       if (isForeground && countEffectiveChars(cleanRight) >= MIN_ACTION_ANSWER_CHARS && !isNoiseOrChapterLabel(cleanRight)) {
         standard = cleanRight;
-      } else if (clauseRule?.translation) {
-        standard = clauseRule.translation;
       } else if (countEffectiveChars(cleanRight) >= MIN_ACTION_ANSWER_CHARS && !isNoiseOrChapterLabel(cleanRight)) {
         standard = cleanRight;
       } else if (countEffectiveChars(analysisLead) >= MIN_ACTION_ANSWER_CHARS) {
@@ -982,8 +874,8 @@ export function buildActionSubtabCards({
       if (countEffectiveChars(located.highlightClause) < 2) return;
 
       items.push({
-        id: `${isForeground ? 'tr' : 'tr-res'}-${m.id}-${effectiveCue || 'main'}`,
-        cue: effectiveCue || located.highlightClause,
+        id: `${isForeground ? 'tr' : 'tr-res'}-${m.id}-${effectiveCue}`,
+        cue: effectiveCue,
         stemText: located.stemText,
         highlightClause: located.highlightClause,
         stemSnippet: located.stemText,
@@ -996,20 +888,14 @@ export function buildActionSubtabCards({
     for (const m of fgMetas) {
       if (m.triggerSignals.length) {
         for (const sig of m.triggerSignals) pushTranslateCard(m, sig, true);
-      } else if (m.rightChain || m.stem) {
-        pushTranslateCard(m, '', true);
       }
     }
     for (const r of resMetas) {
       if (items.length >= 20) break;
       const validSig = (r.triggerSignals || []).find((s) => !isNoiseOrChapterLabel(s));
-      const stemRule = findConditionRule(subj, r.stem);
-      if (validSig || stemRule || r.rightChain) {
-        pushTranslateCard(r, validSig || stemRule?.keyword || '', false);
+      if (validSig) {
+        pushTranslateCard(r, validSig, false);
       }
-    }
-    if (items.length < 4) {
-      items.push(...(BUILTIN_TRANSLATE_CARDS[subj] || []));
     }
   } else if (subTab === 'first_step') {
     const pool = [...fgMetas, ...resMetas.slice(0, 36)];
@@ -1027,6 +913,11 @@ export function buildActionSubtabCards({
       if (countEffectiveChars(cleanStem) < MIN_ACTION_ANSWER_CHARS) continue;
       if (countEffectiveChars(firstMove) < MIN_ACTION_ANSWER_CHARS) continue;
 
+      const realChecklist = (Array.isArray(m.relaySteps) ? m.relaySteps : [])
+        .map((s) => cleanStudyText(s, { stripMarkdownHeading: true, stripTrailingDangle: false }))
+        .filter((s) => s && !isNoiseOrChapterLabel(s) && countEffectiveChars(s) >= 4)
+        .slice(0, 3);
+
       items.push({
         id: `fs-${m.id}`,
         leadModel: m.leadModel,
@@ -1034,26 +925,10 @@ export function buildActionSubtabCards({
         stem: cleanStem,
         images: m.images,
         firstMove,
-        checklist: subj === 'physics'
-          ? ['① 选定研究对象与核心模型', '② 画受力分析 / 运动过程草图', '③ 列出首步临界方程或守恒判定']
-          : ['① 确定主元与核心破题工具', '② 标出定义域 / 参数分类边界', '③ 写出首步求导或转化目标式'],
+        checklist: realChecklist,
         problemId: m.sourceKind === 'foreground' ? m.id : '',
       });
       if (items.length >= 20) break;
-    }
-    if (!items.length) {
-      items = (BUILTIN_TRANSLATE_CARDS[subj] || []).map((b) => ({
-        id: `fs-${b.id}`,
-        leadModel: b.leadModel,
-        supportModels: [],
-        stem: b.stemText,
-        images: [],
-        firstMove: b.standard,
-        checklist: subj === 'physics'
-          ? ['① 选定研究对象与核心模型', '② 画受力分析 / 运动过程草图', '③ 列出首步临界方程或守恒判定']
-          : ['① 确定主元与核心破题工具', '② 标出定义域 / 参数分类边界', '③ 写出首步求导或转化目标式'],
-        problemId: '',
-      }));
     }
   } else if (subTab === 'pitfall_sniper') {
     const pushSniperCard = (m, rawTrap, isForeground) => {
@@ -1061,9 +936,8 @@ export function buildActionSubtabCards({
       const trap = cleanStudyText(rawTrap || '', { stripMarkdownHeading: true, stripTrailingDangle: false });
       const analysisLead = extractFirstCleanSentence(m.analysis || m.raw?.analysis || '', 130);
       const cleanRight = cleanStudyText(m.rightChain || '', { stripMarkdownHeading: true, stripTrailingDangle: false });
-      const stemRule = findConditionRule(subj, cleanStem);
 
-      const counter = [cleanRight, analysisLead, stemRule?.translation].find(
+      const counter = [cleanRight, analysisLead].find(
         (cand) => cand && !isNoiseOrChapterLabel(cand) && countEffectiveChars(cand) >= MIN_ACTION_ANSWER_CHARS
       ) || '';
 
@@ -1090,16 +964,6 @@ export function buildActionSubtabCards({
       if (items.length >= 20) break;
       const fpPit = r.wrongChain || r.raw?.fingerprint?.pitfalls?.[0] || '';
       if (fpPit) pushSniperCard(r, fpPit, false);
-    }
-    if (!items.length) {
-      items = (BUILTIN_TRANSLATE_CARDS[subj] || []).map((b) => ({
-        id: `ps-${b.id}`,
-        leadModel: b.leadModel,
-        stem: b.stemText,
-        trap: '容易凭题干表面印象跳过隐含约束校验，直接套用常规结论导致方向或临界条件出错。',
-        counter: b.standard,
-        problemId: '',
-      }));
     }
   }
 

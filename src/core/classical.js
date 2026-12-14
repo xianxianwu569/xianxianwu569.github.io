@@ -10,6 +10,31 @@ import { enrollToFourRoundReview, applyReviewStatus } from './review-enroll.js';
 import { DAY, startOfDay, fmtDate } from './review.js';
 import { buildSnapshot, SNAPSHOT_KEY } from './review-snapshot.js';
 import { compressImage } from './image-utils.js';
+import { CLASSICAL_GENRES, normalizeClassicalGenre } from './taxonomy-dictionary.js';
+
+/** 文言文 AI 精读「套话黑名单」：全仓统一单一真源 */
+export const CLASSICAL_CLICHE_BLACKLIST = Object.freeze([
+  '开篇定调',
+  '承上启下',
+  '深化主旨',
+  '首尾呼应',
+  '层层递进',
+  '凸显形象',
+  '引出下文',
+  '总结全文',
+  '交代背景',
+]);
+
+/** 文言文真实语义有向图允许的关系边枚举 */
+export const CLASSICAL_GRAPH_RELATIONS = Object.freeze([
+  '因果',
+  '转折',
+  '递进',
+  '对比',
+  '并列',
+  '映衬',
+  '伏笔',
+]);
 
 export const CLASSICAL_OFFSETS = [1, 3, 7, 15];
 export const CLASSICAL_TOTAL_ROUNDS = 4;
@@ -45,51 +70,77 @@ export const RED_CAT_MAP = Object.fromEntries(RED_CATEGORIES.map((c) => [c.key, 
 
 export function normalizeCategory(raw) {
   const s = String(raw || '').trim().toLowerCase();
+  if (s === 'xuci' || s.includes('虚词')) return 'xuci';
   if (s === 'shici' || s.includes('实词') || s.includes('动词')) return 'shici';
   if (s === 'syntax' || s.includes('语法') || s.includes('句式') || s.includes('反转') || s.includes('倒装') || s.includes('省略') || s.includes('被动')) return 'syntax';
   if (s === 'huoyong' || s.includes('活用') || s.includes('造假') || s.includes('使动') || s.includes('意动')) return 'huoyong';
   return 'shici';
 }
 
+/**
+ * V2.0 统一文言文 AI / 免 API 精读提示词（全仓唯一入口，收编原 classical.js 与 chinese-study.js 两套提示词）
+ */
 export function buildClassicalPrompt(rawText = '') {
   const extra = String(rawText || '').trim();
-  return `请帮我排查以下上传的文言文原文和题目。请严格遵循以下规则，直接给出精炼的排雷候选清单，不要使用表格：
-
-1. 过滤白区 + 过滤普通常见词：
-   - 自动忽略人名、地名、专有名词、以及不影响主干理解的形容词/副词同义替换。
-   - **只挑有难度、考场容易做错的难点**；普通的、常见的、一眼能看懂的基础词汇或常规句式**不要挑出来**，宁缺毋滥。
-2. 锁定红灯区（只提取三类有难度的核心内容）：
-   - 核心实词（category="shici"）：容易产生“意料之外”误解的高频动词或冷门实词义。
-   - 语法与逻辑反转（category="syntax"）：导致主谓错位、句子方向反转的特殊句式（如倒装、被动、关键省略）。
-   - 词类活用（category="huoyong"）：所有“身份造假”的活用现象（名作动、使动、意动、名作状等）。
-3. 题目陷阱定位（questionTraps）：如果图片或文本中包含文言文题目，只用 1–2 句话简短点出题目踩了哪个红灯陷阱，不长篇展开；若未提供题目则返回空数组 []。
-4. 严禁输出 Markdown 表格（不要出现 | --- |）。
-5. 闪卡正面提问（prompt）严禁剧透：只能问字词意思或词句翻译（如「请说出『谢』在此句中的意思」或「请翻译『忌不自信』」），**绝对不要**在 prompt 里提示“不是……”“什么活用”“什么特殊句式”！
-
-请只返回一个合法的 JSON 对象（不要用 Markdown 代码块以外的多余说明），结构如下：
-{
-  "title": "篇目标题（如：《史记·廉颇蔺相如列传》节选）",
-  "source": "朝代/出处或试卷来源（可选）",
-  "summary": "1-2句主干脉络概括（剥离白区人名官职干扰）",
-  "whiteZoneNote": "一句话说明已过滤哪些白区与普通常见词干扰",
-  "points": [
-    {
-      "category": "shici | syntax | huoyong",
-      "term": "锁定的红灯字词或关键句段（必须能在原句 sentence 中找到）",
-      "sentence": "包含该考点的简短文言原句",
-      "prompt": "无剧透自测提问（只问意思或词句翻译，绝对不能泄露活用/句式/误解提示）",
-      "meaning": "正确的意思 / 还原后的正常语序 / 准确译法（简明扼要，不要长篇大论）",
-      "misconception": "易错点（一句话点出最容易产生的误解）"
-    }
-  ],
-  "questionTraps": [
-    {
-      "label": "题号或选项标识（如：第11题 C项）",
-      "trap": "简短点破踩了哪个红灯陷阱",
-      "linkedTerm": "对应的红灯字词（可选）"
-    }
-  ]
-}${extra ? `\n\n【补充文本/原文与题目】\n${extra}` : ''}`;
+  const genreSpec = CLASSICAL_GENRES.map((g) => `  - ${g.key}（${g.name}）：${g.desc}`).join('\n');
+  const relationsStr = CLASSICAL_GRAPH_RELATIONS.join(' / ');
+  return [
+    '你是高中语文文言文反套路精读教研导师。请严格按以下方法论拆解所附文言文，并**只输出合法 JSON 对象**（不要 Markdown 围栏、不要表格、不要多余解释）：',
+    '',
+    '【一、先判真实体裁（genre 必选且仅选 1 个）】',
+    genreSpec,
+    '',
+    '【二、套话黑名单（严禁在任何字段中出现以下空洞八股）】',
+    `禁止使用：${CLASSICAL_CLICHE_BLACKLIST.join('、')}。`,
+    '每一层的 title、core、sentenceLogic 必须紧贴原文具体人事或事理，凡出现黑名单套话视为不合格。',
+    '',
+    '【三、逐层拆解（layers[]）铁律】',
+    '- title：紧贴本层原文具体内容起小标题（严禁套话）；',
+    '- core：本层干了什么 / 论证了什么（严格 ≤25 字）；',
+    '- sentenceLogic：拆解句间咬合与暗转，**必须直接引用原文 3~8 字锚定**（如指出“犹”“然”“而”“乃”如何硬拐、主语在何处切换、因果或反衬如何扣合）；',
+    '- hooks：与前后层的真实因果/反衬/伏笔钩子（没有真实钩子时必须填 null，严禁硬凑）；',
+    '- pitfalls：本层高频读错点（主语省略、古今异义、特殊句式或专名排雷；无明显雷区时填 null）；',
+    '- sentences[]：按当前体裁标注本层关键句的语义角色（role 取 thesis | evidence | hinge | normal，标出 quote 与简短 label，核心骨架句设 isCoreSkeleton: true）。',
+    '',
+    '【四、真实语义有向图（argumentGraph）】',
+    '- nodes：提炼全篇 3~7 个真实语义节点 `{ id, label, type("thesis|evidence|turning|event|character|conclusion"), layerIndex }`；',
+    `- edges：只画真实语义关系 \`{ from, to, relation }\`，relation 必须严格取自：${relationsStr}。严禁机械按第 1→2→3 段顺序硬连。`,
+    '',
+    '【五、核心考点（points[]）红线】',
+    '- 仅筛 5~8 个考场高频易错的实词（shici）、虚词（xuci）、词类活用（huoyong）或特殊句式（syntax）；',
+    '- **严禁抽取人名、地名、年号、官职等专有名词中的单字**（如太守、咸阳、建安、齐王等白区词一律跳过）；',
+    '- 每条必须给出**当前语境义**（meaning），并写一句考场易错点（misconception），prompt 只问意思或译法严禁剧透活用/句式名称。',
+    '',
+    '【严格 JSON 输出格式】',
+    '{',
+    '  "title": "篇名",',
+    '  "source": "朝代/作者或出处",',
+    '  "genre": "biography | argument | narrative",',
+    '  "summary": "一句话人物总评 / 全篇主旨 / 破局核心（禁套话）",',
+    '  "flowChain": ["具体节点1", "具体节点2", "具体节点3", "具体节点4"],',
+    '  "thesis": "全篇核心主旨/总论点句（可引用原文）",',
+    '  "boneProfile": {"opening": "起笔切入", "thesis": "核心主旨", "middlePattern": "中段推进", "ending": "结尾落点"},',
+    '  "layers": [',
+    '    {',
+    '      "title": "紧贴原文的本层小标题（禁套话）",',
+    '      "core": "本层干了什么/论证什么（≤25字）",',
+    '      "sentenceLogic": "引用原文3~8字锚定，说明句间咬合、主语切换或虚词硬拐",',
+    '      "hooks": "前后真实因果/反衬钩子，无则 null",',
+    '      "pitfalls": "主语省略/古今异义/专名排雷，无则 null",',
+    '      "sentences": [{"quote": "原文关键句片段", "role": "thesis|evidence|hinge|normal", "label": "简短角色标", "isCoreSkeleton": true}]',
+    '    }',
+    '  ],',
+    '  "argumentGraph": {',
+    '    "nodes": [{"id": "n1", "label": "节点简述", "type": "thesis|evidence|turning|event|character|conclusion", "layerIndex": 0}],',
+    '    "edges": [{"from": "n1", "to": "n2", "relation": "因果|转折|递进|对比|并列|映衬|伏笔"}]',
+    '  },',
+    '  "points": [',
+    '    {"term": "字词或句段", "category": "shici|xuci|huoyong|syntax", "sentence": "包含该词的原句", "meaning": "当前语境义", "misconception": "易错点"}',
+    '  ],',
+    '  "questionTraps": [{"label": "题号/选项（可选）", "trap": "陷阱定位", "linkedTerm": "关联词"}]',
+    '}',
+    extra ? `\n【文言原文与题目】\n${extra.slice(0, 4000)}` : '\n请结合所附图片直接识别并完成精读诊断。',
+  ].join('\n');
 }
 
 function stripJsonFences(raw) {
@@ -137,8 +188,14 @@ export function parseClassicalJSON(raw) {
       data: {
         title: String(obj.title || '未命名文言文精读').trim(),
         source: String(obj.source || '').trim(),
+        genre: normalizeClassicalGenre(obj.genre || obj.structureModel || ''),
         summary: String(obj.summary || '').trim(),
-        whiteZoneNote: String(obj.whiteZoneNote || '已自动过滤人名、地名、专有名词及非主干修饰词').trim(),
+        thesis: String(obj.thesis || obj.summary || '').trim(),
+        flowChain: Array.isArray(obj.flowChain) ? obj.flowChain.map((s) => String(s || '').trim()).filter(Boolean) : [],
+        layers: Array.isArray(obj.layers) ? obj.layers : [],
+        argumentGraph: obj.argumentGraph && typeof obj.argumentGraph === 'object' ? obj.argumentGraph : null,
+        boneProfile: obj.boneProfile && typeof obj.boneProfile === 'object' ? obj.boneProfile : null,
+        whiteZoneNote: String(obj.whiteZoneNote || '已过滤人名、地名、年号、官职等专有名词').trim(),
         points,
         questionTraps,
       },
@@ -336,8 +393,9 @@ export async function saveClassicalPassage(parsed, { imageBlobs = [], rawText = 
         day0Done: false,
         round: 0,
         totalRounds: CLASSICAL_TOTAL_ROUNDS,
+        createdAt: now,
         startAt: now,
-        nextDue: startOfDay(now),
+        nextDue: startOfDay(now) + DAY,
         r2Failed: false,
         skippedRounds: [],
         history: [],
@@ -352,11 +410,27 @@ export async function saveClassicalPassage(parsed, { imageBlobs = [], rawText = 
   const ptsSaved = await Promise.all(pointIds.map((pid) => db.get('classicalPoints', pid)));
   const todayDrilled = ptsSaved.length > 0 && ptsSaved.every((x) => x?.day0Done);
 
+  const normGenre = normalizeClassicalGenre(parsed.genre || parsed.structureModel || '');
+  const flowChain = Array.isArray(parsed.flowChain) ? parsed.flowChain.map((s) => String(s || '').trim()).filter(Boolean) : [];
+  const layers = Array.isArray(parsed.layers) ? parsed.layers : [];
+  const layerTitles = Array.isArray(parsed.layerTitles) && parsed.layerTitles.length
+    ? parsed.layerTitles
+    : layers.map((ly) => String(ly?.title || '').trim());
+
   const passage = {
     id,
     title: parsed.title,
     source: parsed.source || '',
+    genre: normGenre,
+    structureModel: normGenre,
+    thesis: String(parsed.thesis || '').trim(),
+    thread: String(parsed.thread || '').trim() || (flowChain.length ? flowChain.join(' → ') : ''),
     summary: parsed.summary || '',
+    flowChain,
+    layers,
+    layerTitles,
+    argumentGraph: parsed.argumentGraph && typeof parsed.argumentGraph === 'object' ? parsed.argumentGraph : null,
+    boneProfile: parsed.boneProfile && typeof parsed.boneProfile === 'object' ? parsed.boneProfile : null,
     whiteZoneNote: parsed.whiteZoneNote || '',
     questionTraps: parsed.questionTraps || [],
     rawText: String(rawText || '').trim(),
@@ -398,8 +472,9 @@ export async function addPointToPassage(passageId, pointInput) {
       day0Done: false,
       round: 0,
       totalRounds: CLASSICAL_TOTAL_ROUNDS,
+      createdAt: now,
       startAt: now,
-      nextDue: startOfDay(now),
+      nextDue: startOfDay(now) + DAY,
       r2Failed: false,
       skippedRounds: [],
       history: [],
@@ -413,6 +488,28 @@ export async function addPointToPassage(passageId, pointInput) {
     todayDrilled: false,
   });
   return record;
+}
+
+/**
+ * 【显式删除单条文言考点】写入墓碑防回弹 + 本地移除 + 同步所属篇目 pointIds。
+ */
+export async function deleteClassicalPoint(pointId, { confirmed = false } = {}) {
+  if (!confirmed) {
+    throw new Error('删除文言考点必须经过用户确认（confirmed: true）');
+  }
+  const pt = await db.get('classicalPoints', pointId).catch(() => null);
+  await db.delete('classicalPoints', pointId);
+  if (pt?.passageId) {
+    const passage = await db.get('passages', pt.passageId).catch(() => null);
+    if (passage) {
+      const nextIds = (passage.pointIds || []).filter((id) => id !== pointId);
+      await db.put('passages', { ...passage, pointIds: nextIds, updatedAt: Date.now() });
+      await syncPassageDay0Flag(pt.passageId);
+    }
+  }
+  bus.emit('db:classical-changed');
+  bus.emit('ledger:changed');
+  return true;
 }
 
 /**

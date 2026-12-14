@@ -63,7 +63,7 @@ const NOW = new Date(2026, 11, 13, 20, 30, 0).getTime();
 
 console.log('\n[1] 语文精读室：跳过自检直接入 4 轮 & 状态重置闭环');
 
-await t('零选词篇目点击「跳过自检，直接入 4 轮」：自动提取默认核心考点并排入 1/3/7/15 天 4 轮轨', async () => {
+await t('零选词篇目点击「跳过自检，直接入 4 轮」：宁缺毋滥绝不伪造假词；有真实考点时准确排入 1/3/7/15 天 4 轮轨', async () => {
   const pid = 'cl-zero-words';
   const passage = {
     id: pid,
@@ -75,13 +75,38 @@ await t('零选词篇目点击「跳过自检，直接入 4 轮」：自动提�
   };
   await db.put('passages', passage);
 
-  const res = await enrollPassageDirectToFourRound(passage, [], NOW);
-  assert.equal(res.ok, true, '零选词时绝不可静默拦截失败');
-  assert.ok(res.autoCreated >= 1, '应自动收录核心考点');
-  assert.equal(res.count, res.autoCreated);
+  // 零选词时严禁拿虚词充实词或截首句造假
+  const emptyRes = await enrollPassageDirectToFourRound(passage, [], NOW);
+  assert.equal(emptyRes.ok, false);
+  assert.equal(emptyRes.autoCreated, 0);
+  assert.equal(emptyRes.reason, 'no-points');
+
+  // 录入真实核心考点后，跳过自检准确排入 4 轮轨（第 1 轮到期日为 录入日 + 1 天）
+  const realPt = {
+    id: `${pid}-pt-1`,
+    passageId: pid,
+    passageTitle: passage.title,
+    term: '弊',
+    category: 'shici',
+    sentence: '六国破灭，非兵不利，战不善，弊在赂秦。',
+    meaning: '弊病、困顿',
+    day0Done: false,
+    round: 0,
+    totalRounds: 4,
+    startAt: NOW,
+    nextDue: startOfDay(NOW) + DAY,
+    history: [],
+  };
+  await db.put('classicalPoints', realPt);
+  await db.put('passages', { ...passage, pointIds: [realPt.id] });
+
+  const res = await enrollPassageDirectToFourRound(passage, [realPt], NOW);
+  assert.equal(res.ok, true);
+  assert.equal(res.autoCreated, 0);
+  assert.equal(res.count, 1);
 
   const savedPts = (await db.getAll('classicalPoints')).filter((p) => p.passageId === pid);
-  assert.equal(savedPts.length, res.autoCreated);
+  assert.equal(savedPts.length, 1);
   assert.ok(savedPts.every((p) => p.day0Done === true && p.inReview === true && p.nextDue === startOfDay(NOW) + DAY));
   assert.equal((await db.get('passages', pid)).todayDrilled, true);
 });

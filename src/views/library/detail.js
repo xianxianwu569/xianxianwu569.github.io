@@ -42,8 +42,13 @@ import { syncReviewWithManualCardStatus } from '../../core/dual-track-review.js'
 import { refreshCurrentView } from '../../core/view-refresh.js';
 import {
   PATHOLOGIES,
+  MATH_FIVE_GRIDS,
   DIFFICULTY_SCALE,
   getSubjectDictionary,
+  getPathologiesForSubject,
+  findBannedFaultWord,
+  isVaguePhysicsFirstBlade,
+  findMathHindsightWord,
 } from '../../core/taxonomy-dictionary.js';
 import {
   normalizeMistakeCard,
@@ -302,10 +307,14 @@ export async function renderProblemDetailView(rootEl, { id }) {
         ...(!leads.includes(card.leadModel) && card.leadModel ? [h('option', { value: card.leadModel, selected: true }, card.leadModel)] : []),
         ...leads.map((m) => h('option', { value: m, selected: card.leadModel === m }, m))
       );
+      const pathOptions = getPathologiesForSubject(card.subject);
       const pathSel = h(
         'select',
         { className: 'select', 'data-testid': 'fg-edit-pathology' },
-        ...PATHOLOGIES.map((pt) => h('option', { value: pt.code, selected: card.pathology === pt.code }, pt.label))
+        ...(!pathOptions.some((pt) => pt.code === card.pathology) && card.pathology
+          ? [h('option', { value: card.pathology, selected: true }, (PATHOLOGIES.find((p) => p.code === card.pathology)?.label || card.pathology))]
+          : []),
+        ...pathOptions.map((pt) => h('option', { value: pt.code, selected: card.pathology === pt.code }, pt.label))
       );
       const diffSel = h(
         'select',
@@ -321,6 +330,40 @@ export async function renderProblemDetailView(rootEl, { id }) {
       const rightIn = h('textarea', { className: 'textarea', rows: 2, 'data-testid': 'fg-edit-right' }, card.rightChain);
       const sigIn = h('input', { className: 'input', 'data-testid': 'fg-edit-signals', value: card.triggerSignals.join('，'), placeholder: '多个触发词用逗号分隔' });
       const stepsIn = h('textarea', { className: 'textarea', rows: 4, 'data-testid': 'fg-edit-steps', placeholder: '每行 1 个关键推理步（供逐行遮罩接力）' }, card.relaySteps.join('\n'));
+      const isMathEdit = card.subject === 'math';
+
+      // 物理专属工程编辑控件
+      const freeCondIn = h('textarea', { className: 'textarea', rows: 2, 'data-testid': 'fg-edit-free-conditions', placeholder: '每行或逗号分隔 1 条白送默认条件（如：轻绳只能拉不能推；双杆无外力动量守恒）' }, (card.freeConditions || []).join('\n'));
+      const couplingIn = h('input', { className: 'input', 'data-testid': 'fg-edit-coupling', value: card.interfaceCoupling || '', placeholder: '前段输出什么物理量交给后段 / 并行时间对齐点' });
+      const segsText = (card.processSegments || []).map((s) => [s.eventTrigger, s.askedTarget, s.singleLaw].join(' | ')).join('\n');
+      const procSegsIn = h('textarea', { className: 'textarea', rows: 3, 'data-testid': 'fg-edit-process-segments', placeholder: '每行 1 段，格式：事件点依据 | 所求倒推 | 一段一定律' }, segsText);
+
+      // 数学专属工程编辑控件
+      const mathGridSel = h(
+        'select',
+        { className: 'select', 'data-testid': 'fg-edit-math-grid' },
+        h('option', { value: '', selected: !card.mathGrid }, '选择数学五格归因…'),
+        ...MATH_FIVE_GRIDS.map((g) => h('option', { value: g.key, selected: card.mathGrid === g.key }, `${g.label}`))
+      );
+      const mathFaultIn = h('input', { className: 'input', 'data-testid': 'fg-edit-math-fault', value: card.mathFaultDetail || '', placeholder: '具体故障（如：掉负号 / 漏项 / 漏读 / 缺Δ>0 / 走两步卡住未换刀）' });
+      const qualIn = h('input', { className: 'input', 'data-testid': 'fg-edit-qualifiers', value: (card.expensiveQualifiers || []).join('，'), placeholder: '命中的 12+6 最贵限定词（逗号分隔，如：非负，相异，对数真数>0）' });
+      const traceText = (card.conditionTrace || []).map((c) => `${c.condition} | ${c.translation}${c.unused ? ' | 未用' : ''}`).join('\n');
+      const condTraceIn = h('textarea', { className: 'textarea', rows: 3, 'data-testid': 'fg-edit-condition-trace', placeholder: '每行 1 条，格式：题干条件 | 数学翻译 | 未用（未用条件自动标锚点警报）' }, traceText);
+      const trigSeeIn = h('input', { className: 'input', 'data-testid': 'fg-edit-trig-see', value: card.triggerEntry?.see || '', placeholder: '看到什么裸题结构/式子（禁写章节题型名）' });
+      const trigMoveIn = h('input', { className: 'input', 'data-testid': 'fg-edit-trig-move', value: card.triggerEntry?.firstMove || '', placeholder: '立刻能落笔的第一个式子（禁抽象名词）' });
+      const trigCostSel = h(
+        'select',
+        { className: 'select', 'data-testid': 'fg-edit-trig-cost' },
+        h('option', { value: '', selected: !card.triggerEntry?.cost }, '代价：待定'),
+        ...['短', '中', '长'].map((c) => h('option', { value: c, selected: card.triggerEntry?.cost === c }, `代价：${c}`))
+      );
+      const trigFailIn = h('input', { className: 'input', 'data-testid': 'fg-edit-trig-fail', value: card.triggerEntry?.failSignal || '', placeholder: '失败止损信号（出现什么苗头立刻换刀）' });
+      const gapFirstIn = h('input', { className: 'input', 'data-testid': 'fg-edit-gap-first', value: card.decisionGap?.myFirstBlade || '', placeholder: '我先想到的第一把刀' });
+      const gapStuckIn = h('input', { className: 'input', 'data-testid': 'fg-edit-gap-stuck', value: card.decisionGap?.stuckAt || '', placeholder: '卡在哪一步 / 触发了什么换刀警报' });
+      const gapRightIn = h('input', { className: 'input', 'data-testid': 'fg-edit-gap-right', value: card.decisionGap?.rightBlade || '', placeholder: '应该换成的具体刀法（禁“注意到”）' });
+      const gapAnchorIn = h('input', { className: 'input', 'data-testid': 'fg-edit-gap-anchor', value: card.decisionGap?.gapAnchor || '', placeholder: '差距锚点（为何当时没看到这个切口）' });
+      const verifyIn = h('input', { className: 'input', 'data-testid': 'fg-edit-verify', value: card.verifyAction || '', placeholder: '10 秒固定验算动作（如：代 n=1 / 查取等 / 法向量点乘 / 查 Δ>0）' });
+
       const origAnsIn = h('textarea', { className: 'textarea', rows: 4, 'data-testid': 'fg-edit-original-answer', placeholder: '原书完整解析 / 原始参考答案（支持 $...$ 与 $$...$$ 公式）' }, card.originalAnalysis || origAnswerFold.getText() || '');
       let editAnsBlob = null;
       let editAnsName = '';
@@ -375,20 +418,55 @@ export async function renderProblemDetailView(rootEl, { id }) {
           h(
             'div',
             { className: 'row-between' },
-            h('h2', { className: 'card-title' }, '编辑四格决策卡（建档态全展开）'),
+            h('h2', { className: 'card-title' }, isMathEdit ? '编辑数学原生四格决策卡（建档态全展开）' : '编辑物理四格决策卡（建档态全展开）'),
             h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => { editMode = false; renderFourGrid(); } }, '取消')
           ),
           h('div', { className: 'qc-row-2' },
-            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '主角模型'), leadSel),
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, isMathEdit ? '核心数学工具' : '主角模型（25+1 封闭词典）'), leadSel),
             h('label', { className: 'field' }, h('span', { className: 'field-label' }, '错题状态'), statusSel)
           ),
           h('div', { className: 'qc-row-2' },
-            h('label', { className: 'field' }, h('span', { className: 'field-label' }, '强制病灶'), pathSel),
+            h('label', { className: 'field' }, h('span', { className: 'field-label' }, isMathEdit ? '病灶归口' : '物理卡点（P1~P4）'), pathSel),
             h('label', { className: 'field' }, h('span', { className: 'field-label' }, '结构拼装星级（仅参考）'), diffSel)
           ),
-          h('div', { className: 'field' }, h('span', { className: 'field-label' }, '配角接口（保存后实时更新模型库索引）'), supWrap),
+          h('div', { className: 'field' }, h('span', { className: 'field-label' }, isMathEdit ? '关联支撑技巧' : '配角接口（保存后实时更新模型库索引）'), supWrap),
+          !isMathEdit
+            ? h(
+                'div',
+                { className: 'stack', style: { gap: '8px' } },
+                h('label', { className: 'field' }, h('span', { className: 'field-label' }, '认出模型白送条件（每行/逗号 1 条）'), freeCondIn),
+                h('label', { className: 'field' }, h('span', { className: 'field-label' }, '主配角接口衔接（前段输出量 / 时间对齐）'), couplingIn),
+                h('label', { className: 'field' }, h('span', { className: 'field-label' }, '事件点过程切分（每行：事件点 | 所求倒推 | 一段一定律）'), procSegsIn)
+              )
+            : h(
+                'div',
+                { className: 'stack', style: { gap: '8px' } },
+                h('div', { className: 'qc-row-2' },
+                  h('label', { className: 'field' }, h('span', { className: 'field-label' }, '数学五格归因'), mathGridSel),
+                  h('label', { className: 'field' }, h('span', { className: 'field-label' }, '具体故障（10类运算/审题/书写/检索）'), mathFaultIn)
+                ),
+                h('label', { className: 'field' }, h('span', { className: 'field-label' }, '命中的 12+6 最贵限定词'), qualIn),
+                h('label', { className: 'field' }, h('span', { className: 'field-label' }, '条件溯源与未用条件锚点（每行：条件 | 翻译 | 未用）'), condTraceIn),
+                h('div', { className: 'qc-row-2' },
+                  h('label', { className: 'field' }, h('span', { className: 'field-label' }, '活工具箱 · 看到（裸题结构）'), trigSeeIn),
+                  h('label', { className: 'field' }, h('span', { className: 'field-label' }, '活工具箱 · 第一笔动作'), trigMoveIn)
+                ),
+                h('div', { className: 'qc-row-2' },
+                  h('label', { className: 'field' }, h('span', { className: 'field-label' }, '活工具箱 · 代价'), trigCostSel),
+                  h('label', { className: 'field' }, h('span', { className: 'field-label' }, '活工具箱 · 失败止损红线'), trigFailIn)
+                ),
+                h('div', { className: 'qc-row-2' },
+                  h('label', { className: 'field' }, h('span', { className: 'field-label qc-err-label' }, '我的第一把刀'), gapFirstIn),
+                  h('label', { className: 'field' }, h('span', { className: 'field-label qc-err-label' }, '卡死点 / 换刀警报'), gapStuckIn)
+                ),
+                h('div', { className: 'qc-row-2' },
+                  h('label', { className: 'field' }, h('span', { className: 'field-label qc-ok-label' }, '应该换成的刀（禁“注意到”）'), gapRightIn),
+                  h('label', { className: 'field' }, h('span', { className: 'field-label qc-ok-label' }, '差距锚点'), gapAnchorIn)
+                ),
+                h('label', { className: 'field' }, h('span', { className: 'field-label' }, '10 秒验算固定动作（计入考前小卡纸）'), verifyIn)
+              ),
           h('label', { className: 'field' }, h('span', { className: 'field-label qc-err-label' }, '✗ 错误决策链'), wrongIn),
-          h('label', { className: 'field' }, h('span', { className: 'field-label qc-ok-label' }, '✓ 正确触发路径（第一刀）'), rightIn),
+          h('label', { className: 'field' }, h('span', { className: 'field-label qc-ok-label' }, isMathEdit ? '✓ 正确触发路径（禁“注意到”）' : '✓ 正确触发路径（可执行第一刀，禁泛词）'), rightIn),
           h('label', { className: 'field' }, h('span', { className: 'field-label' }, '硬触发词（逗号分隔）'), sigIn),
           h('label', { className: 'field' }, h('span', { className: 'field-label' }, '逐行遮罩接力步骤（每行 1 步）'), stepsIn),
           h('label', { className: 'field' }, h('span', { className: 'field-label' }, '原书完整解析 / 原始答案（默认折叠防剧透）'), origAnsIn),
@@ -410,6 +488,22 @@ export async function renderProblemDetailView(rootEl, { id }) {
                 'data-testid': 'fg-edit-save',
                 onClick: async () => {
                   try {
+                    const badWord = findBannedFaultWord(`${wrongIn.value} ${mathFaultIn.value} ${gapFirstIn.value}`);
+                    if (badWord) {
+                      toast(`严禁使用「${badWord}」等模糊词，请写具体错误动作或故障`, 'err', 3600);
+                      return;
+                    }
+                    if (!isMathEdit && isVaguePhysicsFirstBlade(rightIn.value)) {
+                      toast('物理第一刀严禁只写「牛顿定律/能量守恒/受力分析」等泛词，请写出可执行动作', 'err', 3800);
+                      return;
+                    }
+                    if (isMathEdit) {
+                      const hs = findMathHindsightWord(`${rightIn.value} ${gapRightIn.value} ${gapAnchorIn.value}`);
+                      if (hs) {
+                        toast(`数学前向决策链禁用「${hs}」式马后炮，请改写为题干可见触发信号`, 'err', 3800);
+                        return;
+                      }
+                    }
                     const prevStatus = card.cardStatus;
                     const nextAnsImgs = [...(card.originalAnalysisImages || [])];
                     if (editAnsBlob) {
@@ -427,6 +521,17 @@ export async function renderProblemDetailView(rootEl, { id }) {
                       });
                       nextAnsImgs.push({ imgId, name: editAnsName || '原始答案图' });
                     }
+                    const parsedSegs = String(procSegsIn.value || '')
+                      .split(/\n+/)
+                      .map((ln) => ln.split('|').map((x) => x.trim()))
+                      .filter((parts) => parts.some(Boolean))
+                      .map(([eventTrigger = '', askedTarget = '', singleLaw = '']) => ({ eventTrigger, askedTarget, singleLaw }));
+                    const parsedTrace = String(condTraceIn.value || '')
+                      .split(/\n+/)
+                      .map((ln) => ln.split('|').map((x) => x.trim()))
+                      .filter((parts) => parts.some(Boolean))
+                      .map(([condition = '', translation = '', flag = '']) => ({ condition, translation, unused: /未用|true|1|锚/i.test(flag) }));
+
                     const updated = applyMistakeCardPatch(rec, {
                       leadModel: leadSel.value,
                       supportModels: [...chosenSup],
@@ -437,6 +542,31 @@ export async function renderProblemDetailView(rootEl, { id }) {
                       rightChain: rightIn.value,
                       triggerSignals: sigIn.value,
                       relaySteps: stepsIn.value,
+                      ...(isMathEdit
+                        ? {
+                            mathGrid: mathGridSel.value,
+                            mathFaultDetail: mathFaultIn.value,
+                            expensiveQualifiers: qualIn.value,
+                            conditionTrace: parsedTrace,
+                            triggerEntry: {
+                              see: trigSeeIn.value,
+                              firstMove: trigMoveIn.value,
+                              cost: trigCostSel.value,
+                              failSignal: trigFailIn.value,
+                            },
+                            decisionGap: {
+                              myFirstBlade: gapFirstIn.value,
+                              stuckAt: gapStuckIn.value,
+                              rightBlade: gapRightIn.value,
+                              gapAnchor: gapAnchorIn.value,
+                            },
+                            verifyAction: verifyIn.value,
+                          }
+                        : {
+                            freeConditions: freeCondIn.value,
+                            interfaceCoupling: couplingIn.value,
+                            processSegments: parsedSegs,
+                          }),
                       originalAnalysis: origAnsIn.value,
                       originalAnalysisImages: nextAnsImgs,
                     });
@@ -558,147 +688,370 @@ export async function renderProblemDetailView(rootEl, { id }) {
           )
         : null;
 
-    // 格 ①：模型拆解（主角 + 配角接口 + 去练该模型单点纸 →）
+    const isMathCard = card.subject === 'math';
     const drillTargetAction = card.supportModels[0] || card.leadModel || '';
     const drillModelHref = `#/train?mode=action&action=${encodeURIComponent(drillTargetAction)}&subject=${encodeURIComponent(card.subject)}`;
     const modelRevealed = relay.isCellRevealed('model');
-    const cell1 = h(
-      'div',
-      { className: `fg-cell${modelRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-model' },
-      h(
-        'div',
-        { className: 'fg-cell-head row-between' },
-        h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '01'), h('strong', null, '模型拆解')),
-        h(
-          'div',
-          { className: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
-          modelRevealed ? h('a', { href: drillModelHref, className: 'fg-sup-link fg-drill-cta', 'data-testid': 'fg-drill-model-sheet' }, '去练该模型单点纸 →') : null,
-          cellRemask('model')
-        )
-      ),
-      modelRevealed
-        ? h(
-            'div',
-            { className: 'fg-cell-body' },
-            h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '主角'), h('span', { className: 'fg-lead-tag' }, card.leadModel)),
-            h(
-              'div',
-              { className: 'fg-kv' },
-              h('span', { className: 'fg-k' }, '配角接口'),
-              card.supportModels.length
-                ? h(
-                    'div',
-                    { className: 'fg-sup-pills' },
-                    ...card.supportModels.map((sm) =>
-                      h(
-                        'a',
-                        {
-                          href: `#/train?mode=action&action=${encodeURIComponent(sm)}&subject=${card.subject}`,
-                          className: 'fg-sup-link',
-                          title: `点击直达「${sm}」单点连击`,
-                          'data-testid': 'fg-support-pill',
-                        },
-                        `${sm} ↗`
-                      )
-                    )
-                  )
-                : h('span', { className: 'muted', style: { fontSize: '12.5px' } }, '未挂配角接口（可点「编辑四格卡」添加）')
-            )
-          )
-        : cellMask('model', '盲测中：先独立判断主角模型与配角接口')
-    );
+    const pathologyRevealed = relay.isCellRevealed('pathology');
+    const chainsRevealed = relay.isCellRevealed('chains');
+    const triggersRevealed = relay.isCellRevealed('triggers');
 
-    // 格 ②：精准病灶枚举（含 A/B/C 四字概括标签）
     const diagGroupTag =
       card.pathology === 'A_knowledge'
         ? 'A · 概念公式'
         : card.pathology === 'C_execution' || card.pathology === 'P4_calc'
           ? 'C · 动作失误'
           : 'B · 模型思路';
-    const pathologyRevealed = relay.isCellRevealed('pathology');
-    const cell2 = h(
-      'div',
-      { className: `fg-cell${pathologyRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-pathology' },
-      h(
-        'div',
-        { className: 'fg-cell-head row-between' },
-        h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '02'), h('strong', null, '精准病灶枚举')),
-        cellRemask('pathology')
-      ),
-      pathologyRevealed
-        ? h(
-            'div',
-            { className: 'fg-cell-body' },
-            h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '归口'), h('span', { className: 'fg-lead-tag' }, diagGroupTag)),
-            h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '病灶'), h('span', { className: 'fg-path-tag' }, card.pathologyMeta.label))
-          )
-        : cellMask('pathology', '盲测中：先回忆本题属于概念、思路还是动作失误')
-    );
 
-    // 格 ③：红绿核心对比（柔粉底「我当时想错了（惯性错路）」vs 浅松绿底「正确触发路径（通用念头）」）
-    // 旧数据 generalizable 字段静默兼容：normalizeMistakeCard 照常读取，仅不再渲染自检复选框
-    const chainsRevealed = relay.isCellRevealed('chains');
-    const cell3 = h(
-      'div',
-      { className: `fg-cell${chainsRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-chains' },
-      h(
+    let cell1;
+    let cell2;
+    let cell3;
+    let cell4;
+
+    if (isMathCard) {
+      // ==================== 数学原生四格（彻底独立于物理外壳） ====================
+      // 格 ①：五格归因与条件溯源（五格标签 + 10类算力故障/最贵限定词 + 未用条件锚点）
+      cell1 = h(
         'div',
-        { className: 'fg-cell-head row-between' },
-        h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '03'), h('strong', null, '红绿核心对比')),
-        cellRemask('chains')
-      ),
-      chainsRevealed
-        ? h(
+        { className: `fg-cell${modelRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-model', 'data-subject-card': 'math' },
+        h(
+          'div',
+          { className: 'fg-cell-head row-between' },
+          h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '01'), h('strong', null, '五格归因与条件溯源')),
+          h(
             'div',
-            { className: 'fg-chains-wrap' },
-            h(
+            { className: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
+            modelRevealed ? h('a', { href: drillModelHref, className: 'fg-sup-link fg-drill-cta', 'data-testid': 'fg-drill-model-sheet' }, '去练该工具单点纸 →') : null,
+            cellRemask('model')
+          )
+        ),
+        modelRevealed
+          ? h(
               'div',
-              { className: 'fg-dual-cols' },
+              { className: 'fg-cell-body' },
               h(
                 'div',
-                { className: 'fg-chain-box is-wrong' },
-                h('div', { className: 'fg-chain-label' }, '✗ 我当时想错了（惯性错路）'),
-                h('div', { className: 'fg-chain-text', html: card.wrongChain ? renderFormulaHtml(card.wrongChain) : '<span class="muted">尚未填写（点击编辑补充）</span>' })
+                { className: 'fg-kv' },
+                h('span', { className: 'fg-k' }, '五格归因'),
+                h('span', { className: 'fg-path-tag', 'data-testid': 'fg-math-grid-badge' }, card.mathGridMeta?.label || card.pathologyMeta.label),
+                card.mathFaultDetail ? h('span', { className: 'fg-fault-sub' }, `· ${card.mathFaultDetail}`) : null
+              ),
+              h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '核心工具'), h('span', { className: 'fg-lead-tag' }, card.leadModel)),
+              card.expensiveQualifiers?.length
+                ? h(
+                    'div',
+                    { className: 'fg-kv' },
+                    h('span', { className: 'fg-k' }, '最贵限定词'),
+                    h('div', { className: 'fg-sup-pills' }, ...card.expensiveQualifiers.map((q) => h('span', { className: 'fg-sig-chip is-amber' }, q)))
+                  )
+                : null,
+              card.conditionTrace?.length
+                ? h(
+                    'div',
+                    { className: 'fg-sublist', 'data-testid': 'fg-math-condition-trace' },
+                    h('div', { className: 'fg-sublist-title' }, '条件溯源（未用条件即锚点）'),
+                    ...card.conditionTrace.map((ct) =>
+                      h(
+                        'div',
+                        { className: `fg-sublist-row${ct.unused ? ' is-unused-anchor' : ''}` },
+                        ct.unused ? h('span', { className: 'fg-unused-badge' }, '⚠ 未用锚点') : null,
+                        h('span', { html: renderFormulaHtml(ct.condition) }),
+                        ct.translation ? h('span', { className: 'fg-sublist-arrow' }, '→') : null,
+                        ct.translation ? h('span', { html: renderFormulaHtml(ct.translation) }) : null
+                      )
+                    )
+                  )
+                : null
+            )
+          : cellMask('model', '盲测中：先判断落在五格哪一格，再核对条件与未用锚点')
+      );
+
+      // 格 ②：活工具箱与触发表条目（看到什么 → 第一笔动作 + 代价 + 失败止损信号）
+      const te = card.triggerEntry;
+      cell2 = h(
+        'div',
+        { className: `fg-cell${pathologyRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-pathology', 'data-subject-card': 'math' },
+        h(
+          'div',
+          { className: 'fg-cell-head row-between' },
+          h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '02'), h('strong', null, '活工具箱与触发表条目')),
+          cellRemask('pathology')
+        ),
+        pathologyRevealed
+          ? h(
+              'div',
+              { className: 'fg-cell-body', 'data-testid': 'fg-math-trigger-entry' },
+              te
+                ? h(
+                    'div',
+                    { className: 'fg-math-toolbox-grid' },
+                    h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '看到结构'), h('span', { html: renderFormulaHtml(te.see || '待补裸题可见结构') })),
+                    h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '第一笔动作'), h('span', { className: 'fg-first-move', html: renderFormulaHtml(te.firstMove || '待补立刻落笔第一式') })),
+                    te.cost ? h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '计算代价'), h('span', { className: 'fg-lead-tag' }, te.cost)) : null,
+                    te.failSignal ? h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '止损红线'), h('span', { className: 'fg-fail-signal', html: renderFormulaHtml(te.failSignal) })) : null
+                  )
+                : h('span', { className: 'muted', style: { fontSize: '12.5px' } }, '暂未填写活工具箱条目（点「编辑四格卡」或用数学 AI 预诊补齐：看到什么 → 第一笔 + 代价 + 止损红线）'),
+              card.supportModels.length
+                ? h(
+                    'div',
+                    { className: 'fg-kv', style: { marginTop: '4px' } },
+                    h('span', { className: 'fg-k' }, '支撑技巧'),
+                    h(
+                      'div',
+                      { className: 'fg-sup-pills' },
+                      ...card.supportModels.map((sm) =>
+                        h('a', { href: `#/train?mode=action&action=${encodeURIComponent(sm)}&subject=${card.subject}`, className: 'fg-sup-link', 'data-testid': 'fg-support-pill' }, `${sm} ↗`)
+                      )
+                    )
+                  )
+                : null
+            )
+          : cellMask('pathology', '盲测中：先说出看到题干结构后的第一笔与止损红线')
+      );
+
+      // 格 ③：前向决策链对比（红框：我的第一把刀与卡死点 vs 绿框：正确换刀与差距锚点）
+      const dg = card.decisionGap;
+      const wrongMathText = dg
+        ? [dg.myFirstBlade ? `第一把刀：${dg.myFirstBlade}` : '', dg.stuckAt ? `卡死/警报：${dg.stuckAt}` : ''].filter(Boolean).join('\n')
+        : card.wrongChain;
+      const rightMathText = dg
+        ? [dg.rightBlade ? `正确换刀：${dg.rightBlade}` : '', dg.gapAnchor ? `差距锚点：${dg.gapAnchor}` : ''].filter(Boolean).join('\n')
+        : card.rightChain;
+      cell3 = h(
+        'div',
+        { className: `fg-cell${chainsRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-chains', 'data-subject-card': 'math' },
+        h(
+          'div',
+          { className: 'fg-cell-head row-between' },
+          h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '03'), h('strong', null, '前向决策链对比')),
+          cellRemask('chains')
+        ),
+        chainsRevealed
+          ? h(
+              'div',
+              { className: 'fg-chains-wrap' },
+              h(
+                'div',
+                { className: 'fg-dual-cols' },
+                h(
+                  'div',
+                  { className: 'fg-chain-box is-wrong' },
+                  h('div', { className: 'fg-chain-label' }, '✗ 我的第一把刀与卡死点'),
+                  h('div', { className: 'fg-chain-text', html: wrongMathText ? renderFormulaHtml(wrongMathText) : '<span class="muted">尚未填写（点击编辑补充）</span>' })
+                ),
+                h(
+                  'div',
+                  { className: 'fg-chain-box is-right' },
+                  h('div', { className: 'fg-chain-label' }, '✓ 正确换刀与差距锚点'),
+                  h('div', { className: 'fg-chain-text', html: rightMathText ? renderFormulaHtml(rightMathText) : '<span class="muted">尚未填写（点击编辑补充）</span>' })
+                )
+              )
+            )
+          : cellMask('chains', '盲测中：先回忆你当时的第一把刀和卡死点，再核对换刀锚点')
+      );
+
+      // 格 ④：10 秒验算固定动作（计入考前个人故障/验算小卡纸）
+      cell4 = h(
+        'div',
+        { className: `fg-cell${triggersRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-triggers', 'data-subject-card': 'math' },
+        h(
+          'div',
+          { className: 'fg-cell-head row-between' },
+          h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '04'), h('strong', null, '10 秒验算固定动作')),
+          h(
+            'div',
+            { className: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
+            triggersRevealed
+              ? h('a', { href: `#/library/bank?subject=${encodeURIComponent(card.subject)}&openTriggers=1`, className: 'fg-sup-link' }, '触发词总表 ↗')
+              : null,
+            cellRemask('triggers')
+          )
+        ),
+        triggersRevealed
+          ? h(
+              'div',
+              { className: 'fg-cell-body' },
+              h(
+                'div',
+                { className: 'fg-verify-box', 'data-testid': 'fg-math-verify-action' },
+                h('span', { className: 'fg-verify-lbl' }, '⏱ 10 秒验算'),
+                h('span', { html: card.verifyAction ? renderFormulaHtml(card.verifyAction) : '<span class="muted">暂未填固定验算动作（如代 n=1 / 查取等 / 法向量点乘 / 查 Δ>0）</span>' })
+              ),
+              card.triggerSignals.length
+                ? h('div', { className: 'fg-sig-list', style: { marginTop: '6px' } }, ...card.triggerSignals.map((sig) => h('span', { className: 'fg-sig-chip is-amber', html: renderFormulaHtml(sig) })))
+                : null
+            )
+          : cellMask('triggers', '盲测中：先说出本题收尾必须执行的 10 秒固定验算动作')
+      );
+    } else {
+      // ==================== 物理专属四格（《高考物理应试工程手册》） ====================
+      // 格 ①：模型归类与白送条件（主角 + 配角接口传递量 + 白送条件清单）
+      cell1 = h(
+        'div',
+        { className: `fg-cell${modelRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-model', 'data-subject-card': 'physics' },
+        h(
+          'div',
+          { className: 'fg-cell-head row-between' },
+          h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '01'), h('strong', null, '模型归类与白送条件')),
+          h(
+            'div',
+            { className: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
+            modelRevealed ? h('a', { href: drillModelHref, className: 'fg-sup-link fg-drill-cta', 'data-testid': 'fg-drill-model-sheet' }, '去练该模型单点纸 →') : null,
+            cellRemask('model')
+          )
+        ),
+        modelRevealed
+          ? h(
+              'div',
+              { className: 'fg-cell-body' },
+              h(
+                'div',
+                { className: 'fg-kv' },
+                h('span', { className: 'fg-k' }, '主角'),
+                h('span', { className: 'fg-lead-tag' }, card.leadModel),
+                card.noModelSubfamily ? h('span', { className: 'fg-fault-sub' }, `· ${card.noModelSubfamily}`) : null
               ),
               h(
                 'div',
-                { className: 'fg-chain-box is-right' },
-                h('div', { className: 'fg-chain-label' }, '✓ 正确触发路径（通用念头）'),
-                h('div', { className: 'fg-chain-text', html: card.rightChain ? renderFormulaHtml(card.rightChain) : '<span class="muted">尚未填写（点击编辑补充）</span>' })
-              )
+                { className: 'fg-kv' },
+                h('span', { className: 'fg-k' }, '配角接口'),
+                card.supportModels.length
+                  ? h(
+                      'div',
+                      { className: 'fg-sup-pills' },
+                      ...card.supportModels.map((sm) =>
+                        h(
+                          'a',
+                          {
+                            href: `#/train?mode=action&action=${encodeURIComponent(sm)}&subject=${card.subject}`,
+                            className: 'fg-sup-link',
+                            title: `点击直达「${sm}」单点连击`,
+                            'data-testid': 'fg-support-pill',
+                          },
+                          `${sm} ↗`
+                        )
+                      )
+                    )
+                  : h('span', { className: 'muted', style: { fontSize: '12.5px' } }, '未挂配角接口（可点「编辑四格卡」添加）')
+              ),
+              card.interfaceCoupling
+                ? h('div', { className: 'fg-kv', 'data-testid': 'fg-phy-coupling' }, h('span', { className: 'fg-k' }, '接口衔接'), h('span', { html: renderFormulaHtml(card.interfaceCoupling) }))
+                : null,
+              card.freeConditions?.length
+                ? h(
+                    'div',
+                    { className: 'fg-sublist', 'data-testid': 'fg-phy-free-conditions' },
+                    h('div', { className: 'fg-sublist-title' }, '认出模型白送条件'),
+                    ...card.freeConditions.map((fc) => h('div', { className: 'fg-sublist-row' }, h('span', { className: 'fg-free-dot' }, '✓'), h('span', { html: renderFormulaHtml(fc) })))
+                  )
+                : null
             )
-          )
-        : cellMask('chains', '盲测中：先说出你的第一刀，再核对红绿双链')
-    );
+          : cellMask('model', '盲测中：先独立判断主角模型、配角衔接与白送条件')
+      );
 
-    // 格 ④：硬触发信号（自动汇入《个人高频触发词总表》）
-    const triggersRevealed = relay.isCellRevealed('triggers');
-    const cell4 = h(
-      'div',
-      { className: `fg-cell${triggersRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-triggers' },
-      h(
+      // 格 ②：过程切分与卡点定位（事件点切分链 + P1~P4 精准卡点）
+      cell2 = h(
         'div',
-        { className: 'fg-cell-head row-between' },
-        h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '04'), h('strong', null, '硬触发信号')),
+        { className: `fg-cell${pathologyRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-pathology', 'data-subject-card': 'physics' },
         h(
           'div',
-          { className: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
-          triggersRevealed
-            ? h('a', { href: `#/library/bank?subject=${encodeURIComponent(card.subject)}&openTriggers=1`, className: 'fg-sup-link' }, '自动汇入总表 ↗')
-            : null,
-          cellRemask('triggers')
-        )
-      ),
-      triggersRevealed
-        ? h(
+          { className: 'fg-cell-head row-between' },
+          h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '02'), h('strong', null, '过程切分与卡点定位')),
+          cellRemask('pathology')
+        ),
+        pathologyRevealed
+          ? h(
+              'div',
+              { className: 'fg-cell-body' },
+              h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '归口'), h('span', { className: 'fg-lead-tag' }, diagGroupTag)),
+              h('div', { className: 'fg-kv' }, h('span', { className: 'fg-k' }, '卡点定位'), h('span', { className: 'fg-path-tag' }, card.pathologyMeta.label)),
+              card.processSegments?.length
+                ? h(
+                    'div',
+                    { className: 'fg-sublist', 'data-testid': 'fg-phy-process-segments' },
+                    h('div', { className: 'fg-sublist-title' }, '事件点切分（一段一定律）'),
+                    ...card.processSegments.map((seg, i) =>
+                      h(
+                        'div',
+                        { className: 'fg-sublist-row fg-seg-row' },
+                        h('span', { className: 'fg-seg-idx' }, `段${i + 1}`),
+                        h(
+                          'div',
+                          { className: 'fg-seg-body' },
+                          seg.eventTrigger ? h('div', { html: renderFormulaHtml(`事件点：${seg.eventTrigger}`) }) : null,
+                          seg.askedTarget ? h('div', { className: 'muted', html: renderFormulaHtml(`所求倒推：${seg.askedTarget}`) }) : null,
+                          seg.singleLaw ? h('div', { className: 'fg-seg-law', html: renderFormulaHtml(`主控定律：${seg.singleLaw}`) }) : null
+                        )
+                      )
+                    )
+                  )
+                : null
+            )
+          : cellMask('pathology', '盲测中：先按事件点切分过程并定位 P1~P4 卡点')
+      );
+
+      // 格 ③：红绿核心对比（我当时想错了 vs 可迁移通用念头）
+      cell3 = h(
+        'div',
+        { className: `fg-cell${chainsRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-chains', 'data-subject-card': 'physics' },
+        h(
+          'div',
+          { className: 'fg-cell-head row-between' },
+          h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '03'), h('strong', null, '红绿核心对比')),
+          cellRemask('chains')
+        ),
+        chainsRevealed
+          ? h(
+              'div',
+              { className: 'fg-chains-wrap' },
+              h(
+                'div',
+                { className: 'fg-dual-cols' },
+                h(
+                  'div',
+                  { className: 'fg-chain-box is-wrong' },
+                  h('div', { className: 'fg-chain-label' }, '✗ 我当时想错了（惯性错路）'),
+                  h('div', { className: 'fg-chain-text', html: card.wrongChain ? renderFormulaHtml(card.wrongChain) : '<span class="muted">尚未填写（点击编辑补充）</span>' })
+                ),
+                h(
+                  'div',
+                  { className: 'fg-chain-box is-right' },
+                  h('div', { className: 'fg-chain-label' }, '✓ 正确触发路径（通用念头）'),
+                  h('div', { className: 'fg-chain-text', html: card.rightChain ? renderFormulaHtml(card.rightChain) : '<span class="muted">尚未填写（点击编辑补充）</span>' })
+                )
+              )
+            )
+          : cellMask('chains', '盲测中：先说出你的第一刀，再核对红绿双链')
+      );
+
+      // 格 ④：硬触发信号（自动汇入《个人高频触发词总表》）
+      cell4 = h(
+        'div',
+        { className: `fg-cell${triggersRevealed ? '' : ' is-blind'}`, 'data-testid': 'fg-cell-triggers', 'data-subject-card': 'physics' },
+        h(
+          'div',
+          { className: 'fg-cell-head row-between' },
+          h('div', { className: 'row', style: { gap: '8px' } }, h('span', { className: 'fg-num' }, '04'), h('strong', null, '硬触发信号')),
+          h(
             'div',
-            { className: 'fg-cell-body' },
-            card.triggerSignals.length
-              ? h('div', { className: 'fg-sig-list' }, ...card.triggerSignals.map((sig) => h('span', { className: 'fg-sig-chip is-amber', html: renderFormulaHtml(sig) })))
-              : h('span', { className: 'muted', style: { fontSize: '12.5px' } }, '暂未提取硬触发词（点击「编辑四格卡」补充，将自动汇总至个人高频触发词总表）')
+            { className: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
+            triggersRevealed
+              ? h('a', { href: `#/library/bank?subject=${encodeURIComponent(card.subject)}&openTriggers=1`, className: 'fg-sup-link' }, '自动汇入总表 ↗')
+              : null,
+            cellRemask('triggers')
           )
-        : cellMask('triggers', '盲测中：从题干圈出决定第一刀的硬触发词')
-    );
+        ),
+        triggersRevealed
+          ? h(
+              'div',
+              { className: 'fg-cell-body' },
+              card.triggerSignals.length
+                ? h('div', { className: 'fg-sig-list' }, ...card.triggerSignals.map((sig) => h('span', { className: 'fg-sig-chip is-amber', html: renderFormulaHtml(sig) })))
+                : h('span', { className: 'muted', style: { fontSize: '12.5px' } }, '暂未提取硬触发词（点击「编辑四格卡」补充，将自动汇总至个人高频触发词总表）')
+            )
+          : cellMask('triggers', '盲测中：从题干圈出决定第一刀的硬触发词')
+      );
+    }
 
     // 下半屏：逐行遮罩接力揭晓（独立全宽卡片区，彻底淘汰空壳深度审题）
     const stepsList = card.relaySteps;

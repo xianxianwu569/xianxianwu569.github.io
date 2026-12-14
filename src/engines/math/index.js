@@ -22,7 +22,7 @@ import { createMistakeRemedySection } from '../shared/mistake-remedy.js';
 import { renderEquation } from '../calc/equation.js';
 import { createNoteRefPills } from '../shared/note-refs.js';
 
-function resolveMathBook(problemData) {
+export function resolveMathBook(problemData) {
   const mb = problemData.mathBook || {};
   const ms = problemData.mathSummary || {};
   const isCalc = problemData.meta.type === 'calculation';
@@ -36,34 +36,24 @@ function resolveMathBook(problemData) {
       ? ms.knowledgePoints
       : [...(problemData.meta?.modules || []), ...(ch.methodSummary?.knowledge || [])].filter(Boolean);
 
-  // 2. 扫锚点列表
+  // 2. 扫锚点列表（仅取真实数据，绝不注入模板套话 why）
   let anchors = Array.isArray(mb.anchors) && mb.anchors.length ? mb.anchors : [];
   if (!anchors.length && Array.isArray(ch.auditGuide) && ch.auditGuide.length) {
     anchors = ch.auditGuide.map((g) => ({
       cue: g.quote,
       translation: g.meaning || g.translate || '',
-      why: '出题人埋下的核心限制与切入线索',
+      why: g.why || '',
     }));
   }
   if (!anchors.length && Array.isArray(ms.triggerCues) && ms.triggerCues.length) {
     anchors = ms.triggerCues.map((c) => {
       const [l, r] = String(c).split('→');
-      return { cue: (l || c).trim(), translation: (r || '').trim(), why: '决定候选工具排序的关键信号' };
+      return { cue: (l || c).trim(), translation: (r || '').trim(), why: '' };
     });
   }
 
-  // 3. 工具箱条目（触发信号 / 代价 / 失败止损）
-  let toolbox = Array.isArray(mb.toolbox) && mb.toolbox.length ? mb.toolbox : [];
-  if (!toolbox.length) {
-    toolbox = [{
-      name: ch.modeling?.motherModel || problemData.meta?.modules?.[0] || '本题核心通法',
-      role: 'primary',
-      trigger: anchors[0]?.cue || '题干核心结构特征',
-      cost: '中',
-      costNote: ms.generalMethod || '按标准步骤推进',
-      failSignal: '若展开超过 5 行或出现高次根式嵌套，立即止损换设法或改用数形结合。',
-    }];
-  }
+  // 3. 工具箱条目（触发信号 / 代价 / 失败止损）：宁缺毋滥，缺失时返回空数组，严禁伪造「代价：中 / 超过5行止损」
+  const toolbox = Array.isArray(mb.toolbox) && mb.toolbox.length ? mb.toolbox : [];
 
   // 4. 坑点与二级结论边界
   const pitfalls = Array.isArray(mb.pitfalls) && mb.pitfalls.length
@@ -228,7 +218,7 @@ export async function renderMathEngine({
         { className: 'tool-head' },
         h('span', { className: `tool-role ${rm.cls}` }, rm.label),
         h('strong', { className: 'tool-name', html: renderRichText(tb.name) }),
-        h('span', { className: `tool-cost ${costCls}` }, `代价：${tb.cost || '中'}`)
+        tb.cost ? h('span', { className: `tool-cost ${costCls}` }, `代价：${tb.cost}`) : null
       ),
       h(
         'dl',
@@ -238,7 +228,7 @@ export async function renderMathEngine({
         h('dt', null, '② 计算代价'),
         h('dd', { html: renderRichText(tb.costNote || tb.cost || '—') }),
         h('dt', null, '③ 失败止损'),
-        h('dd', { className: 'is-fail', html: renderRichText(tb.failSignal || '若展开过繁立刻换工具止损') })
+        h('dd', { className: 'is-fail', html: renderRichText(tb.failSignal || '—') })
       )
     );
   });
@@ -255,7 +245,13 @@ export async function renderMathEngine({
     h(
       'div',
       { className: 'block-body stack' },
-      h('div', { className: 'tool-grid' }, ...toolCards),
+      toolCards.length
+        ? h('div', { className: 'tool-grid' }, ...toolCards)
+        : h(
+            'div',
+            { className: 'muted', 'data-testid': 'math-toolbox-empty', style: { fontSize: '13px', padding: '10px 12px', background: 'var(--bg-subtle, #F5F2EB)', borderRadius: '8px' } },
+            '本题暂未补全方法工具箱（触发信号 / 计算代价 / 失败止损特征），可通过 AI 精析或免 API 助手补充。'
+          ),
       info.pitfalls.length
         ? h(
             'div',

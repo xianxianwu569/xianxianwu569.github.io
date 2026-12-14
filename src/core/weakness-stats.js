@@ -21,7 +21,19 @@
  */
 
 import { inferPhysicsModelKey } from './past-papers.js';
-import { PATHOLOGY_CODES, getSubjectDictionary, normalizeSubjectKey } from './taxonomy-dictionary.js';
+import {
+  PATHOLOGY_CODES,
+  PHYSICS_FAULTS,
+  PHYSICS_MODELS,
+  MATH_FIVE_GRIDS,
+  MATH_CALC_FAULTS,
+  MATH_READING_FAULTS,
+  MATH_WRITING_FAULTS,
+  CHINESE_READING_ANOMALIES,
+  CHINESE_READING_FAULTS,
+  getSubjectDictionary,
+  normalizeSubjectKey,
+} from './taxonomy-dictionary.js';
 import { containsBannedFaultWord, readActionLogs } from './bank-usage.js';
 
 /** 允许的阈值档位 */
@@ -75,7 +87,7 @@ export function resolveProblemLeadModel(rec) {
 
   try {
     const inferred = inferPhysicsModelKey(rec) || '';
-    return inferred.startsWith('其他') ? '' : inferred;
+    return inferred.startsWith('其他') || inferred === '待归类' ? '' : inferred;
   } catch {
     return '';
   }
@@ -128,7 +140,7 @@ export function extractProblemSignals(rec) {
       leadModel = '';
     }
   }
-  if (leadModel.startsWith('其他')) leadModel = '';
+  if (leadModel.startsWith('其他') || leadModel === '待归类') leadModel = '';
 
   const pitfalls = [
     ...cleanList(fp?.pitfalls),
@@ -476,4 +488,181 @@ export async function loadUnifiedLedger(deps = {}) {
   const actionLogs = Array.isArray(deps.actionLogs) ? deps.actionLogs : readActionLogs();
   const threshold = Number.isFinite(deps.threshold) ? deps.threshold : readExposureThresholdFromSettings();
   return aggregateUnifiedLedger({ problems, progress, reviews, cards, actionLogs, threshold });
+}
+
+/**
+ * V2.0 按学科切分真实归因分布统计（纯函数）：
+ * - 物理：P1~P4 四类卡点分布 + 25+1 封闭模型分布；
+ * - 数学：五格表失分分布 + 10 类运算故障频次（含「本月第 N 次」）+ 10 秒验算小卡纸汇总；
+ * - 现代文：A~J 十类阅读错因分布 + R1~R9 九类语言反常覆盖盲区统计。
+ */
+export function buildSubjectAttributionStats({
+  problems = [],
+  actionLogs = [],
+  modernEssays = [],
+  now = Date.now(),
+} = {}) {
+  const dNow = new Date(now);
+  const monthStart = new Date(dNow.getFullYear(), dNow.getMonth(), 1).getTime();
+
+  const fgProblems = (Array.isArray(problems) ? problems : []).filter(
+    (p) => p && p.isReserve !== true && p.sourceArchiveOnly !== true && p.mistakeCardExt?.sourceArchiveOnly !== true
+  );
+  const logs = Array.isArray(actionLogs) ? actionLogs : [];
+
+  // 1. 物理：P1~P4 卡点 + 25+1 模型分布
+  const phyFaultCounts = new Map(PHYSICS_FAULTS.map((f) => [f.code, 0]));
+  const phyModelCounts = new Map(PHYSICS_MODELS.map((m) => [m.name, 0]));
+  let phyTotal = 0;
+
+  for (const rec of fgProblems) {
+    const subj = normalizeSubjectKey(rec?.subject || rec?.data?.meta?.subject || rec?.data?.fingerprint?.subject) || 'physics';
+    if (subj !== 'physics') continue;
+    phyTotal += 1;
+    const ext = rec?.mistakeCardExt || rec?.data?.mistakeCardExt || {};
+    if (phyFaultCounts.has(ext.pathology)) {
+      phyFaultCounts.set(ext.pathology, phyFaultCounts.get(ext.pathology) + 1);
+    }
+    const lead = resolveProblemLeadModel(rec);
+    if (lead && phyModelCounts.has(lead)) {
+      phyModelCounts.set(lead, phyModelCounts.get(lead) + 1);
+    }
+  }
+  for (const log of logs) {
+    const subj = normalizeSubjectKey(log?.subject) || '';
+    if (subj && subj !== 'physics') continue;
+    const cnt = Math.max(1, Number(log?.count) || 1);
+    if (phyFaultCounts.has(log?.pathology)) {
+      phyFaultCounts.set(log.pathology, phyFaultCounts.get(log.pathology) + cnt);
+    }
+  }
+
+  const physics = {
+    totalProblems: phyTotal,
+    faults: PHYSICS_FAULTS.map((f) => ({
+      code: f.code,
+      short: f.short,
+      label: f.label,
+      count: phyFaultCounts.get(f.code) || 0,
+    })),
+    modelDistribution: PHYSICS_MODELS.map((m) => ({
+      name: m.name,
+      role: m.role,
+      groupLabel: m.groupLabel,
+      count: phyModelCounts.get(m.name) || 0,
+    })).sort((a, b) => b.count - a.count),
+  };
+
+  // 2. 数学：五格表失分分布 + 10 类运算故障频次（含本月第 N 次）+ 10 秒验算小卡纸
+  const gridCounts = new Map(MATH_FIVE_GRIDS.map((g) => [g.key, 0]));
+  const calcFaultTotal = new Map(MATH_CALC_FAULTS.map((f) => [f, 0]));
+  const calcFaultMonth = new Map(MATH_CALC_FAULTS.map((f) => [f, 0]));
+  const verifyActionsSet = new Set();
+  let mathTotal = 0;
+
+  const bumpCalcFault = (detail, ts, cnt = 1) => {
+    const d = String(detail || '').trim();
+    if (!d) return;
+    for (const f of MATH_CALC_FAULTS) {
+      if (d === f || d.includes(f)) {
+        calcFaultTotal.set(f, (calcFaultTotal.get(f) || 0) + cnt);
+        if (Number(ts) >= monthStart) {
+          calcFaultMonth.set(f, (calcFaultMonth.get(f) || 0) + cnt);
+        }
+      }
+    }
+  };
+
+  for (const rec of fgProblems) {
+    const subj = normalizeSubjectKey(rec?.subject || rec?.data?.meta?.subject || rec?.data?.fingerprint?.subject);
+    if (subj !== 'math') continue;
+    mathTotal += 1;
+    const ext = rec?.mistakeCardExt || rec?.data?.mistakeCardExt || {};
+    const mb = rec?.data?.mathBook || {};
+    const ts = Number(rec?.updatedAt || rec?.createdAt || 0);
+    const detail = String(ext.mathFaultDetail || '').trim();
+
+    let gridKey = String(ext.mathGrid || '').trim();
+    if (!gridCounts.has(gridKey)) {
+      if (MATH_CALC_FAULTS.some((f) => detail.includes(f))) gridKey = 'calc';
+      else if (MATH_READING_FAULTS.some((f) => detail.includes(f))) gridKey = 'reading';
+      else if (MATH_WRITING_FAULTS.some((f) => detail.includes(f))) gridKey = 'writing';
+      else if (ext.pathology === 'A_knowledge') gridKey = 'knowledge';
+      else if (ext.pathology === 'C_execution') gridKey = 'calc';
+      else gridKey = 'retrieval';
+    }
+    gridCounts.set(gridKey, (gridCounts.get(gridKey) || 0) + 1);
+    if (detail) bumpCalcFault(detail, ts, 1);
+
+    const va = String(ext.verifyAction || mb.verifyAction || '').trim();
+    if (va) verifyActionsSet.add(va);
+  }
+
+  for (const log of logs) {
+    const subj = normalizeSubjectKey(log?.subject);
+    if (subj !== 'math') continue;
+    const cnt = Math.max(1, Number(log?.count) || 1);
+    const ts = Number(log?.updatedAt || log?.createdAt || log?.at || 0);
+    const act = String(log?.action || log?.model || '').trim();
+    if (MATH_CALC_FAULTS.some((f) => act.includes(f))) {
+      gridCounts.set('calc', (gridCounts.get('calc') || 0) + cnt);
+      bumpCalcFault(act, ts, cnt);
+    } else if (MATH_READING_FAULTS.some((f) => act.includes(f))) {
+      gridCounts.set('reading', (gridCounts.get('reading') || 0) + cnt);
+    } else if (MATH_WRITING_FAULTS.some((f) => act.includes(f))) {
+      gridCounts.set('writing', (gridCounts.get('writing') || 0) + cnt);
+    }
+  }
+
+  const math = {
+    totalProblems: mathTotal,
+    fiveGrids: MATH_FIVE_GRIDS.map((g) => ({
+      key: g.key,
+      code: g.code,
+      label: g.label,
+      count: gridCounts.get(g.key) || 0,
+    })),
+    calcFaults: MATH_CALC_FAULTS.map((name) => ({
+      name,
+      totalCount: calcFaultTotal.get(name) || 0,
+      monthCount: calcFaultMonth.get(name) || 0,
+    })).sort((a, b) => b.monthCount - a.monthCount || b.totalCount - a.totalCount),
+    verifyActions: [...verifyActionsSet],
+  };
+
+  // 3. 现代文：A~J 十类阅读错因 + R1~R9 覆盖盲区
+  const essays = Array.isArray(modernEssays) ? modernEssays : [];
+  const modFaultCounts = new Map(CHINESE_READING_FAULTS.map((f) => [f.code, 0]));
+  const anomStats = new Map(
+    CHINESE_READING_ANOMALIES.map((a) => [a.code, { code: a.code, short: a.short, name: a.name, userCount: 0, aiCount: 0, totalCount: 0 }])
+  );
+  for (const e of essays) {
+    for (const rf of Array.isArray(e?.readingFaults) ? e.readingFaults : []) {
+      const code = String(rf?.code || '').trim().toUpperCase();
+      if (modFaultCounts.has(code)) modFaultCounts.set(code, modFaultCounts.get(code) + 1);
+    }
+    for (const ann of Array.isArray(e?.annotations) ? e.annotations : []) {
+      const code = String(ann?.anomalyCode || '').trim().toUpperCase();
+      if (!anomStats.has(code)) continue;
+      const entry = anomStats.get(code);
+      entry.totalCount += 1;
+      if (ann.source === 'ai') entry.aiCount += 1;
+      else entry.userCount += 1;
+    }
+  }
+
+  const modern = {
+    essayCount: essays.length,
+    readingFaults: CHINESE_READING_FAULTS.map((f) => ({
+      code: f.code,
+      name: f.name,
+      count: modFaultCounts.get(f.code) || 0,
+    })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)),
+    anomalyCoverage: [...anomStats.values()].map((a) => ({
+      ...a,
+      isBlindSpot: a.aiCount > 0 && a.userCount === 0,
+    })),
+  };
+
+  return { physics, math, modern };
 }
