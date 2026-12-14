@@ -3458,12 +3458,13 @@
   word-break: break-word;
 }
 
-/* 五色句内高亮 + 极简身份小标 */
+/* 五色句内高亮 + 极简身份小标（原文正文文字统一继承正文黑色，身份仅由底色/边框/小标表达） */
 .cn-hl-span {
   display: inline;
   padding: 1px 2px;
   border: 1px solid transparent;
   border-radius: 4px;
+  color: inherit;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   transition: filter 0.14s;
@@ -3473,26 +3474,21 @@
 }
 .cn-hl-span.cn-hl-green {
   background: #E3F3EA;
-  color: #143D2E;
 }
 .cn-hl-span.cn-hl-amber {
   background: #FEF6DF;
   border-color: #F3DC9B;
-  color: #5C3A06;
 }
 .cn-hl-span.cn-hl-sand {
   background: #FCEBF1;
   border-color: #F4C4D4;
-  color: #8C2A4D;
 }
 .cn-hl-span.cn-hl-violet {
   background: #F6F2FD;
   border-color: #E3D7FA;
-  color: #3D2963;
 }
 .cn-hl-span.cn-hl-blue {
   background: #E6F1FA;
-  color: #194263;
 }
 
 .cn-hl-badge {
