@@ -1,10 +1,10 @@
 /**
- * 文言文精读室「无边框圆角高亮 + 浅彩深黑字小标」五色配色专项验收测试（V2.3.3 起，V2.3.14 逻辑词改无框朱砂红）
+ * 文言文精读室「扁平单层无边框圆角高亮 + 浅彩深黑字小标」五色配色专项验收测试（V2.3.3 起，V2.3.15 五类完整统合）
  *
  * 覆盖：
- * [1] 五类原文高亮：绿/黄/浅蓝/浅紫为无边框圆角底；逻辑词彻底无框无底色，朱砂红 #B9382C 加粗文字
- * [2] 行内小标：四类为无边框圆角块 + 深黑字 `#111827`；逻辑词小标同为无框无底色朱砂红小字 #B9382C
- * [3] 顶部图例圆点为同色系高辨识度深色；逻辑词圆点 #B9382C
+ * [1] 五类原文高亮底色（绿/黄/浅蓝/浅紫/莫兰迪柔粉），一律 `border: none`（彻底去掉硬边框，无嵌套框）
+ * [2] 五类行内小标为无边框浅彩圆角块（比正文底色深一阶）+ 统一深黑字 `#111827`，字号 11px / 内距 1px 6px
+ * [3] 顶部图例圆点为同色系高辨识度深色，与对应小标/原文同色系且一一对应
  * [4] 古文段落阅读呼吸感：正文行高 2.15、高亮晕染圆角 4px + 内距 2px 4px
  * [5] 保留双向选中聚焦：左栏段落 `is-selected` 与右栏网图节点 `is-active` 仍有克制深林绿轮廓
  */
@@ -49,37 +49,34 @@ function lacks(sel, decl) {
   assert.ok(!body.includes(decl), `${sel} 不应包含 ${decl}`);
 }
 
-// ── [1] 四类高亮底色 + 逻辑词无框朱砂红文字（V2.3.14）──
-const LOGIC_COLOR = '#B9382C';
+// ── [1] 五类高亮底色（V2.3.15 五类完整统合：逻辑词 = 莫兰迪柔粉）+ 无边框 ──
+const LOGIC_BG = '#F9EBEE';
+const LOGIC_BADGE_BG = '#ECCCD3';
+const LOGIC_DOT = '#B57884';
 const SPAN_COLORS = {
   '.cn-hl-span.cn-hl-green': '#E8F5EE', // 绿 · 总论点/归结
   '.cn-hl-span.cn-hl-amber': '#FEF6DC', // 黄 · 分论点
   '.cn-hl-span.cn-hl-sand': '#EAF5FF', // 浅蓝 · 论据
   '.cn-hl-span.cn-hl-violet': '#F4EFFB', // 浅紫 · 论证方法
+  '.cn-hl-span.cn-hl-blue': LOGIC_BG, // 莫兰迪柔粉 · 逻辑词
 };
 
 for (const [sel, bg] of Object.entries(SPAN_COLORS)) {
   test(`原文高亮 ${sel} 底色为 ${bg}`, () => has(sel, `background: ${bg}`));
 }
 
-test('逻辑词原文高亮彻底无框无底色，朱砂红 #B9382C 加粗文字', () => {
-  const sel = '.cn-hl-span.cn-hl-blue';
-  has(sel, 'background: transparent !important');
-  has(sel, 'border: none !important');
-  has(sel, 'box-shadow: none !important');
-  has(sel, 'padding: 0 1px');
-  has(sel, `color: ${LOGIC_COLOR}`);
-  has(sel, 'font-weight: 600');
-  lacks(sel, 'color: inherit');
+test('逻辑词原文高亮为扁平单层纯底色（无边框/阴影/加粗/字色覆盖，与其他四类同构）', () => {
+  const body = blockOf('.cn-hl-span.cn-hl-blue');
+  const decls = body.split(';').map((s) => s.trim()).filter(Boolean);
+  assert.deepEqual(decls, ['background: #F9EBEE'], `逻辑词高亮应仅声明底色（实际：${decls.join('; ')}）`);
 });
 
-test('四类原文高亮无硬边框；逻辑词同步声明无边框', () => {
+test('五类原文高亮一律无硬边框（border: none）', () => {
   lacks('.cn-hl-span', 'border: 1px solid');
   has('.cn-hl-span', 'border: none');
   for (const sel of Object.keys(SPAN_COLORS)) {
     assert.ok(!/border(-color)?\s*:/.test(blockOf(sel)), `${sel} 不应再声明任何边框`);
   }
-  has('.cn-hl-span.cn-hl-blue', 'border: none !important');
 });
 
 test('高亮片段为水彩晕染：圆角 4px + 内距 2px 4px', () => {
@@ -88,29 +85,25 @@ test('高亮片段为水彩晕染：圆角 4px + 内距 2px 4px', () => {
   has('.cn-hl-span', 'box-decoration-break: clone');
 });
 
-// ── [2] 四类行内浅彩小标 + 逻辑词无框朱砂红小字 ──
+// ── [2] 五类行内浅彩小标：无边框浅彩底 + 统一深黑字 ──
 const BADGE = {
   '.cn-hl-badge.cn-hl-green': '#BCE3CE',
   '.cn-hl-badge.cn-hl-amber': '#F8DF96',
   '.cn-hl-badge.cn-hl-sand': '#BEE0FA',
   '.cn-hl-badge.cn-hl-violet': '#DDD1F3',
+  '.cn-hl-badge.cn-hl-blue': LOGIC_BADGE_BG,
 };
 
 for (const [sel, bg] of Object.entries(BADGE)) {
-  test(`行内小标 ${sel} 为 ${bg} 底 + 深黑字`, () => {
+  test(`行内浅彩小标 ${sel} 为 ${bg} 底 + 深黑字`, () => {
     has(sel, `background: ${bg}`);
   });
 }
 
-test('逻辑词行内小标彻底无框无底色，朱砂红小字 #B9382C', () => {
-  const sel = '.cn-hl-badge.cn-hl-blue';
-  has(sel, 'background: transparent !important');
-  has(sel, 'border: none !important');
-  has(sel, 'padding: 0 2px');
-  has(sel, `color: ${LOGIC_COLOR}`);
-  has(sel, 'font-size: 11px');
-  has(sel, 'font-weight: 600');
-  lacks(sel, 'color: #111827');
+test('逻辑词行内小标为扁平单层纯底色（无边框/无文字色覆盖，与四类同构）', () => {
+  const body = blockOf('.cn-hl-badge.cn-hl-blue');
+  const decls = body.split(';').map((s) => s.trim()).filter(Boolean);
+  assert.deepEqual(decls, ['background: #ECCCD3'], `逻辑词小标应仅声明底色（实际：${decls.join('; ')}）`);
 });
 
 test('行内小标文字统一深黑 #111827（基础类声明）', () => {
@@ -127,13 +120,13 @@ test('行内微标无边框 + 11px 字号 + 1px 6px 内距', () => {
   }
 });
 
-// ── [3] 图例圆点：同色系高辨识度深色（与小标底呼应）；逻辑词圆点朱砂红 #B9382C ──
+// ── [3] 图例圆点：同色系高辨识度深色（与小标底呼应）；逻辑词圆点莫兰迪粉 #B57884 ──
 const DOTS = {
   '.cn-hl-dot.is-green': '#268058',
   '.cn-hl-dot.is-amber': '#C98A16',
   '.cn-hl-dot.is-sand': '#3E8BC7',
   '.cn-hl-dot.is-violet': '#795BB0',
-  '.cn-hl-dot.is-blue': LOGIC_COLOR,
+  '.cn-hl-dot.is-blue': LOGIC_DOT,
 };
 
 for (const [sel, bg] of Object.entries(DOTS)) {
@@ -172,8 +165,8 @@ test('图例圆点与行内浅彩小标同色系（色相差 ≤ 20°）且更�
   }
 });
 
-test('逻辑词图例圆点 #B9382C，普通图例结构（无额外文字色钩子）', () => {
-  has('.cn-hl-dot.is-blue', `background: ${LOGIC_COLOR}`);
+test('逻辑词图例圆点 #B57884，普通图例结构（无额外文字色钩子）', () => {
+  has('.cn-hl-dot.is-blue', `background: ${LOGIC_DOT}`);
   const js = read('src/views/read/study-room.js');
   assert.ok(js.includes('cn-hl-dot is-blue'), '逻辑词图例缺少圆点 is-blue');
   assert.ok(!js.includes('cn-hl-legend-item is-blue'), '逻辑词图例项应保持普通 cn-hl-legend-item 结构');
@@ -214,8 +207,8 @@ test('选中态由 activeParaIndex 驱动（双向聚焦未被删除）', () => 
 });
 
 // ── 缓存版本号 ──
-test('index.html 引用 chinese-study.css?v=40', () => {
-  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=40'));
+test('index.html 引用 chinese-study.css?v=41', () => {
+  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=41'));
 });
 
 // ── 红线 ──
