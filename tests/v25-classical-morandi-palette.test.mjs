@@ -1,10 +1,10 @@
 /**
- * 文言文精读室「无边框圆角高亮 + 实心白字小标」五色配色专项验收测试（V2.3.3 起，V2.3.5 更新配色）
+ * 文言文精读室「无边框圆角高亮 + 浅彩深黑字小标」五色配色专项验收测试（V2.3.3 起，V2.3.7 更新配色）
  *
  * 覆盖：
  * [1] 五类原文高亮底色（绿/黄/浅蓝/浅紫/青灰），一律 `border: none`（彻底去掉硬边框）
- * [2] 五类行内小标为无边框实心同色系圆角块 + 统一白字，字号 11px / 内距 1px 6px
- * [3] 左侧顶部图例圆点与行内小标底色 100% 同色且一一对应
+ * [2] 五类行内小标为无边框浅彩圆角块（比正文底色深一阶）+ 统一深黑字 `#111827`，字号 11px / 内距 1px 6px
+ * [3] 左侧顶部图例圆点为同色系高辨识度深色，与对应小标/原文同色系且一一对应
  * [4] 古文段落阅读呼吸感：正文行高 2.15、高亮晕染圆角 4px + 内距 2px 4px
  * [5] 保留双向选中聚焦：左栏段落 `is-selected` 与右栏网图节点 `is-active` 仍有克制深林绿轮廓
  */
@@ -49,13 +49,13 @@ function lacks(sel, decl) {
   assert.ok(!body.includes(decl), `${sel} 不应包含 ${decl}`);
 }
 
-// ── [1] 五类高亮底色（V2.3.5 配色）+ 无边框 ──
+// ── [1] 五类高亮底色（V2.3.7 配色）+ 无边框 ──
 const SPAN_COLORS = {
   '.cn-hl-span.cn-hl-green': '#E8F5EE', // 绿 · 总论点/归结
-  '.cn-hl-span.cn-hl-amber': '#FEF5D9', // 黄 · 分论点
+  '.cn-hl-span.cn-hl-amber': '#FEF6DC', // 黄 · 分论点
   '.cn-hl-span.cn-hl-sand': '#EAF5FF', // 浅蓝 · 论据
-  '.cn-hl-span.cn-hl-violet': '#F6F1FE', // 浅紫 · 论证方法
-  '.cn-hl-span.cn-hl-blue': '#EDF1F5', // 青灰 · 逻辑词
+  '.cn-hl-span.cn-hl-violet': '#F4EFFB', // 浅紫 · 论证方法
+  '.cn-hl-span.cn-hl-blue': '#EEF2F6', // 青灰 · 逻辑词
 };
 
 for (const [sel, bg] of Object.entries(SPAN_COLORS)) {
@@ -76,23 +76,23 @@ test('高亮片段为水彩晕染：圆角 4px + 内距 2px 4px', () => {
   has('.cn-hl-span', 'box-decoration-break: clone');
 });
 
-// ── [2] 行内实心小标：无边框实心底 + 统一白字（与图例圆点严格同色）──
+// ── [2] 行内浅彩小标：无边框浅彩底（比正文底色深一阶）+ 统一深黑字 ──
 const BADGE = {
-  '.cn-hl-badge.cn-hl-green': '#1E7E53',
-  '.cn-hl-badge.cn-hl-amber': '#C98A16',
-  '.cn-hl-badge.cn-hl-sand': '#4A94CC',
-  '.cn-hl-badge.cn-hl-violet': '#8E6EC8',
-  '.cn-hl-badge.cn-hl-blue': '#52667A',
+  '.cn-hl-badge.cn-hl-green': '#BCE3CE',
+  '.cn-hl-badge.cn-hl-amber': '#F8DF96',
+  '.cn-hl-badge.cn-hl-sand': '#BEE0FA',
+  '.cn-hl-badge.cn-hl-violet': '#DDD1F3',
+  '.cn-hl-badge.cn-hl-blue': '#CFD9E3',
 };
 
 for (const [sel, bg] of Object.entries(BADGE)) {
-  test(`行内实心小标 ${sel} 为 ${bg} 底 + 白字`, () => {
+  test(`行内浅彩小标 ${sel} 为 ${bg} 底 + 深黑字`, () => {
     has(sel, `background: ${bg}`);
   });
 }
 
-test('行内小标文字统一白色 #FFFFFF（基础类声明）', () => {
-  has('.cn-hl-badge', 'color: #FFFFFF');
+test('行内小标文字统一深黑 #111827（基础类声明）', () => {
+  has('.cn-hl-badge', 'color: #111827');
 });
 
 test('行内微标无边框 + 11px 字号 + 1px 6px 内距', () => {
@@ -105,12 +105,12 @@ test('行内微标无边框 + 11px 字号 + 1px 6px 内距', () => {
   }
 });
 
-// ── [3] 图例圆点：与行内小标底色 100% 同色 ──
+// ── [3] 图例圆点：同色系高辨识度深色（与小标浅彩底呼应）──
 const DOTS = {
-  '.cn-hl-dot.is-green': '#1E7E53',
+  '.cn-hl-dot.is-green': '#268058',
   '.cn-hl-dot.is-amber': '#C98A16',
-  '.cn-hl-dot.is-sand': '#4A94CC',
-  '.cn-hl-dot.is-violet': '#8E6EC8',
+  '.cn-hl-dot.is-sand': '#3E8BC7',
+  '.cn-hl-dot.is-violet': '#795BB0',
   '.cn-hl-dot.is-blue': '#52667A',
 };
 
@@ -118,11 +118,35 @@ for (const [sel, bg] of Object.entries(DOTS)) {
   test(`图例圆点 ${sel} 为 ${bg}`, () => has(sel, `background: ${bg}`));
 }
 
-test('图例圆点与行内小标底色 100% 统一', () => {
+function hexToHsl(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  const l = (max + min) / 2;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h, l };
+}
+
+test('图例圆点与行内浅彩小标同色系（色相差 ≤ 20°）且更深更易辨识', () => {
   const dotByClass = Object.fromEntries(Object.entries(DOTS).map(([s, c]) => [s.replace('.cn-hl-dot.is-', ''), c]));
   for (const [sel, bg] of Object.entries(BADGE)) {
     const cls = sel.replace('.cn-hl-badge.cn-hl-', '');
-    assert.equal(dotByClass[cls], bg, `${cls} 图例圆点与小标底色必须完全一致`);
+    const dot = dotByClass[cls];
+    assert.ok(dot, `${cls} 缺少对应图例圆点`);
+    const dh = Math.abs(hexToHsl(dot).h - hexToHsl(bg).h);
+    assert.ok(dh <= 20, `${cls} 图例圆点 ${dot} 与小标底色 ${bg} 应同色系（色相差 ${dh.toFixed(1)}°）`);
+    assert.ok(hexToHsl(dot).l < hexToHsl(bg).l, `${cls} 图例圆点应比小标底色更深、更易辨识`);
   }
 });
 
@@ -160,8 +184,8 @@ test('选中态由 activeParaIndex 驱动（双向聚焦未被删除）', () => 
 });
 
 // ── 缓存版本号 ──
-test('index.html 引用 chinese-study.css?v=32', () => {
-  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=32'));
+test('index.html 引用 chinese-study.css?v=33', () => {
+  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=33'));
 });
 
 // ── 红线 ──

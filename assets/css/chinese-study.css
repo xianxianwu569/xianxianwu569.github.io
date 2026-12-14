@@ -3415,10 +3415,10 @@
   height: 9px;
   border-radius: 3px;
 }
-.cn-hl-dot.is-green { background: #1E7E53; }
+.cn-hl-dot.is-green { background: #268058; }
 .cn-hl-dot.is-amber { background: #C98A16; }
-.cn-hl-dot.is-sand { background: #4A94CC; }
-.cn-hl-dot.is-violet { background: #8E6EC8; }
+.cn-hl-dot.is-sand { background: #3E8BC7; }
+.cn-hl-dot.is-violet { background: #795BB0; }
 .cn-hl-dot.is-blue { background: #52667A; }
 
 /* 左栏纯净古文分段块 */
@@ -3458,7 +3458,7 @@
   word-break: break-word;
 }
 
-/* 五色句内高亮 + 实心身份小标（无边框圆角晕染底色；小标为同色系实心底 + 白字，与图例圆点严格同色） */
+/* 五色句内高亮 + 浅彩身份小标（无边框圆角晕染底色；小标为比正文底色深一阶的浅彩底 + 深黑字，图例圆点为同色系高辨识度深色） */
 .cn-hl-span {
   display: inline;
   padding: 2px 4px;
@@ -3476,16 +3476,16 @@
   background: #E8F5EE;
 }
 .cn-hl-span.cn-hl-amber {
-  background: #FEF5D9;
+  background: #FEF6DC;
 }
 .cn-hl-span.cn-hl-sand {
   background: #EAF5FF;
 }
 .cn-hl-span.cn-hl-violet {
-  background: #F6F1FE;
+  background: #F4EFFB;
 }
 .cn-hl-span.cn-hl-blue {
-  background: #EDF1F5;
+  background: #EEF2F6;
 }
 
 .cn-hl-badge {
@@ -3500,22 +3500,22 @@
   line-height: 1.5;
   vertical-align: 1px;
   white-space: nowrap;
-  color: #FFFFFF;
+  color: #111827;
 }
 .cn-hl-badge.cn-hl-green {
-  background: #1E7E53;
+  background: #BCE3CE;
 }
 .cn-hl-badge.cn-hl-amber {
-  background: #C98A16;
+  background: #F8DF96;
 }
 .cn-hl-badge.cn-hl-sand {
-  background: #4A94CC;
+  background: #BEE0FA;
 }
 .cn-hl-badge.cn-hl-violet {
-  background: #8E6EC8;
+  background: #DDD1F3;
 }
 .cn-hl-badge.cn-hl-blue {
-  background: #52667A;
+  background: #CFD9E3;
 }
 
 /* 右栏全篇结构网图 */
