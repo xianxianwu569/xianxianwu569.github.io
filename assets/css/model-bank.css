@@ -126,7 +126,7 @@
 .mb-row.is-sel { background: #F2F8F5; }
 .mb-row-check { display: inline-flex; align-items: center; flex: none; cursor: pointer; }
 .mb-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-.mb-row-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.mb-row-top { display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; min-width: 0; }
 .mb-star-badge {
   font-family: var(--mono); font-size: 11px; font-weight: 700;
   padding: 1px 7px; border-radius: 6px; background: #FAF3E6; color: #9A6136;
@@ -139,10 +139,13 @@
 .mb-row-title {
   font-family: var(--serif); font-size: 15px; font-weight: 700; color: var(--ink);
   text-decoration: none;
+  /* 长标题自然截断，不挤压右侧「四格解析 →」按钮 */
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  min-width: 0; flex: 1 1 auto;
 }
 .mb-row-title:hover { color: var(--pine); }
-.mb-row-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; }
-.mb-lead-pill { padding: 1px 8px; border-radius: 6px; background: var(--pine-soft); color: var(--pine); font-weight: 700; }
+.mb-row-meta { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow: hidden; font-size: 11.5px; white-space: nowrap; }
+.mb-lead-pill { padding: 1px 8px; border-radius: 6px; background: var(--pine-soft); color: var(--pine); font-weight: 700; white-space: nowrap; }
 .mb-sup-pill { padding: 1px 7px; border-radius: 6px; background: #EBF1F6; color: #3F6A8A; font-weight: 600; }
 .mb-sig-pill { padding: 1px 7px; border-radius: 6px; background: #FDF4F2; color: #B5493A; }
 .mb-due-pill { padding: 1px 7px; border-radius: 6px; background: #FDF8EE; color: #9A6136; font-weight: 700; }
@@ -603,7 +606,7 @@
   padding: 2px 8px;
   border-radius: 999px;
 }
-.mb-master-title { margin: 0 0 4px; font-family: var(--serif); font-size: 17px; color: var(--ink, #1C2220); }
+.mb-master-title { margin: 0 0 4px; font-family: var(--serif); font-size: 17px; color: var(--ink, #1C2220); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mb-master-steps { margin: 0; font-size: 12.5px; color: var(--ink-2, #5E6864); }
 .mb-master-mini {
   font-size: 11.5px;

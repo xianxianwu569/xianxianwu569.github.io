@@ -135,7 +135,147 @@ export function normalizeMistakeCard(rec) {
     sourceBankId: String(ext.sourceBankId || rec?.sourceBankId || '').trim(),
     pitfallExamples: Array.isArray(ext.pitfallExamples) ? ext.pitfallExamples : [],
     reviewTrack: ext.reviewTrack || 'retrieval_1_7_30',
+    // 标题定位原书所需的出处与时间戳（兼容多种落库字段）
+    source: String(rec?.source || data?.meta?.source || '').trim(),
+    createdAt: Number(rec?.createdAt || data?.meta?.createdAt || rec?.updatedAt || 0),
+    // 题干纯文本（自录题无出处时用于「题干前 12 字」兜底）
+    stemText: String(
+      (Array.isArray(data?.problem?.sentences) ? data.problem.sentences.map((s) => s?.text || '').join('') : '')
+        || rec?.ocrText || rec?.stem || ''
+    ).trim(),
   };
+}
+
+/**
+ * 书名 → 简称 显式映射（覆盖常见教辅；未知书名走通用截断规则）。
+ */
+const BOOK_SHORT_NAMES = Object.freeze([
+  [/高中物理经典名题精解精析/, '经典名题'],
+  [/数心引力/, '新高掌'],
+  [/陈焕文高考语文/, '陈焕文语文'],
+]);
+
+/**
+ * 从书名原文提取「《书名简称》」：优先命中显式映射，否则去掉「（全本…页）」等尾注后
+ * 截取到合理长度，绝不允许出现空占位。
+ */
+export function shortBookName(rawName = '') {
+  const s = String(rawName || '').trim();
+  if (!s) return '';
+  for (const [re, short] of BOOK_SHORT_NAMES) {
+    if (re.test(s)) return short;
+  }
+  const core = s
+    .replace(/[（(](?:全本|第?[\d—–~-]+\s*页|[^)）]*页)[^)）]*[)）]\s*$/g, '')
+    .replace(/[（(].*?[)）]/g, '')
+    .replace(/·.*$/, '')
+    .replace(/：.*$/, '')
+    .trim();
+  const cleaned = core.replace(/^《|》$/g, '').trim();
+  if (!cleaned) return s.replace(/^《|》$/g, '').slice(0, 8);
+  return cleaned.length > 12 ? cleaned.slice(0, 12) : cleaned;
+}
+
+/**
+ * 从标题/source 中提取「题号」：支持 `[144]`、`[P4·第2题]`、`题100`、`第8题` 等形态。
+ */
+function extractQuestionKey(title = '', source = '') {
+  const t = String(title || '');
+  let m = t.match(/^\[\s*([^\]]+?)\s*\]/);
+  if (m) {
+    const inner = m[1].trim();
+    // 数学书形态 [P4·第2题]：优先取「第2题」
+    const q = inner.match(/(?:第|题)\s*(\d+)\s*题/);
+    if (q) return `第${q[1]}题`;
+    const pure = inner.match(/^(\d+(?::\d+)?)$/);
+    if (pure) return `第${pure[1]}题`;
+    // 例3 / 变式2 之类
+    const ex = inner.match(/(例|变式|第)\s*(\d+)/);
+    if (ex) return `${ex[1]}${ex[2]}`;
+    return inner;
+  }
+  const s = String(source || '');
+  const qm = s.match(/(?:第|题)\s*(\d+(?::\d+)?)\s*题/);
+  if (qm) return `第${qm[1]}题`;
+  const em = t.match(/^(?:第\s*)?(\d+)\s*[.、．)）]/);
+  if (em) return `第${em[1]}题`;
+  return '';
+}
+
+/**
+ * 从 source 中提取「页码」：支持 `第136页`、`P4`、`第4页`，绝不产出 Pundefined。
+ */
+function extractPageKey(source = '') {
+  const s = String(source || '');
+  const m = s.match(/(?:第\s*)(\d+)\s*页/) || s.match(/\bP\s*(\d+)/i) || s.match(/(?:页\s*)(\d+)/);
+  return m ? `P${m[1]}` : '';
+}
+
+/**
+ * 从 source 中提取「书名原文」：形如 `高中物理经典名题精解精析 · 第136页 题100`。
+ */
+function extractBookName(source = '') {
+  const s = String(source || '');
+  const m = s.match(/^《([^》]+)》/) || s.match(/^([^·—–|｜]+?)(?:\s*[·—–|｜]\s*(?:第\s*\d+\s*页|P\d+|题\d+|\d+))/);
+  if (m) return m[1].replace(/^《|》$/g, '').trim();
+  // 无页码分隔时，尽量截断到「第X页 / P\d / 题Y」之前
+  const cut = s.split(/\s*(?:第\s*\d+\s*页|P\d+|\b题\s*\d+)/)[0].trim();
+  return cut.replace(/^《|》$/g, '').replace(/[·—–|｜:：]\s*$/, '').trim();
+}
+
+/**
+ * 判断 source 是否指向「书本题」：命中已知教辅书名，或明确含页码（第X页 / P\d）。
+ * 「2026深圳冲刺卷」这类试卷出处不含页码、不命中教辅映射，应归为自录来源。
+ */
+function isBookSource(source = '') {
+  const s = String(source || '');
+  if (/第\s*\d+\s*页|\bP\s*\d+/i.test(s)) return true;
+  for (const [re] of BOOK_SHORT_NAMES) {
+    if (re.test(s)) return true;
+  }
+  return false;
+}
+
+/**
+ * 统一错题标题格式化（前端运行时完成，不落库、不触碰 full_md_books.json 原图）：
+ * - 书本题：`《书名简称》 P页码 · 第X题`（缺页码优雅降级为 `《书名简称》 · 第X题`）；
+ * - 自录题：有出处 → `出处 · 第X题`；无出处 → `自录 · MM月DD日 · 题干前12字`。
+ * 绝不允许出现 `Pundefined` / 空占位符。
+ */
+export function formatMistakeTitle(rec) {
+  const card = normalizeMistakeCard(rec);
+  const title = card.title || '';
+  const source = card.source || '';
+  const bookName = extractBookName(source);
+  const pageKey = extractPageKey(source);
+  const qKey = extractQuestionKey(title, source);
+
+  // 书本题：source 命中教辅或含页码
+  if (isBookSource(source) && bookName) {
+    const short = shortBookName(bookName);
+    const parts = [`《${short}》`];
+    if (pageKey) parts.push(pageKey);
+    if (qKey) parts.push(qKey);
+    return parts.join(' · ');
+  }
+
+  // 自录题：优先「出处 · 第X题」（出处本身已含题号时不再重复追加）
+  if (source) {
+    const cleanSrc = source.replace(/^(?:出处|来源)\s*[:：]\s*/, '').trim();
+    const alreadyHasQ = /(?:第|题)\s*\d+(?:\s*题|$)/.test(cleanSrc);
+    const qFromTitle = extractQuestionKey(title, '');
+    const parts = [cleanSrc];
+    if (!alreadyHasQ && qFromTitle) parts.push(qFromTitle);
+    return parts.join(' · ');
+  }
+
+  // 纯自录：无出处无页码 → 「自录 · MM月DD日 · 题干前12字」
+  const stemText = card.stemText || '';
+  const brief = stemText ? stemText.slice(0, 12) : title.slice(0, 12);
+  const dayPart = card.createdAt
+    ? `自录 · ${String(new Date(card.createdAt).getMonth() + 1).padStart(2, '0')}月${String(new Date(card.createdAt).getDate()).padStart(2, '0')}日`
+    : '自录';
+  return brief ? `${dayPart} · ${brief}` : dayPart;
 }
 
 /**
@@ -254,7 +394,20 @@ export function buildModelIndex(problems, { subject = 'all', status = 'active' }
   const foreground = (Array.isArray(problems) ? problems : []).filter(
     (p) => p && p.isReserve !== true && p.sourceArchiveOnly !== true && p.mistakeCardExt?.sourceArchiveOnly !== true
   );
-  const allCards = foreground.map((rec) => ({ rec, card: normalizeMistakeCard(rec) }));
+
+  // 严格按 problemId 去重（同源书本题唯一标识）：防止同一道题被重复写入导致
+  // 列表渲染条数、左侧模型树计数与「攻克中水位」出现偏差。
+  const seenIds = new Set();
+  const deduped = [];
+  for (const rec of foreground) {
+    const card = normalizeMistakeCard(rec);
+    const key = card.id || rec?.id || '';
+    if (!key || seenIds.has(key)) continue;
+    seenIds.add(key);
+    deduped.push({ rec, card });
+  }
+
+  const allCards = deduped;
 
   const subjFiltered = subject === 'all'
     ? allCards

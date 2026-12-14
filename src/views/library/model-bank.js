@@ -27,6 +27,7 @@ import {
   buildTriggerSignalsTable,
   buildTriggerTablePrintHtml,
   applyMistakeCardPatch,
+  formatMistakeTitle,
   MISTAKE_STATUS_META,
 } from '../../core/mistake-card.js';
 import {
@@ -702,7 +703,7 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
               h('span', { className: 'mb-master-star-badge' }, '★ 经典母题 · 分步解剖'),
               h('span', { className: 'mb-master-model-tag' }, mCard.leadModel)
             ),
-            h('h3', { className: 'mb-master-title', html: renderRichText(normalizeMasterRichText(mCard.title)) }),
+            h('h3', { className: 'mb-master-title', html: renderRichText(normalizeMasterRichText(formatMistakeTitle(mRec))) }),
             h('p', { className: 'mb-master-steps' }, '① 破题切入口 · ② 核心推演链 · ③ 核心知识点 · ④ 万能解题模板 · ⑤ 易错点与坑位')
           ),
           h(
@@ -812,39 +813,21 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
         const cb = h('input', {
           type: 'checkbox',
           checked,
-          'aria-label': `勾选 ${card.title}`,
+          'aria-label': `勾选 ${formatMistakeTitle(rec)}`,
           onChange: () => {
             if (cb.checked) selectedIds.add(rec.id);
             else selectedIds.delete(rec.id);
             renderRightPanel(index);
           },
         });
-        // 主角完整卡：星级胶囊 + 模型/病灶标签 + 精简决策链回写 + 触发信号
+        // 主角完整卡：仅保留 2~3 枚高价值标签（模型胶囊 + 精简星级 + 经典母题/待测），零剧透
         const conciseTags = [
-          h('span', { className: `mb-star-badge${card.difficulty >= 4 ? ' is-amber' : ''}` }, `${card.difficultyMeta.star} ${card.difficultyMeta.name}`),
           h('span', { className: 'mb-lead-pill' }, card.leadModel),
-          h('span', { className: 'mb-path-badge' }, card.pathologyMeta.label),
+          h('span', { className: `mb-star-badge${card.difficulty >= 4 ? ' is-amber' : ''}` }, `${card.difficultyMeta.star}${card.difficulty >= 4 ? ' 压轴' : ''}`),
           card.isClassicMaster
             ? h('span', { className: 'mb-master-mini' }, '★ 经典母题')
-            : (rev && isDue(rev) ? h('span', { className: 'mb-due-pill' }, '今日待检') : null),
-        ].filter(Boolean);
-
-        const chainBrief = (card.wrongChain || card.rightChain)
-          ? h(
-              'div',
-              { className: 'mb-row-chain' },
-              card.wrongChain ? h('span', { className: 'mb-chain-w', html: `错路：${renderRichText(normalizeMasterRichText(card.wrongChain.slice(0, 48) + (card.wrongChain.length > 48 ? '…' : '')))}` }) : null,
-              card.rightChain ? h('span', { className: 'mb-chain-r', html: `第一刀：${renderRichText(normalizeMasterRichText(card.rightChain.slice(0, 56) + (card.rightChain.length > 56 ? '…' : '')))}` }) : null
-            )
-          : null;
-
-        const sigBrief = card.triggerSignals.length
-          ? h(
-              'div',
-              { className: 'mb-row-sigs' },
-              ...card.triggerSignals.slice(0, 3).map((s) => h('span', { className: 'mb-sig-chip', html: renderRichText(normalizeMasterRichText(s)) }))
-            )
-          : null;
+            : (rev && isDue(rev) ? h('span', { className: 'mb-due-pill' }, '第7天待测') : null),
+        ].filter(Boolean).slice(0, 3);
 
         listEl.appendChild(
           h(
@@ -863,13 +846,11 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
                     href: `#/library/problem/${encodeURIComponent(rec.id)}`,
                     className: 'mb-row-title',
                     onClick: rememberContextBeforeNav,
-                    html: renderRichText(normalizeMasterRichText(card.title)),
+                    html: renderRichText(normalizeMasterRichText(formatMistakeTitle(rec))),
                   }
                 )
               ),
-              h('div', { className: 'mb-row-meta' }, ...conciseTags),
-              chainBrief,
-              sigBrief
+              h('div', { className: 'mb-row-meta' }, ...conciseTags)
             ),
             h(
               'div',

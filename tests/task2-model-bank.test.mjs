@@ -14,6 +14,8 @@ import {
   createRelayMaskState,
   buildTriggerSignalsTable,
   buildTriggerTablePrintHtml,
+  formatMistakeTitle,
+  shortBookName,
 } from '../src/core/mistake-card.js';
 import { splitStemSourceQuote } from '../src/core/text-clean.js';
 
@@ -120,6 +122,19 @@ t('配角接口自动生成关联索引且绝不重复计入活性水位，储�
   assert.equal(idxAfter.byModel.get('弹簧与振动').supportRefs[0].id, 'p1');
 });
 
+t('同一 problemId 重复写入时按 id 去重，列表条数与攻克中水位 100% 一致', () => {
+  const p1 = makeProb('p1', { leadModel: '碰撞' });
+  const dup = { ...p1 }; // 同 id 的完全重复卡片（模拟重复入库）
+  const p2 = makeProb('p2', { leadModel: '传送带' });
+
+  const idx = buildModelIndex([p1, dup, p2], { subject: 'physics', status: 'active' });
+  assert.equal(idx.activeWatermark, 2, '重复的 p1 不得重复计入攻克中水位');
+  assert.equal(idx.statusCounts.active, 2);
+  assert.equal(idx.visibleLeadCards.length, 2, '列表渲染条数必须去重，不出现两条相同卡片');
+  assert.equal(idx.byModel.get('碰撞').leadCards.length, 1);
+  assert.equal(idx.byModel.get('传送带').leadCards.length, 1);
+});
+
 console.log('\n[3] 逐行遮罩接力与四格独立盲测状态');
 t('建档态全展开；查库态四格全开、步骤逐行揭晓；盲测态四格全遮', () => {
   const steps = ['步1', '步2', '步3'];
@@ -188,6 +203,39 @@ t('去除开头「> 」标记并保留出处文本供次级浅灰小字渲染', 
   });
 });
 
+console.log('\n[4b] 错题标题「书名 · 页码 · 题号」精准定位格式化');
+t('书本题含页码 → 《简称》 P页码 · 第X题；缺页码优雅降级无 Pundefined', () => {
+  const phy = { id: 'p1', title: '[100] 竖直面圆周 · 第五章 万有引力定律', source: '高中物理经典名题精解精析 · 第136页 题100', data: { meta: { source: '高中物理经典名题精解精析 · 第136页 题100' } } };
+  assert.equal(formatMistakeTitle(phy), '《经典名题》 · P136 · 第100题');
+
+  const math = { id: 'm1', title: '[P4·第2题] 导数-切线与公切线', source: '数心引力导数 · 第4页', data: { meta: { source: '数心引力导数 · 第4页' } } };
+  assert.equal(formatMistakeTitle(math), '《新高掌》 · P4 · 第2题');
+
+  const noPage = { id: 'p2', title: '[144] 传送带', source: '高中物理经典名题精解精析 · 题144', data: { meta: { source: '高中物理经典名题精解精析 · 题144' } } };
+  const noPageTitle = formatMistakeTitle(noPage);
+  assert.equal(noPageTitle, '《经典名题》 · 第144题');
+  assert.ok(!noPageTitle.includes('Pundefined') && !noPageTitle.includes('undefined'), '严禁出现 Pundefined 或空占位');
+});
+
+t('自录题：有出处显示「出处 · 第X题」，无出处显示「自录 · 日期 · 题干前12字」', () => {
+  const withSrc = { id: 's1', title: '求小球速度', source: '2026深圳冲刺卷 · 第8题', data: { meta: { source: '2026深圳冲刺卷 · 第8题' } } };
+  assert.equal(formatMistakeTitle(withSrc), '2026深圳冲刺卷 · 第8题');
+
+  const noSrc = {
+    id: 's2',
+    title: '传送带共速瞬间的摩擦力如何突变？',
+    createdAt: new Date('2026-12-09T08:00:00').getTime(),
+    data: { meta: { createdAt: new Date('2026-12-09T08:00:00').getTime() }, problem: { sentences: [{ text: '木块放在足够长匀速传送带上' }] } },
+  };
+  assert.equal(formatMistakeTitle(noSrc), '自录 · 12月09日 · 木块放在足够长匀速传送带');
+});
+
+t('书名简称映射：已知教辅命中简称，未知书名走通用截断', () => {
+  assert.equal(shortBookName('高中物理经典名题精解精析（全本·1–571页）'), '经典名题');
+  assert.equal(shortBookName('数心引力一轮第二册·导数（全本·1–144页）'), '新高掌');
+  assert.ok(shortBookName('任意未知名教辅教材全解').length > 0, '未知书名也必须给出非空简称');
+});
+
 console.log('\n[5] 《个人高频触发词总表》聚合与 A4 打印');
 t('按频次降序聚合前景触发词，排除储备题，支持常规与遮右栏 A4 打印', () => {
   const p1 = makeProb('p1', { triggerSignals: ['匀速传送带', '恰好不滑出'], rightChain: '列临界静摩擦与相对位移' });
@@ -230,8 +278,22 @@ t('detail.js 保留深度审题入口、逐格盲测与出处行；model-bank.cs
   assert.ok(css.includes('.fg-remask-btn') && css.includes('.fg-stem-source'));
 });
 
+console.log('\n[6b] 列表卡片瘦身：标签精简零剧透 + 标题单行截断');
+t('列表卡仅留 2~3 枚高价值标签，移除错路/第一刀/触发词等剧透胶囊', () => {
+  const bankSrc = fs.readFileSync('./src/views/library/model-bank.js', 'utf8');
+  // 深度诊断信息已收拢至详情页，列表不再渲染错路 / 第一刀 / 触发词胶囊
+  assert.equal(bankSrc.includes('mb-row-chain'), false, '列表卡不得再渲染「错路/第一刀」决策链胶囊');
+  assert.equal(bankSrc.includes('mb-row-sigs'), false, '列表卡不得再渲染孤立触发词小胶囊');
+  assert.equal(bankSrc.includes('mb-path-badge'), false, '列表卡不得再渲染泛化病灶标签');
+  assert.equal(bankSrc.includes('card.pathologyMeta.label'), false, '列表卡不得展示泛化病灶标签文字');
+  assert.ok(bankSrc.includes("formatMistakeTitle(rec)"), '普通列表卡标题须走统一标题格式化');
+  assert.ok(bankSrc.includes('formatMistakeTitle(mRec)'), '置顶经典母题卡标题须走统一标题格式化');
+  assert.ok(bankSrc.includes('★ 经典母题'), '经典母题胶囊保留');
+  assert.ok(bankSrc.includes('压轴'), '精简星级胶囊保留压轴标记');
+});
+
 console.log(`\n通过 ${pass} 项断言`);
-if (pass < 9) {
+if (pass < 14) {
   console.error(`断言数低于预期：${pass}`);
   process.exitCode = 1;
 }
