@@ -3416,9 +3416,9 @@
   border-radius: 3px;
 }
 .cn-hl-dot.is-green { background: #1D5B45; }
-.cn-hl-dot.is-amber { background: #C2821E; }
-.cn-hl-dot.is-sand { background: #9C784E; }
-.cn-hl-dot.is-violet { background: #6F51A4; }
+.cn-hl-dot.is-amber { background: #8F6010; }
+.cn-hl-dot.is-sand { background: #9E335B; }
+.cn-hl-dot.is-violet { background: #5E3F99; }
 .cn-hl-dot.is-blue { background: #2D6B9E; }
 
 /* 左栏纯净古文分段块 */
@@ -3461,7 +3461,8 @@
 /* 五色句内高亮 + 极简身份小标 */
 .cn-hl-span {
   display: inline;
-  padding: 1px 3px;
+  padding: 1px 2px;
+  border: 1px solid transparent;
   border-radius: 4px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -3475,15 +3476,18 @@
   color: #143D2E;
 }
 .cn-hl-span.cn-hl-amber {
-  background: #FEF3D6;
+  background: #FEF6DF;
+  border-color: #F3DC9B;
   color: #5C3A06;
 }
 .cn-hl-span.cn-hl-sand {
-  background: #F4ECE0;
-  color: #523B21;
+  background: #FCEBF1;
+  border-color: #F4C4D4;
+  color: #8C2A4D;
 }
 .cn-hl-span.cn-hl-violet {
-  background: #EFEAF8;
+  background: #F6F2FD;
+  border-color: #E3D7FA;
   color: #3D2963;
 }
 .cn-hl-span.cn-hl-blue {
@@ -3494,12 +3498,13 @@
 .cn-hl-badge {
   display: inline-block;
   margin: 0 4px 0 3px;
-  padding: 0 5px;
+  padding: 0 4px;
+  border: 1px solid transparent;
   border-radius: 4px;
   font-family: var(--sans);
   font-size: 10.5px;
   font-weight: 700;
-  line-height: 1.55;
+  line-height: 1.5;
   vertical-align: 1px;
   white-space: nowrap;
 }
@@ -3508,16 +3513,19 @@
   color: #FFFFFF;
 }
 .cn-hl-badge.cn-hl-amber {
-  background: #C4821A;
-  color: #FFFFFF;
+  background: #FBEBB8;
+  border-color: #F3DC9B;
+  color: #8F6010;
 }
 .cn-hl-badge.cn-hl-sand {
-  background: #8D6A40;
-  color: #FFFFFF;
+  background: #F9D8E4;
+  border-color: #F4C4D4;
+  color: #9E335B;
 }
 .cn-hl-badge.cn-hl-violet {
-  background: #684B9B;
-  color: #FFFFFF;
+  background: #EDE5FC;
+  border-color: #DDCDF7;
+  color: #5E3F99;
 }
 .cn-hl-badge.cn-hl-blue {
   background: #286291;
