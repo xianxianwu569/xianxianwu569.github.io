@@ -272,7 +272,7 @@ await test('现代文默认篇目与新建篇目不推入 7 天队列；旧本�
   assert.equal(part.counts.chineseDue, 0);
 });
 
-await test('现代文反常识/妙句彻底不生成 7 天复习任务，旧 pauseNotes 静默忽略且不入任何训练队列', () => {
+await test('现代文反常识/妙句彻底剥离当天快刷与全部复习队列，旧 pauseNotes 静默忽略', () => {
   localStorage.clear();
   const legacyAnn = {
     id: 'm1',
@@ -295,18 +295,37 @@ await test('现代文反常识/妙句彻底不生成 7 天复习任务，旧 pau
   const legacyNotes = [
     { id: 'old-1', text: '旧反常句', stage: 'collected', reviewDueAt: startOfDay(Date.now()) - 10 * DAY, createdAt: Date.now() },
   ];
+  const nowTs = Date.now();
+  // 今日新录的现代文批注（显式今日 createdAt）也必须彻底不进「当天快刷」
+  const freshEssay = createModernEssay({
+    title: '今日新录',
+    rawText: '第二段反而安静得出奇。',
+    annotations: [{ id: 'm2', quote: '反而安静得出奇', kind: 'wonder', createdAt: nowTs, plainRewrite: '特别安静', comment: '转折妙句' }],
+  });
   const flash = buildTodayFlashQueues({
-    classicalPoints: [{ id: 'cp-1', term: '暴', createdAt: Date.now(), day0Done: false }],
-    modernEssays: [legacyEssay],
+    classicalPoints: [{ id: 'cp-1', term: '暴', createdAt: nowTs, day0Done: false }],
+    modernEssays: [legacyEssay, freshEssay],
     pauseNotes: legacyNotes,
-    now: Date.now(),
+    now: nowTs,
   });
   assert.equal(flash.chinese.some((x) => x.id === 'old-1'), false, '旧 7 天条目不得进入当天快刷');
-  assert.equal(flash.chinese.filter((x) => x.kind === 'modern').length, 1, '仅今日批注可留在当天快刷，不属于 7 天到期复习');
+  assert.equal(flash.chinese.filter((x) => x.kind === 'modern').length, 0, '现代文反常识/妙句（含今日新录）彻底不进入当天快刷');
+  assert.equal(flash.counts.chinese, 1, '当天快刷语文仅收纳今日新筛文言文核心考点');
+  assert.deepEqual(flash.chinese.map((x) => x.kind), ['classical']);
 
-  const counts = computeGlobalCounts({ classicalPoints: [], pauseNotes: legacyNotes, now: Date.now() });
+  const counts = computeGlobalCounts({ classicalPoints: [], pauseNotes: legacyNotes, now: nowTs });
   assert.equal(counts.dueModernCount, 0);
   assert.equal(counts.trainBadgeCount, 0, '现代文旧 7 天标记绝不计入顶栏「今日训练」角标');
+
+  // 静态核查：训练台与队列构建器不再引用现代文数据源或渲染现代文卡
+  const trainSrc = read('src/views/train/index.js');
+  const engineSrc = read('src/core/train-engine.js');
+  assert.equal(trainSrc.includes('loadModernEssays'), false, '训练台不得再加载现代文数据用于快刷');
+  assert.equal(trainSrc.includes("kind === 'modern'"), false, '训练台不得保留现代文快刷渲染分支');
+  assert.equal(trainSrc.includes('today-modern-card'), false, '当天快刷不得再渲染现代文卡片');
+  assert.ok(trainSrc.includes('仅汇总今日新筛文言文核心考点'), '当天快刷副标须删除现代文妙句字样');
+  assert.equal(/现代文妙句|新筛考点与妙句/.test(trainSrc), false, '当天快刷文案不得再提及现代文妙句');
+  assert.ok(engineSrc.includes('void modernEssays;') && engineSrc.includes('void pauseNotes;'), '队列构建器须显式忽略现代文数据源');
 });
 
 await test('红线核验：full_md_books.json SHA256 与 614 张原图零改动', () => {

@@ -16,7 +16,6 @@ import { resolveProblemStemImages } from '../../core/image-resolver.js';
 import { loadUnifiedLedger } from '../../core/weakness-stats.js';
 import { getSubjectDictionary, normalizeSubjectKey } from '../../core/taxonomy-dictionary.js';
 import { passPoint, failPoint } from '../../core/classical.js';
-import { loadModernEssays } from '../../core/chinese-study.js';
 import { triggerSystemPrint, openStandalonePrintWindow } from '../../core/print-engine.js';
 import { createRelayMaskState } from '../../core/mistake-card.js';
 import { fmtDate } from '../../core/review.js';
@@ -164,7 +163,6 @@ export async function renderTrainView(rootEl, routeParams = {}) {
     cards: allCards,
     problems: allProblems,
     classicalPoints: allClassicalPoints,
-    modernEssays: loadModernEssays(),
   });
   let memoryQueues = buildFourRoundMemoryQueues({
     cards: allCards,
@@ -355,7 +353,6 @@ export async function renderTrainView(rootEl, routeParams = {}) {
       cards: allCards,
       problems: allProblems,
       classicalPoints: allClassicalPoints,
-      modernEssays: loadModernEssays(),
     });
     memoryQueues = buildFourRoundMemoryQueues({
       cards: allCards,
@@ -403,7 +400,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
             )
           )
         ),
-        h('span', { className: 'muted', style: { fontSize: '12.5px' } }, '仅汇总今日新筛文言考点、今日现代文妙句与今日新录理数 A 类概念')
+        h('span', { className: 'muted', style: { fontSize: '12.5px' } }, '仅汇总今日新筛文言文核心考点与今日新录理数 A 类概念')
       )
     );
 
@@ -419,7 +416,7 @@ export async function renderTrainView(rootEl, routeParams = {}) {
               'div',
               { className: 'card empty-card', style: { gridColumn: '1 / -1' } },
               h('h2', null, '今日语文快刷已清空'),
-              h('p', null, '通过右上角「+ 录入」录入文言文或现代文后，新筛考点与妙句会自动出现在这里。'),
+              h('p', null, '通过右上角「+ 录入」录入文言文后，新筛文言文核心考点会自动出现在这里。'),
               h('a', { href: '#/read/study', className: 'btn btn-outline' }, '前往语文精读室 →')
             )
           );
@@ -427,33 +424,6 @@ export async function renderTrainView(rootEl, routeParams = {}) {
         }
         for (const item of list) {
           const isOpen = flipped.has(item.id);
-          if (item.kind === 'modern') {
-            grid.appendChild(
-              h(
-                'article',
-                { className: `tr-cn-card${isOpen ? ' is-open' : ''}`, 'data-testid': 'today-modern-card' },
-                h(
-                  'div',
-                  { className: 'row-between' },
-                  h('span', { className: 'qc-meta-pill is-amber' }, `现代文 · ${item.annKind}`),
-                  isOpen
-                    ? h('a', { href: item.essayId ? `#/read/study?layer=modern&essayId=${encodeURIComponent(item.essayId)}` : '#/read/study?layer=modern', className: 'tr-cn-source-link' }, '查看出处')
-                    : h('span', { className: 'muted', style: { fontSize: '11.5px' } }, '今日新录妙句')
-                ),
-                h('div', { className: 'tr-cn-sentence' }, `「${item.quote}」`),
-                isOpen
-                  ? h(
-                      'div',
-                      { className: 'tr-cn-meaning' },
-                      item.plainRewrite ? h('div', null, h('strong', null, '【平话还原】'), item.plainRewrite) : null,
-                      h('div', { style: { marginTop: item.plainRewrite ? '4px' : '0' } }, h('strong', null, '【精读注解】'), item.comment || '对比平话体会表达落差。')
-                    )
-                  : h('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: () => { flipped.add(item.id); drawGrid(); } }, '查看平话还原与注解')
-              )
-            );
-            continue;
-          }
-
           const pt = item.pt;
           grid.appendChild(
             h(

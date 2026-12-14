@@ -472,7 +472,8 @@ await test('活跃视图与组件零旧品牌/英文状态/开发变量文案泄
   assert.ok(read('src/engines/shared/split-layout.js').includes('#/library/problem/'), '精析页顶栏应提供返回错题四格解析入口');
   const trainSrc = read('src/views/train/index.js');
   assert.ok(trainSrc.includes('#/read/study?id='), '文言出处链接应精准定位到对应篇目');
-  assert.ok(trainSrc.includes('#/read/study?layer=modern'), '现代文还原入口应精准定位到现代文精读层');
+  // 现代文反常识/妙句已彻底剥离当天快刷与全部复习队列：训练台不得再残留现代文还原入口
+  assert.equal(trainSrc.includes('#/read/study?layer=modern'), false, '当天快刷不得再提供现代文还原入口');
 });
 
 await test('390px 窄屏与打印样式守卫：盲测弹窗有底卡、吸底栏/FAB/Snackbar 避让底导、2x3 跨页断页', () => {

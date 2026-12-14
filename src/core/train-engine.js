@@ -579,7 +579,7 @@ export function computeGlobalCounts({
 
 /**
  * V1.6 栏 1「当天快刷」分科队列（仅汇总今天刚新学/新录的内容：语文 | 物理 | 数学）：
- * - 语文：今日新筛文言考点（!day0Done 或今日新录）+ 今日新录现代文反常识/妙句（历史 pauseNotes 静默忽略）
+ * - 语文：仅今日新筛文言文核心考点（!day0Done 或今日新录）；现代文反常识/妙句已彻底剥离，绝不再入队列
  * - 物理：今日新录或刚入队第 0 轮的物理 A 类概念卡
  * - 数学：今日新录或刚入队第 0 轮的数学 A 类概念卡
  */
@@ -610,30 +610,12 @@ export function buildTodayFlashQueues({
     .filter((pt) => !isPointFinished(pt) && (!pt.day0Done || Number(pt.startAt || pt.createdAt || 0) >= todayStart))
     .map((pt) => ({ kind: 'classical', id: pt.id, pt }));
 
-  const modernToday = [];
-  const seenQuotes = new Set();
-  for (const essay of Array.isArray(modernEssays) ? modernEssays : []) {
-    for (const ann of Array.isArray(essay?.annotations) ? essay.annotations : []) {
-      const createdAt = Number(ann.createdAt || essay.createdAt || 0);
-      if (createdAt >= todayStart && ann.quote && !seenQuotes.has(ann.quote)) {
-        seenQuotes.add(ann.quote);
-        modernToday.push({
-          kind: 'modern',
-          id: ann.id || `mod-${modernToday.length}`,
-          essayId: essay.id,
-          essayTitle: essay.title || '现代文精读',
-          quote: ann.quote,
-          annKind: ann.kind === 'anomaly' ? '反常识' : '妙句',
-          plainRewrite: ann.plainRewrite || '',
-          comment: ann.comment || '',
-        });
-      }
-    }
-  }
-  // 旧本地 pauseNotes 7 天复盘标记静默忽略：既不再入当天快刷，也绝不计入任何到期角标
+  // 现代文反常识 / 妙句彻底移出「当天快刷」与全站复习队列：
+  // 不再读取 essay.annotations，也不再读取历史 pauseNotes（旧本地数据静默忽略，不报错、不丢失批注）。
+  void modernEssays;
   void pauseNotes;
 
-  const chinese = [...classicalToday, ...modernToday];
+  const chinese = classicalToday;
   return {
     chinese,
     physics,
