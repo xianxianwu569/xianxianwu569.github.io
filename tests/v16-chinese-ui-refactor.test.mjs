@@ -375,7 +375,7 @@ await test('语文顶栏清晰并列三项，文言/现代文各仅 1 个「录�
   assert.ok(studySrc.includes("initialMode: isModern ? 'modern' : 'classical'"));
   assert.ok(studySrc.includes('openStudyCapture(layer)'));
   assert.ok(modalSrc.includes('lockSubject = false') && modalSrc.includes('qc-subject-lock'), '录入台须支持学科锁定并将锁定态可见');
-  assert.ok(modalSrc.includes("'拍照 / 传图 / 贴文字'") && modalSrc.includes("'从已有文档库直接选取'"), '录入台须完整保留拍照与选题双来源');
+  assert.ok(modalSrc.includes("'拍照 / 传图 / 贴文字'") && modalSrc.includes("'从已有文档选取'"), '录入台须完整保留拍照与选题双来源');
   assert.ok(cssSrc.includes('.cn-entry-btn') && cssSrc.includes('min-height: 44px'));
   assert.ok(cssSrc.includes('text-overflow: ellipsis'), '窄屏篇名须超长省略号');
   assert.equal(studySrc.includes('cn-mod-7d'), false, '单列分段流不得残留任何 7 天复盘区块');

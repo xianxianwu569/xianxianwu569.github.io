@@ -374,6 +374,62 @@
   background: var(--paper-2, #F4F1EA);
   border: 1px solid var(--line, rgba(29, 77, 60, 0.11));
 }
+.qc-doc-range-field { display: flex; flex-direction: column; gap: 6px; }
+.qc-doc-range-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.qc-doc-range-label { font-size: 13px; color: var(--ink-2, #5E6864); white-space: nowrap; flex: none; }
+.qc-page-input {
+  width: 72px;
+  min-width: 56px;
+  flex: none;
+  text-align: center;
+  padding: 8px 6px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.qc-doc-range-hint { font-size: 12px; color: var(--ink-3, #949C98); line-height: 1.4; }
+.qc-doc-actions { justify-content: flex-start; }
+.qc-doc-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.qc-doc-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line, rgba(29, 77, 60, 0.11));
+  background: var(--surface, #FCFBF9);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.qc-doc-row:hover { border-color: var(--pine, #1D4D3C); background: var(--mist-green-bg, #EBF4EE); }
+.qc-doc-badge {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.qc-doc-badge.is-question { background: var(--pine, #1D4D3C); color: #FCFBF9; }
+.qc-doc-badge.is-passage { background: var(--amber-bg, #FBF3E0); color: var(--amber-ink-deep, #9A5B13); }
+.qc-doc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.qc-doc-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.qc-doc-src { font-size: 12.5px; color: var(--ink, #1C2220); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qc-doc-stem { font-size: 12px; color: var(--ink-2, #5E6864); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+@media (max-width: 640px) {
+  .qc-doc-range-row { gap: 5px; }
+  .qc-page-input { min-height: 44px; width: 64px; min-width: 52px; }
+  .qc-doc-row { min-height: 44px; }
+  .qc-doc-actions .btn { min-height: 44px; }
+}
 .qc-preview-box {
   padding: 12px;
   border-radius: var(--radius-sm, 12px);

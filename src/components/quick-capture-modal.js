@@ -4,7 +4,7 @@
  * 1. 顶部单行学科切换：物理 | 数学 | 文言文 | 现代文（英语灰标筹备中）
  * 2. 双来源切换（全学科统一支持）：
  *    - 拍照 / 传图 / 贴文字（理数支持原题 + 原始手写作答过程一并拍入）
- *    - 从已有题库 / 文档库直接选取（理数搜索 full_md_books.json 储备题库含原题图与书页出处；语文选文档库/已有篇目）
+ *    - 从已有文档选取（物理 / 数学 / 文言文 / 现代文统一走「选书 → 起止页码 → 选具体哪一题」三步）
  * 3. 三选一处理引擎：AI 自动诊断 | 免 API 助手（一键复制提示词 + 粘贴解析回填） | 跳过 AI，手动直录
  * 4. 物理 / 数学诊断区：
  *    - 并排三张等宽错因卡：A · 概念公式 / B · 模型思路 / C · 动作失误
@@ -27,12 +27,12 @@ import {
   parseScienceDiagnosisJson,
 } from '../core/quick-capture.js';
 import { STAR_REVIEW_LANES, getStarReviewLane } from '../core/dual-track-review.js';
-import { getReservePool } from '../core/reserve-bank.js';
 import { collectReserveStemImages } from '../core/image-resolver.js';
 import { loadUnifiedLedger } from '../core/weakness-stats.js';
 import { compressImage, blobToDataURL } from '../core/image-utils.js';
 import { callGemini } from '../core/gemini.js';
 import { getAllMdBooks, queryMdBookSlice, seedDemoClassicalBook } from '../core/md-books.js';
+import { getBooksForSubjectTab, resolvePageRange, listEntriesInRange, getBookPageBounds } from '../core/doc-picker.js';
 import { saveClassicalPassage } from '../core/classical.js';
 import {
   CLASSICAL_STRUCTURE_MODELS,
@@ -241,9 +241,7 @@ export function openQuickCaptureModal({
           },
         },
         h('span', { html: icon('book'), style: { display: 'inline-flex', width: '15px', height: '15px' } }),
-        activeSubjectTab === 'physics' || activeSubjectTab === 'math'
-          ? '从已有题库直接选取'
-          : '从已有文档库直接选取'
+        '从已有文档选取'
       )
     );
   }
@@ -378,187 +376,253 @@ export function openQuickCaptureModal({
     return box;
   }
 
-  /* ==================== 理科题库直选器（full_md_books.json 储备题库） ==================== */
-  function createScienceBankPicker({ subj, onPicked }) {
-    const picker = h('div', { className: 'qc-bank-picker stack', 'data-testid': 'qc-science-bank-picker' });
-    const searchIn = h('input', {
-      type: 'search',
-      className: 'input',
-      'data-testid': 'qc-bank-search',
-      placeholder: `搜索${subj === 'math' ? '数学' : '物理'}题库关键词、模型名或书名页码（如：传送带 / 导数 / P12）`,
+  /* ==================== 四科统一「选书 → 起止页码 → 选具体哪一题」文档选取器 ==================== */
+  function createDocPicker({ subjectTab, onPickQuestion, onPickDoc, onPickFullText }) {
+    const picker = h('div', { className: 'qc-doc-picker stack', 'data-testid': 'qc-doc-picker' });
+    const isChinese = subjectTab === 'classical' || subjectTab === 'modern';
+    const isScience = subjectTab === 'physics' || subjectTab === 'math';
+
+    const bookSel = h('select', { className: 'select', 'data-testid': 'qc-doc-book-select' });
+    const startInput = h('input', {
+      type: 'text',
+      inputmode: 'numeric',
+      className: 'input qc-page-input',
+      'data-testid': 'qc-doc-page-start',
+      placeholder: '起始页',
+      'aria-label': '起始页',
     });
-    const listHost = h('div', { className: 'qc-bank-list' }, h('div', { className: 'qc-hint' }, '正在载入本地储备题库…'));
-    picker.appendChild(searchIn);
-    picker.appendChild(listHost);
+    const endInput = h('input', {
+      type: 'text',
+      inputmode: 'numeric',
+      className: 'input qc-page-input',
+      'data-testid': 'qc-doc-page-end',
+      placeholder: '结束页',
+      'aria-label': '结束页',
+    });
+    const rangeHint = h('div', { className: 'qc-doc-range-hint', 'data-testid': 'qc-doc-range-hint' }, '正在载入…');
+    const findBtn = h(
+      'button',
+      { type: 'button', className: 'btn btn-soft btn-sm', 'data-testid': 'qc-doc-find-btn', onClick: () => renderList() },
+      isChinese ? '查找篇目 / 题目' : '查找题目'
+    );
+    const fullTextBtn = isChinese
+      ? h(
+        'button',
+        { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'qc-doc-fulltext-btn', onClick: () => loadFullRange() },
+        '提取该页码范围全文并载入'
+      )
+      : null;
+    const listHost = h('div', { className: 'qc-doc-list', 'data-testid': 'qc-doc-list' });
 
-    let pool = [];
-    const renderList = () => {
+    let books = [];
+    let currentEntries = [];
+
+    function currentBook() {
+      return books.find((b) => b.id === bookSel.value) || books[0] || null;
+    }
+
+    function refreshRangeHint() {
+      const book = currentBook();
+      const { min, max } = getBookPageBounds(book);
+      rangeHint.textContent = book ? `全书第 ${min}–${max} 页` : '暂无文档';
+    }
+
+    function renderBookSel() {
+      clear(bookSel);
+      for (const b of books) {
+        const { min, max } = getBookPageBounds(b);
+        bookSel.appendChild(h('option', { value: b.id }, `${b.bookName}（第 ${min}–${max} 页）`));
+      }
+      refreshRangeHint();
+    }
+
+    function renderList() {
       clear(listHost);
-      const kw = searchIn.value.trim().toLowerCase();
-      const filtered = pool
-        .filter((item) => {
-          if (!kw) return true;
-          const hay = `${item.bookName || ''} P${item.printedPage || ''} ${item.qKey || ''} ${item.stem || ''} ${item.fingerprint?.leadModel || ''}`.toLowerCase();
-          return hay.includes(kw);
-        })
-        .slice(0, 12);
-
-      if (!filtered.length) {
-        listHost.appendChild(h('div', { className: 'qc-hint' }, '未检索到匹配题目，换个关键词或切回「拍照 / 传图 / 贴文字」。'));
+      const book = currentBook();
+      if (!book) {
+        listHost.appendChild(h('div', { className: 'qc-hint' }, '当前学科暂无可用文档。'));
         return;
       }
+      const range = resolvePageRange(book, startInput.value, endInput.value);
+      if (!range.ok) {
+        listHost.appendChild(h('div', { className: 'qc-hint' }, '请先填写起始页或结束页，再点「查找」。'));
+        return;
+      }
+      if (range.clamped) {
+        toast(`页码已收拢到有效范围：第 ${range.start}–${range.end} 页`, 'info');
+      }
+      currentEntries = listEntriesInRange(book, range.start, range.end);
+      if (!currentEntries.length) {
+        listHost.appendChild(h('div', { className: 'qc-hint' }, `第 ${range.start}–${range.end} 页内未检测到可选题目 / 篇目。`));
+        return;
+      }
+      for (const entry of currentEntries) {
+        listHost.appendChild(renderEntryRow(entry));
+      }
+    }
 
-      for (const item of filtered) {
-        const fp = item.fingerprint || {};
-        const srcLabel = [item.bookName || '', item.printedPage ? `P${item.printedPage}` : '', item.qKey ? `第${item.qKey}题` : ''].filter(Boolean).join(' · ');
-        const firstImg = item.stemImages?.[0]?.src || item.images?.[0]?.src || '';
-        listHost.appendChild(
+    function renderEntryRow(entry) {
+      if (entry.kind === 'passage') {
+        return h(
+          'button',
+          {
+            type: 'button',
+            className: 'qc-doc-row',
+            'data-testid': 'qc-doc-entry',
+            onClick: () => pickPassage(entry),
+          },
+          h('span', { className: 'qc-doc-badge is-passage' }, '选段'),
           h(
-            'button',
-            {
-              type: 'button',
-              className: 'qc-bank-row',
-              'data-testid': 'qc-bank-item',
-              onClick: () => {
-                onPicked({
-                  bankId: item.id || '',
-                  title: item.title || `${fp.leadModel || (subj === 'math' ? '数学' : '物理')} · ${srcLabel}`,
-                  source: srcLabel,
-                  stem: item.stem || '',
-                  originalAnalysis: [item.analysis, item.answer].filter((x) => String(x || '').trim()).join('\n\n'),
-                  analysisImages: Array.isArray(item.analysisImages) ? item.analysisImages : [],
-                  stemImages: collectReserveStemImages(item),
-                  leadModel: fp.leadModel || '',
-                  supportModels: Array.isArray(fp.supportModels) ? fp.supportModels : [],
-                  difficulty: Number(fp.difficulty) || 3,
-                  rightChain: fp.skeleton || '',
-                  triggerSignals: Array.isArray(fp.triggerSignals) ? fp.triggerSignals : [],
-                  thumbSrc: firstImg,
-                });
-                toast(`已载入题库原题与原书解析：${srcLabel || '储备题'}`, 'ok');
-              },
-            },
-            firstImg ? h('img', { src: firstImg, alt: '题图', className: 'qc-bank-thumb' }) : null,
-            h(
-              'div',
-              { className: 'qc-bank-info' },
-              h(
-                'div',
-                { className: 'qc-bank-top' },
-                h('strong', { className: 'qc-bank-src' }, srcLabel || '储备题库'),
-                fp.leadModel ? h('span', { className: 'qc-meta-pill is-green' }, fp.leadModel) : null,
-                h('span', { className: 'qc-meta-pill is-amber' }, `★${Number(fp.difficulty) || 3}`)
-              ),
-              h('div', { className: 'qc-bank-stem' }, String(item.stem || '').slice(0, 74) + (String(item.stem || '').length > 74 ? '…' : ''))
-            )
+            'div',
+            { className: 'qc-doc-info' },
+            h('div', { className: 'qc-doc-top' }, h('strong', { className: 'qc-doc-src' }, `第 ${entry.page} 页 · ${entry.title}`)),
+            h('div', { className: 'qc-doc-stem' }, entry.stemPreview || '（该页为阅读正文）')
           )
         );
       }
+      const marks = [];
+      if (entry.hasImage) marks.push(h('span', { className: 'qc-meta-pill is-green' }, '原图'));
+      if (entry.hasAnswer) marks.push(h('span', { className: 'qc-meta-pill is-amber' }, '原答'));
+      return h(
+        'button',
+        {
+          type: 'button',
+          className: 'qc-doc-row',
+          'data-testid': 'qc-doc-entry',
+          onClick: () => pickQuestion(entry),
+        },
+        h('span', { className: 'qc-doc-badge is-question' }, `第 ${entry.qNum} 题`),
+        h(
+          'div',
+          { className: 'qc-doc-info' },
+          h(
+            'div',
+            { className: 'qc-doc-top' },
+            h('strong', { className: 'qc-doc-src' }, `P${entry.page}`),
+            marks
+          ),
+          h('div', { className: 'qc-doc-stem' }, entry.stemPreview || '（无题干预览）')
+        )
+      );
+    }
+
+    function pickQuestion(entry) {
+      if (isScience) {
+        onPickQuestion?.(entry);
+        return;
+      }
+      const book = currentBook();
+      const res = queryMdBookSlice(book, { pageExpr: String(entry.page), questionNum: entry.qNum });
+      if (!res.ok) {
+        toast(res.error || '未能提取该题', 'err');
+        return;
+      }
+      onPickDoc?.({
+        title: `第 ${entry.qNum} 题`,
+        source: entry.source,
+        rawText: res.text || '',
+        presetExtraction: res.presetExtraction || null,
+      });
+      toast(`已载入《${res.bookName}》第 ${entry.page} 页第 ${entry.qNum} 题`, 'ok');
+    }
+
+    function pickPassage(entry) {
+      const book = currentBook();
+      const res = queryMdBookSlice(book, { pageExpr: String(entry.page) });
+      if (!res.ok) {
+        toast(res.error || '未能提取该页', 'err');
+        return;
+      }
+      onPickDoc?.({
+        title: entry.title,
+        source: entry.source,
+        rawText: res.text || '',
+        presetExtraction: res.presetExtraction || null,
+      });
+      toast(`已载入《${res.bookName}》第 ${entry.page} 页`, 'ok');
+    }
+
+    function loadFullRange() {
+      const book = currentBook();
+      if (!book) return;
+      const range = resolvePageRange(book, startInput.value, endInput.value);
+      if (!range.ok) {
+        toast('请先填写页码范围', 'err');
+        return;
+      }
+      const res = queryMdBookSlice(book, { pageExpr: `${range.start}-${range.end}` });
+      if (!res.ok) {
+        toast(res.error || '未能提取该范围全文', 'err');
+        return;
+      }
+      onPickFullText?.({
+        title: res.title || `${res.bookName} 第${range.start}–${range.end}页`,
+        source: `${res.bookName} 第${(res.printedPages || []).join('-')}页`,
+        rawText: res.text || '',
+        presetExtraction: res.presetExtraction || null,
+      });
+      toast(`已提取《${res.bookName}》第 ${range.start}–${range.end} 页全文并载入`, 'ok');
+    }
+
+    // 输入防抖自动刷新（点击「查找」立即刷新）
+    let debounceTimer = null;
+    const scheduleRefresh = () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(renderList, 420);
     };
+    startInput.addEventListener('input', scheduleRefresh);
+    endInput.addEventListener('input', scheduleRefresh);
+    bookSel.addEventListener('change', () => {
+      refreshRangeHint();
+      renderList();
+    });
 
-    searchIn.addEventListener('input', renderList);
+    picker.appendChild(
+      h('label', { className: 'field' }, h('span', { className: 'field-label' }, isScience ? '选择书籍' : '选择已有文档'), bookSel)
+    );
+    picker.appendChild(
+      h(
+        'div',
+        { className: 'qc-doc-range-field' },
+        h('span', { className: 'field-label' }, '页码范围'),
+        h(
+          'div',
+          { className: 'qc-doc-range-row' },
+          h('span', { className: 'qc-doc-range-label' }, '第'),
+          startInput,
+          h('span', { className: 'qc-doc-range-label' }, '页 至 第'),
+          endInput,
+          h('span', { className: 'qc-doc-range-label' }, '页')
+        ),
+        rangeHint
+      )
+    );
+    picker.appendChild(
+      h('div', { className: 'qc-foot-actions qc-doc-actions' }, fullTextBtn, findBtn)
+    );
+    picker.appendChild(listHost);
 
+    // 异步载入书目（严格按当前学科过滤，缺省自动选中第一本）
     (async () => {
-      const all = await getReservePool().catch(() => []);
-      pool = (Array.isArray(all) ? all : []).filter((x) => (x.subject || x.fingerprint?.subject || 'physics') === subj);
+      let all = await getAllMdBooks();
+      if (!all.length) {
+        await seedDemoClassicalBook();
+        all = await getAllMdBooks();
+      }
+      books = getBooksForSubjectTab(all, subjectTab);
+      clear(listHost);
+      if (!books.length) {
+        rangeHint.textContent = '暂无文档';
+        listHost.appendChild(
+          h('div', { className: 'qc-hint' }, '当前学科暂无可用文档，请直接切换「拍照 / 传图 / 贴文字」粘贴原文。')
+        );
+        return;
+      }
+      renderBookSel();
       renderList();
     })();
 
     return picker;
-  }
-
-  /* ==================== 语文文档库直选器 ==================== */
-  function createDocLibraryPicker({ onPicked }) {
-    const pickerWrap = h('div', { className: 'qc-doc-picker stack', 'data-testid': 'qc-doc-picker' });
-    pickerWrap.appendChild(h('div', { className: 'qc-hint' }, '正在加载本地文档库…'));
-
-    (async () => {
-      let books = await getAllMdBooks();
-      if (!books.length) {
-        await seedDemoClassicalBook();
-        books = await getAllMdBooks();
-      }
-      clear(pickerWrap);
-      if (!books.length) {
-        pickerWrap.appendChild(
-          h('div', { className: 'qc-hint' }, '当前本地文档库暂无电子书，请直接切换「拍照 / 传图 / 贴文字」粘贴原文。')
-        );
-        return;
-      }
-
-      const bookSel = h(
-        'select',
-        { className: 'select', 'data-testid': 'qc-doc-book-select' },
-        ...books.map((b) => h('option', { value: b.id }, `${b.bookName}（共 ${b.pages?.length || 0} 页）`))
-      );
-      const pageInput = h('input', {
-        type: 'text',
-        className: 'input',
-        'data-testid': 'qc-doc-page-input',
-        placeholder: '输入页码或范围，如 156 或 156-157（留空默认首篇）',
-      });
-      const quickPagesHost = h('div', { className: 'qc-chip-grid qc-chip-compact' });
-
-      const refreshQuickPages = () => {
-        clear(quickPagesHost);
-        const curBook = books.find((b) => b.id === bookSel.value) || books[0];
-        for (const pg of (curBook?.pages || []).slice(0, 8)) {
-          quickPagesHost.appendChild(
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'qc-chip',
-                onClick: () => {
-                  pageInput.value = String(pg.printedPage);
-                },
-              },
-              `第 ${pg.printedPage} 页 · ${String(pg.title || '').slice(0, 10)}`
-            )
-          );
-        }
-      };
-      bookSel.addEventListener('change', refreshQuickPages);
-      refreshQuickPages();
-
-      const extractBtn = h(
-        'button',
-        {
-          type: 'button',
-          className: 'btn btn-soft btn-sm',
-          'data-testid': 'qc-doc-extract-btn',
-          onClick: () => {
-            const curBook = books.find((b) => b.id === bookSel.value) || books[0];
-            const res = queryMdBookSlice(curBook, { pageExpr: pageInput.value.trim() });
-            if (!res.ok) {
-              toast(res.error || '未能提取该页内容', 'err');
-              return;
-            }
-            onPicked({
-              title: res.title || `${res.bookName} 第${(res.printedPages || []).join('-')}页`,
-              source: `${res.bookName} 第${(res.printedPages || []).join('-')}页`,
-              rawText: res.text || '',
-              presetExtraction: res.presetExtraction || null,
-            });
-            toast(`已从《${res.bookName}》载入正文`, 'ok');
-          },
-        },
-        '提取全文并载入'
-      );
-
-      pickerWrap.appendChild(
-        h(
-          'div',
-          { className: 'qc-row-2' },
-          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '选择已有文档'), bookSel),
-          h('label', { className: 'field' }, h('span', { className: 'field-label' }, '页码范围'), pageInput)
-        )
-      );
-      if (quickPagesHost.childNodes.length) pickerWrap.appendChild(quickPagesHost);
-      pickerWrap.appendChild(h('div', { className: 'qc-foot-actions' }, extractBtn));
-    })();
-
-    return pickerWrap;
   }
 
   /* ==================== 共用组件：三选一处理引擎（AI 自动诊断 | 免 API 助手 | 跳过 AI 手动直录） ==================== */
@@ -890,35 +954,38 @@ export function openQuickCaptureModal({
       clear(sourceAreaHost);
       if (sourceMode === 'bank') {
         sourceAreaHost.appendChild(
-          createScienceBankPicker({
-            subj,
-            onPicked: (picked) => {
-              titleInput.value = picked.title;
-              stemInput.value = picked.stem;
-              selectedBankSource = picked.source;
-              selectedBankThumb = picked.thumbSrc || '';
-              selectedBankId = picked.bankId || '';
-              if (picked.originalAnalysis) origAnswerInput.value = picked.originalAnalysis;
-              selectedBankAnalysisImages = Array.isArray(picked.analysisImages) ? [...picked.analysisImages] : [];
-              selectedBankStemImages = Array.isArray(picked.stemImages) ? [...picked.stemImages] : [];
+          createDocPicker({
+            subjectTab: activeSubjectTab,
+            onPickQuestion: (entry) => {
+              const item = entry.item;
+              const fp = item?.fingerprint || {};
+              titleInput.value = entry.title || item?.title || '';
+              stemInput.value = item?.stem || '';
+              selectedBankSource = entry.source || '';
+              selectedBankThumb = (item?.stemImages?.[0] || item?.orphanImages?.[0] || item?.images?.[0])?.src || '';
+              selectedBankId = item?.id || '';
+              if (item?.analysis) origAnswerInput.value = item.analysis;
+              selectedBankAnalysisImages = Array.isArray(item?.analysisImages) ? [...item.analysisImages] : [];
+              selectedBankStemImages = collectReserveStemImages(item);
               if (selectedBankAnalysisImages.length) {
                 answerImgStatus.textContent = `已自动带入 ${selectedBankAnalysisImages.length} 张原书解析图`;
               }
-              if (picked.leadModel && leads.includes(picked.leadModel)) {
-                leadSel.value = picked.leadModel;
-                modelSelA.value = picked.leadModel;
+              if (fp.leadModel && leads.includes(fp.leadModel)) {
+                leadSel.value = fp.leadModel;
+                modelSelA.value = fp.leadModel;
               }
-              if (picked.difficulty) selectedDiff = picked.difficulty;
-              if (picked.rightChain) rightInput.value = picked.rightChain;
-              if (picked.triggerSignals?.length) sigInput.value = picked.triggerSignals.join('，');
+              if (fp.difficulty) selectedDiff = fp.difficulty;
+              if (fp.skeleton) rightInput.value = fp.skeleton;
+              if (fp.triggerSignals?.length) sigInput.value = fp.triggerSignals.join('，');
               chosenSupports.clear();
-              for (const sm of picked.supportModels || []) {
+              for (const sm of fp.supportModels || []) {
                 if (supports.includes(sm)) chosenSupports.add(sm);
               }
               if (chosenSupports.size) weakActionSel.value = [...chosenSupports][0];
               sourceMode = 'upload';
               renderSourceArea();
               renderDiagDetail();
+              toast(`已载入题库原题与原书解析：${entry.source || '储备题'}`, 'ok');
             },
           })
         );
@@ -1616,8 +1683,17 @@ export function openQuickCaptureModal({
       clear(sourceAreaHost);
       if (sourceMode === 'bank') {
         sourceAreaHost.appendChild(
-          createDocLibraryPicker({
-            onPicked: ({ title, source, rawText, presetExtraction }) => {
+          createDocPicker({
+            subjectTab: 'classical',
+            onPickDoc: ({ title, source, rawText, presetExtraction }) => {
+              titleInput.value = title;
+              sourceInput.value = source;
+              rawTextarea.value = rawText;
+              sourceMode = 'upload';
+              renderSourceArea();
+              runCleanAndFilter(presetExtraction?.points || []);
+            },
+            onPickFullText: ({ title, source, rawText, presetExtraction }) => {
               titleInput.value = title;
               sourceInput.value = source;
               rawTextarea.value = rawText;
@@ -1846,8 +1922,16 @@ export function openQuickCaptureModal({
       clear(sourceAreaHost);
       if (sourceMode === 'bank') {
         sourceAreaHost.appendChild(
-          createDocLibraryPicker({
-            onPicked: ({ title, source, rawText }) => {
+          createDocPicker({
+            subjectTab: 'modern',
+            onPickDoc: ({ title, source, rawText }) => {
+              titleInput.value = title;
+              sourceInput.value = source;
+              rawTextarea.value = rawText;
+              sourceMode = 'upload';
+              renderSourceArea();
+            },
+            onPickFullText: ({ title, source, rawText }) => {
               titleInput.value = title;
               sourceInput.value = source;
               rawTextarea.value = rawText;

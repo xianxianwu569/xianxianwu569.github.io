@@ -131,13 +131,28 @@
 | **V1.8 语文收口 + 手机版同步** | 现代文 7 天复习全链路扫净 + 精读页唯一「录入篇目」入口 + ≤640/390px 三端同步 | `[x]` | WorkBuddy（2026-12-14） | 现代文批注/录入台/调度引擎/训练台/顶栏角标/首页脉搏/复盘统计彻底脱离 7 天复习，旧 `pauseNotes` 静默忽略且不丢批注与【平话还原】；文言文与现代文精读页顶栏各仅 1 个「录入篇目」按钮，点击锁定对应学科并唤起含拍照/传图/贴文字与文档库双来源的智能录入台，当前篇目 AI 初筛仅作内容分析；390px 顶栏省略号、44px 热区、录入台双胶囊并排、盲读整卡遮盖触屏联动与五宫格吸底避让全部同步；**43 套 / 678 项测试断言全绿** |
 | **V1.8.1 模型错题库列表瘦身 + 标题精准定位 + 重复题去重** | 「书名 · 页码 · 题号」标题格式化 + 列表标签精简零剧透 + problemId 去重 | `[x]` | WorkBuddy（2026-12-14） | `mistake-card.js` 新增 `formatMistakeTitle` / `shortBookName` / `isBookSource` 等纯函数：书本题 → `《简称》 P页码 · 第X题`（缺页码优雅降级为 `《简称》 · 第X题`，严禁 `Pundefined`），自录题 → `出处 · 第X题` 或 `自录 · MM月DD日 · 题干前12字`，普通列表卡与置顶经典母题卡统一应用；列表卡标签精简为仅 2~3 枚（模型胶囊 + 精简星级「★N/★N 压轴」 + 「★ 经典母题」或「第7天待测」），彻底移除「检索触发失败」病灶标签、「错路/第一刀」长胶囊与孤立触发词小胶囊（深度诊断收拢至详情页四格解析）；`buildModelIndex` 增加按 problemId 去重，列表条数、左侧模型树计数与「攻克中水位」100% 一致；CSS 标题/母题单行截断保护不挤压右侧按钮；**43 套测试全绿（新增 5 项单测）** |
 | **V1.8.2 四格决策卡默认展开 + 移除通用性自检复选框** | 详情页四格默认全开快速复盘 + 盲测改按钮触发三态联动 + 红绿卡瘦身 + 底部留白避让 | `[x]` | WorkBuddy（2026-12-14） | `detail.js` 引入 `blindSession` 会话标志：进入详情页四格（含 03 红绿核心对比）默认全部直接展开；顶部总控三态联动——默认展开态显示「进入盲测」（点击 4 格全遮 + 逐行接力复位）、盲测未全开显示「全部揭晓（已开 X/4）」、盲测全开显示「退出盲测」恢复常规浏览；盲测会话内单格「重新遮盖」随时可用（含全开态盖回）；彻底移除「03 红绿核心对比」底部「通用性自检」复选框及 `fg-gen-check` 死样式，保留绿框标题「✓ 正确触发路径（通用念头）」轻量提醒，旧数据 `generalizable` 字段经 `normalizeMistakeCard` 静默兼容读取不丢失；`.lib-page` 底部留白升级为 `calc(96px + env(safe-area-inset-bottom))` 避让五宫格吸底导航；**43 套 / 684 项测试全绿（新增 1 项单测 + 6 条断言）** |
-| **V1.9 零记录正式投入使用 + 清空学习数据（含云端重置）** | 生产默认空态（无测试/演示数据）+ 设置页「清空本地及云端学习数据」防回弹 | `[x]` | WorkBuddy（2026-12-14） | `chinese-study.js` 停用 `ensureDefaultModernEssay` 自动灌入并删除硬编码 `DEFAULT_MODERN_ESSAY`（《故都的秋》示范篇目），现代文精读库默认零记录；`study-room.js` 现代文空态新增 `cn-mod-empty-state` 清爽引导（「暂无现代文篇目」+ 录入篇目提示），0 数据下无 NaN / undefined / 报错；`db.js` 新增 `resetAllLearningData({confirmed})`：逐表写墓碑后物理移除全部业务表（problems/images/progress/reviews/cards/notes/pastPapers/passages/classicalPoints/bookPackages/bookQuestions），并清空 15 个 localStorage 学习键（保留 `bojian.settings.v1` API Key 与 `siyan.cloudSync.v1` 同步口令）；`cloud-sync.js` 新增 `pushResetSnapshot()`：唯一「覆盖云端」路径，推送空 stores + 全量墓碑 + `resetAt` 时间戳 + `syncVersion + 100000` 大步推进，确保电脑/iPad/手机刷新同步后旧测试题与旧复习数据不回弹；`settings-drawer.js` 底部新增「危险操作区」+「清空本地及云端学习数据」按钮（二次确认弹窗）；理数错题/文言示范/试卷种子（`seedDemosToDB`/`seedClassicalDemo`/`seedPastPapersToDB`）本无调用点，确认生产启动即 0 记录；书本题库 `full_md_books.json` 与 614 原图零改动；**43 套 / 688 项测试全绿（新增 4 项单测 + 23 条断言）** |
+| **V1.9.1 四科「从已有文档选取」统一三步选取** | 书目严格按学科过滤 + 起止页码双输入 + 按页列出具体题目 + 390px 排版保护 | `[x]` | WorkBuddy（2026-12-14） | 新增 `src/core/doc-picker.js`（`classifyBookSubject` 学科归类、`getBooksForSubjectTab` 严格过滤、`resolvePageRange` 单页/多页/越界、`listEntriesInRange`/`listScienceQuestionsInRange`/`listChineseEntriesInRange` 按页精确反查题目，**修正旧储备池数学题按全局题号碰撞导致的页码错位**）；智能录入台 `quick-capture-modal.js` 删除旧关键词搜索 `createScienceBankPicker` 与语文专用 `createDocLibraryPicker`，统一为四科共用 `createDocPicker`（选书 → 起止页码 → 选具体哪一题）；四科双来源标签统一「从已有文档选取」，物理/数学/文言文/现代文均列出「页码 + 题号 + 题干前 25 字预览 + 原图/原答小标记」，点选载入完整题干/原图/原答并携带书名/页码/题号元数据（`formatMistakeTitle` 完美衔接）；语文保留「提取该页码范围全文并载入」整篇精读按钮；`layout.css` 新增双数字输入框（`inputmode="numeric"`）/范围提示/题目列表样式，390px 下 ≥44px 热区零溢出；新增 `tests/doc-picker.test.mjs` 20 项单测；**44 套测试全绿（测试内 assert 调用 2247 处，基线 2189）** |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-14 14:20] V1.9.1 四科「从已有文档选取」统一三步选取（WorkBuddy）
+* **改动 1：新建 `src/core/doc-picker.js` 只读纯函数核心**：
+  * `classifyBookSubject(book)`：优先读文档自带 `subject` 字段，缺省按书名关键词精准归类（物理「物理/经典名题/力学/电磁」、数学「数学/数心引力/新高掌/导数」、语文「语文/陈焕文/文言/散文/阅读」），仍无法识别按物理兜底（与既有 reserve-bank 口径一致）。
+  * `getBooksForSubjectTab(books, tab)`：严格按当前学科切页过滤书目（physics→物理书、math→数学书、classical/modern→语文书），杜绝跨科混排。
+  * `resolvePageRange(book, start, end)`：只填起始页按单页处理（结束页=起始页）、起止倒置自动归一、越界页码收拢到有效范围并打 `clamped` 标记、都留空返回 `empty`。
+  * `listScienceQuestionsInRange`：复用 `splitPageIntoQuestions`/`splitStemAndAnalysis`/`normalizeReserveImages` 底层原语，按「页:题」精确反查题干/解析/原图——**修复了旧储备池按全局题号碰撞导致数学题全部串到 142/143/144 页的既有缺陷**（数学第 4 页现在正确列出第 2、3 题，页码=4）。
+  * `listChineseEntriesInRange`：语文书列出区间内「选段」入口 + 每个检测到的可选题目（含题干预览）。
+* **改动 2：智能录入台统一三步选取**（`src/components/quick-capture-modal.js`）：
+  * 删除旧 `createScienceBankPicker`（关键词搜索）与 `createDocLibraryPicker`（仅语文），统一为四科共用 `createDocPicker`：书目下拉严格按学科过滤并默认选中第一本 → 「第 [起始] 页 至 第 [结束] 页」双数字输入（`inputmode="numeric"`，手机直弹数字键盘，下方标注「全书第 1–570 页」）→ 点「查找题目 / 篇目」（或 420ms 防抖自动刷新）列出具体题目/篇目。
+  * 四科双来源标签统一「从已有文档选取」，切换学科自动重置为上传态并清空上一科页码/选题残留。
+  * 理科点选题载入完整题干/原图/原答并写入 `titleInput`/`stemInput`/`origAnswerInput`/`selectedBankId`/`selectedBankSource`（`formatMistakeTitle` 产出《经典名题》 P136 · 第100题 / 《新高掌》 P4 · 第2题）；语文点选某题/选段走 `queryMdBookSlice` 载入正文，保留「提取该页码范围全文并载入」按钮。
+* **改动 3：390px 排版保护**（`assets/css/layout.css`）：新增 `.qc-doc-range-row`/`.qc-page-input`/`.qc-doc-list`/`.qc-doc-row`/`.qc-doc-badge` 等样式，双输入框并排、题目列表单行截断、≥44px 热区、零横向溢出；刷新 `layout.css?v=21` 与 5 处 `quick-capture-modal.js?v=` 缓存版本号。
+* **测试**：新增 `tests/doc-picker.test.mjs`（20 项单测，覆盖 ①学科书目过滤 ②起止页码区间筛选 ③物理/数学/文言文按区间列题并载入书名/页码/题号元数据）；同步更新 `v16-final-acceptance.test.mjs`（标签「从已有文档选取」+ `getBooksForSubjectTab`/`listEntriesInRange` 替换失效的 `getReservePool` 断言）与 `v16-chinese-ui-refactor.test.mjs`（统一标签），未删减任何原有有效断言。`node --test tests/*.test.mjs` → **44 套通过 / 0 失败**；测试内 assert 调用 **2247** 处（基线 2189，净增 58）。
+* **红线复核**：`assets/bank/full_md_books.json` SHA256 仍为 `cac2a631…f957d00f`、614 张 `.webp` 原图零改动；`src/core/merge.js` 零改动（并集/墓碑/防回弹语义完好）；本地预览服务持续运行于 `http://127.0.0.1:8081/`（HTTP 200）。
 
 ### [2026-12-14 13:19] V1.9 零记录正式投入使用 + 清空学习数据（含云端重置）（WorkBuddy）
 * **改动 1：生产代码清空默认测试/演示数据（零记录启动）**：

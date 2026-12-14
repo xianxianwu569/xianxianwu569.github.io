@@ -187,7 +187,7 @@ await test('智能录入台源码包含 4 学科切换、双来源、三选一�
   const modal = read('src/components/quick-capture-modal.js');
   for (const needle of [
     '拍照 / 传图 / 贴文字',
-    '从已有题库 / 文档库直接选取',
+    '从已有文档选取',
     'AI 自动诊断',
     '免 API 助手',
     '跳过 AI，手动直录',
@@ -196,8 +196,9 @@ await test('智能录入台源码包含 4 学科切换、双来源、三选一�
     'C · 动作失误',
     '结构拼装星级（定复习车道）',
     '展开详细归档项',
-    'getReservePool',
+    'getBooksForSubjectTab',
     'getAllMdBooks',
+    'listEntriesInRange',
   ]) {
     assert.ok(modal.includes(needle), `quick-capture-modal.js 缺少关键要素：${needle}`);
   }
