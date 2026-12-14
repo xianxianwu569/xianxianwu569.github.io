@@ -16,6 +16,7 @@ import {
   normalizeClassicalStructureType,
   getClassicalStructureMeta,
   normalizeClassicalGenre,
+  normalizeClassicalBadge,
 } from './taxonomy-dictionary.js';
 import { parseTolerantJson } from './safe-json.js';
 
@@ -385,7 +386,9 @@ export function normalizeClassicalParagraphsV22(rawParagraphs, legacyLayers = []
             logicWord: '逻辑词',
             conclusion: '归结警示',
           };
-          const badge = String(hl.badge || hl.tag || hl.linkCapsule || hl.label || defaultBadgeMap[category] || '').trim();
+          const badge = normalizeClassicalBadge(
+            String(hl.badge || hl.tag || hl.linkCapsule || hl.label || defaultBadgeMap[category] || '').trim()
+          ) || String(hl.badge || hl.tag || hl.linkCapsule || hl.label || defaultBadgeMap[category] || '').trim();
           return {
             id: String(hl.id || `p${paraIndex}-h${hIdx + 1}`).trim(),
             quote: String(hl.quote || hl.text || '').trim(),

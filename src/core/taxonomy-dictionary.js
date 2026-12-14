@@ -824,6 +824,152 @@ export function getClassicalStructureMeta(raw) {
   return CLASSICAL_ARGUMENT_STRUCTURES.find((s) => s.key === key) || null;
 }
 
+/* ============================================================
+ * V2.3.1 文言文精读室「封闭标签词典」（全站唯一口径）
+ * 供结构分析 Prompt 注入、解析层自动纠偏与精读室渲染共同引用，
+ * 彻底杜绝 AI 自造「逻辑词·转折入理」等非标准标签。
+ * ============================================================ */
+
+/**
+ * 文言文逻辑词 7 类标准集合（全站唯一口径）。
+ * `key` 为 6 类身份中的 `logicWord` 细分标签键；
+ * `label` 为展示与 Prompt 注入用标准中文标签；
+ * `words` 为解析层用于「超长逻辑词裁剪」的标志性短词列表（按词长降序，优先匹配长词）。
+ */
+export const CLASSICAL_LOGIC_WORDS = Object.freeze([
+  Object.freeze({ key: '因果', label: '逻辑词·因果', words: Object.freeze(['是以', '由是', '因此', '是故', '盖', '故']) }),
+  Object.freeze({ key: '转折', label: '逻辑词·转折', words: Object.freeze(['虽然', '然而', '然则', '不然', '而', '然', '顾', '独']) }),
+  Object.freeze({ key: '递进', label: '逻辑词·递进', words: Object.freeze(['不仅', '甚至', '况', '且', '抑']) }),
+  Object.freeze({ key: '假设', label: '逻辑词·假设', words: Object.freeze(['向使', '假令', '假使', '苟', '若', '使', '诚']) }),
+  Object.freeze({ key: '对比', label: '逻辑词·对比', words: Object.freeze(['不如', '异乎', '反', '较']) }),
+  Object.freeze({ key: '设问', label: '逻辑词·设问', words: Object.freeze(['何也', '或曰', '岂', '孰']) }),
+  Object.freeze({ key: '归结', label: '逻辑词·归结', words: Object.freeze(['由此观之', '是故', '故曰']) }),
+]);
+
+/**
+ * 其余骨架标准标签白名单：
+ * - 论点与收束：`总论点`、`分论点`、`归结警示`
+ * - 论据：`论据·史例`、`论据·事例`、`论据·引证`
+ * - 论证方法：`论证·对比`、`论证·比喻`、`论证·假设`、`论证·道理`、`论证·类比`
+ */
+export const CLASSICAL_SKELETON_BADGES = Object.freeze([
+  Object.freeze({ key: 'thesis', label: '总论点' }),
+  Object.freeze({ key: 'subThesis', label: '分论点' }),
+  Object.freeze({ key: 'conclusion', label: '归结警示' }),
+  Object.freeze({ key: 'evidence-history', label: '论据·史例' }),
+  Object.freeze({ key: 'evidence-case', label: '论据·事例' }),
+  Object.freeze({ key: 'evidence-quote', label: '论据·引证' }),
+  Object.freeze({ key: 'method-contrast', label: '论证·对比' }),
+  Object.freeze({ key: 'method-metaphor', label: '论证·比喻' }),
+  Object.freeze({ key: 'method-hypothesis', label: '论证·假设' }),
+  Object.freeze({ key: 'method-reason', label: '论证·道理' }),
+  Object.freeze({ key: 'method-analogy', label: '论证·类比' }),
+]);
+
+/** 全部标准标签白名单（逻辑词 7 类 + 骨架 11 类，共 18 项），供 Prompt 注入与解析归并使用。 */
+export const CLASSICAL_STANDARD_BADGES = Object.freeze([
+  ...CLASSICAL_LOGIC_WORDS.map((l) => l.label),
+  ...CLASSICAL_SKELETON_BADGES.map((b) => b.label),
+]);
+
+/**
+ * 非标准 → 标准标签的归并别名表（解析层兜底用）。
+ * 覆盖 AI 偶发的近似标签（如「逻辑词·转折入理」→「逻辑词·转折」、「论据·反覆复请」→「论据·事例」）。
+ */
+export const CLASSICAL_BADGE_ALIAS_MAP = Object.freeze({
+  // 逻辑词归并
+  '逻辑词·转折入理': '逻辑词·转折',
+  '逻辑词·转折承上': '逻辑词·转折',
+  '逻辑词·因果承接': '逻辑词·因果',
+  '逻辑词·因果推论': '逻辑词·因果',
+  '逻辑词·因果推演': '逻辑词·因果',
+  '逻辑词·递进推进': '逻辑词·递进',
+  '逻辑词·假设推演': '逻辑词·假设',
+  '逻辑词·对比对照': '逻辑词·对比',
+  '逻辑词·设问启思': '逻辑词·设问',
+  '逻辑词·归结收束': '逻辑词·归结',
+  // 论据归并
+  '论据·反覆复请': '论据·事例',
+  '论据·反复请托': '论据·事例',
+  '论据·史例论证': '论据·史例',
+  '论据·举例论证': '论据·事例',
+  '论据·引用论证': '论据·引证',
+  '论据·道理论据': '论据·引证',
+  // 论证方法归并
+  '论证·对比论证': '论证·对比',
+  '论证·正反对比': '论证·对比',
+  '论证·比喻论证': '论证·比喻',
+  '论证·假设论证': '论证·假设',
+  '论证·道理论证': '论证·道理',
+  '论证·类比论证': '论证·类比',
+  '论证·举例': '论证·道理',
+});
+
+/**
+ * 将任意标签归一化为标准白名单标签；无法识别时返回空字符串（宁缺毋滥，绝不保留脏标签）。
+ * 匹配优先级：精确命中 → 别名表 → 关键词启发式（逻辑词/论据/论证前缀 + 子类）。
+ */
+export function normalizeClassicalBadge(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (CLASSICAL_STANDARD_BADGES.includes(s)) return s;
+  if (CLASSICAL_BADGE_ALIAS_MAP[s]) return CLASSICAL_BADGE_ALIAS_MAP[s];
+
+  // 启发式：逻辑词·X → 取「逻辑词」+ 已知子类
+  if (s.startsWith('逻辑词')) {
+    const sub = s.replace(/^逻辑词[·：:]?/, '');
+    for (const lw of CLASSICAL_LOGIC_WORDS) {
+      if (sub.includes(lw.key) || lw.key.includes(sub)) return lw.label;
+    }
+    return '逻辑词';
+  }
+  if (s.startsWith('论据')) {
+    const sub = s.replace(/^论据[·：:]?/, '');
+    if (sub.includes('史') || sub.includes('例') || sub.includes('古')) return '论据·史例';
+    if (sub.includes('引') || sub.includes('道') || sub.includes('言')) return '论据·引证';
+    return '论据·事例';
+  }
+  if (s.startsWith('论证')) {
+    const sub = s.replace(/^论证[·：:]?/, '');
+    if (sub.includes('比') && sub.includes('喻')) return '论证·比喻';
+    if (sub.includes('比') && sub.includes('拟')) return '论证·类比';
+    if (sub.includes('比') || sub.includes('对')) return '论证·对比';
+    if (sub.includes('假')) return '论证·假设';
+    if (sub.includes('类')) return '论证·类比';
+    return '论证·道理';
+  }
+  // 裸别名（如旧数据里直接的「史例」「事例」「引证」）
+  if (s === '史例' || s === '史例论据' || s === '史实') return '论据·史例';
+  if (s === '事例' || s === '举例') return '论据·事例';
+  if (s === '引证' || s === '引用') return '论据·引证';
+  if (s === '总论点' || s === '分论点' || s === '归结警示') return s;
+
+  return '';
+}
+
+/**
+ * 从一句（可能超长的）文言原句中提取真正的 1~4 字逻辑标志词。
+ * - 将所有 7 类逻辑词的标志词按「词长降序」全局排序后顺序扫描，命中即返回 `{ word, label }`，
+ *   确保长词优先（如「故曰」优先于「故」、「向使」优先于「使」、「然而」优先于「而」）；
+ * - 若句中不含任何标志词则返回 null（调用方据此降级/丢弃）。
+ */
+export function extractClassicalLogicWord(sentence) {
+  const s = String(sentence ?? '').trim();
+  if (!s) return null;
+  // 去空白与注释号，避免 OCR 空格干扰匹配
+  const clean = s.replace(/[\s\u3000①②③④⑤⑥⑦⑧⑨⑩⑪⑫]/g, '');
+  // 收集所有 (word, label) 并按词长降序（长词优先，同长保持词典原顺序）
+  const flat = [];
+  for (const lw of CLASSICAL_LOGIC_WORDS) {
+    for (const w of lw.words) flat.push({ word: w, label: lw.label });
+  }
+  flat.sort((a, b) => b.word.length - a.word.length);
+  for (const it of flat) {
+    if (clean.includes(it.word)) return { word: it.word, label: it.label };
+  }
+  return null;
+}
+
 /** 内部体裁辅助表（仅用于向后兼容旧数据/旧测试，精读室与录入台统一使用 5 大论证结构 CLASSICAL_ARGUMENT_STRUCTURES） */
 export const CLASSICAL_GENRES = Object.freeze([
   Object.freeze({

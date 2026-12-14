@@ -3529,6 +3529,8 @@
 /* 右栏全篇结构网图 */
 .cn-kg-graph-host {
   padding: 16px 16px 20px;
+  min-width: 0;
+  max-width: 100%;
 }
 .cn-kg-empty {
   margin: 14px;
@@ -3539,12 +3541,16 @@
   flex-direction: column;
   align-items: stretch;
   gap: 0;
+  min-width: 0;
+  width: 100%;
 }
 .cn-kg-row {
   display: flex;
   align-items: stretch;
   justify-content: center;
   gap: 10px;
+  min-width: 0;
+  width: 100%;
 }
 .cn-kg-row.is-single > .cn-kg-node {
   width: 100%;
@@ -3568,7 +3574,8 @@
   justify-content: center;
   gap: 4px;
   flex: 0 0 auto;
-  min-width: 44px;
+  min-width: 0;
+  max-width: 88px;
   padding: 0 2px;
 }
 .cn-kg-h-line {
@@ -3578,6 +3585,11 @@
 }
 .cn-kg-h-edge.is-solid .cn-kg-h-line {
   border-top-style: solid;
+}
+.cn-kg-h-edge .cn-kg-rel-pill {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 跨行垂直/分叉/汇聚连线与关系胶囊 */
@@ -3600,6 +3612,9 @@
   justify-content: center;
   gap: 6px;
   pointer-events: none;
+  padding: 0 4px;
+  max-width: 100%;
+  overflow: hidden;
 }
 .cn-kg-rel-pill {
   display: inline-flex;
@@ -3612,6 +3627,9 @@
   background: #EDF5F0;
   border: 1px solid #BBD4C7;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-shadow: 0 1px 3px rgba(29, 77, 60, 0.08);
 }
 .cn-kg-rel-pill.is-dashed {
@@ -3633,6 +3651,8 @@
   background: #FFFFFF;
   color: #1E2823;
   cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
   transition: border-color 0.16s, box-shadow 0.16s, transform 0.14s, background 0.16s;
 }
 .cn-kg-node.is-green {
@@ -3661,6 +3681,9 @@
   font-weight: 800;
   color: #1D5B45;
   line-height: 1.35;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 .cn-kg-node.is-amber .cn-kg-node-meta {
   color: #9A6314;
@@ -3674,6 +3697,9 @@
   font-weight: 700;
   color: #19241F;
   line-height: 1.45;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 .cn-kg-node-summary {
   font-size: 12.2px;

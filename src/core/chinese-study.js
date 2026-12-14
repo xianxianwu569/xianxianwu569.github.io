@@ -19,6 +19,10 @@ import {
   getClassicalStructureMeta,
   normalizeClassicalGenre,
   getClassicalGenreMeta,
+  CLASSICAL_LOGIC_WORDS,
+  CLASSICAL_STANDARD_BADGES,
+  normalizeClassicalBadge,
+  extractClassicalLogicWord,
 } from './taxonomy-dictionary.js';
 import { enrollToFourRoundReview, applyReviewStatus } from './review-enroll.js';
 import { buildSnapshot, SNAPSHOT_KEY } from './review-snapshot.js';
@@ -3357,10 +3361,35 @@ export function recalibrateParagraphHighlights(rawParagraphs, physicalParagraphs
 
     for (const hl of rawHls) {
       if (!hl || typeof hl !== 'object') continue;
-      const quote = String(hl.quote || hl.text || '').trim();
+      let quote = String(hl.quote || hl.text || '').trim();
       if (!quote) continue;
-      const category = normalizeClassicalHighlightCategory(hl.category || hl.role);
-      const badge = String(hl.badge || hl.tag || hl.linkCapsule || hl.label || defaultBadgeMap[category] || '').trim();
+      let category = normalizeClassicalHighlightCategory(hl.category || hl.role);
+      let badge = String(hl.badge || hl.tag || hl.linkCapsule || hl.label || defaultBadgeMap[category] || '').trim();
+
+      // —— V2.3.1 解析层硬纠偏 ①：徽章归并到标准白名单（宁缺毋滥，杜绝自造标签）——
+      const normBadge = normalizeClassicalBadge(badge);
+      if (normBadge) badge = normBadge;
+
+      // —— V2.3.1 解析层硬纠偏 ②：逻辑词超长自动裁剪（根治「整句变蓝」）——
+      if (category === 'logicWord') {
+        const cjkLen = (extractCjkOnly(quote) || quote).length;
+        const extracted = extractClassicalLogicWord(quote);
+        if (extracted && extracted.word !== quote) {
+          // 句中含有真正的 1~4 字标志词 → 裁剪 quote 为标志词本身，badge 归并到对应标准逻辑词标签
+          quote = extracted.word;
+          badge = extracted.label;
+        } else if (!extracted || cjkLen > 4) {
+          // 句中没有标志词，或标志词本身已超 4 字（异常长词）→ 降级处理，绝不保留整句脏数据
+          if (extracted && cjkLen > 4) {
+            quote = extracted.word;
+            badge = extracted.label;
+          } else {
+            // 不含任何标志词 → 丢弃该逻辑词高亮（宁缺毋滥），避免整句被标蓝
+            continue;
+          }
+        }
+      }
+
       const targetPara = locateBestParaForQuote(quote, claimedPara);
       const bucket = buckets[targetPara - 1];
       const dedupKey = `${extractCjkOnly(quote) || quote}::${category}`;
@@ -3616,7 +3645,21 @@ export function buildClassicalStructurePrompt(passage = '', options = {}) {
     `- \`paragraphs[]\` **必须完整覆盖 \`paraIndex: 1..${paraCountHint}\` 每一段**（第 1 段、第 2 段、第 3 段……每一段都必须提取对应的论点/论据/论证/逻辑词高亮，**严禁遗漏第 2、3 段或把后段原句写进第 1 段**）：`,
     '  * `quote` 必须是该段原文中一字不差的连续子串（不可包含 `[第X段]` 标记本身）；',
     '  * `category` 严格 6 选 1：`thesis`（总论点，绿）| `conclusion`（归结警示，绿）| `subThesis`（分论点，琥珀）| `evidence`（论据·史例/事例/引证，沙）| `method`（论证·对比/比喻/假设/道理，紫）| `logicWord`（逻辑词·因果/转折/递进/设问/并列/假设，蓝）；',
-    '  * `badge` 为紧跟高亮句后的极简标准语文小标（如 `总论点`、`分论点一`、`论据·史例`、`论证·对比`、`论证·比喻`、`逻辑词·因果`、`逻辑词·转折`、`归结警示`）。',
+    '  * `badge` 必须严格从下方「封闭标签白名单」中选取，**严禁自造任何非标准标签**（如 `逻辑词·转折入理`、`论据·反覆复请` 等一律禁止）；`badge` 与 `category` 必须语义一致（`logicWord` 只配 7 类逻辑词标签，`evidence` 只配 3 类论据标签，`method` 只配 5 类论证方法标签，`thesis/subThesis/conclusion` 只配 `总论点`/`分论点`/`归结警示`）。',
+    '    * 封闭标签白名单（`category` → 允许的 `badge`）：',
+    '      - `logicWord` → `逻辑词·因果` | `逻辑词·转折` | `逻辑词·递进` | `逻辑词·假设` | `逻辑词·对比` | `逻辑词·设问` | `逻辑词·归结`（共 7 类，典型词分别为 故/是以/因此/由是、然/虽然/然而/然则/而/顾/独、况/且/不仅/甚至/抑、向使/若/苟/使/诚/假令、反/异乎/较/不如、何也/或曰/岂/孰、故曰/由此观之/是故）；',
+    '      - `evidence` → `论据·史例` | `论据·事例` | `论据·引证`（共 3 类）；',
+    '      - `method` → `论证·对比` | `论证·比喻` | `论证·假设` | `论证·道理` | `论证·类比`（共 5 类）；',
+    '      - `thesis` → `总论点`；`subThesis` → `分论点`；`conclusion` → `归结警示`。',
+    '',
+    '【五、并列多论据 / 多事例全覆盖铁律（根治只高亮第一个）】',
+    '- 凡一段内**并列出现多个史例、多个事例或多个分论依据**（无论 2 个、3 个还是 4 个，例如连续列举「某某如此、某某如此、某某亦如此」），**必须为每一个独立事例单独输出一条 `highlight`**，逐一全覆盖，严禁只标第 1 个当代表、严禁把其余事例漏掉。',
+    '- 每条 `quote` 必须是该事例在原文中的**独立连续原文片段**，**严禁使用 `……` 跳字合并多个事例为一整条**，也严禁把两个不同事例拼成一句长 `quote`。',
+    '- 示例：若原文为「甲以X得之，乙以Y得之，丙以Z得之」，应输出 3 条 `{ category: "evidence", badge: "论据·史例", quote: "甲以X得之" }`、`{ quote: "乙以Y得之" }`、`{ quote: "丙以Z得之" }`，而非 1 条合并的 `quote: "甲以X得之……丙以Z得之"`。',
+    '',
+    '【六、逻辑词短词铁律（根治整句变蓝）】',
+    '- `category: "logicWord"` 的 `quote` 必须**仅截取 1～4 字的标志性逻辑连接词本身**（如 `虽然`、`然则`、`然而`、`故`、`是故`、`况`、`且`、`向使`、`若`、`苟`、`何也`、`或曰`、`故曰`、`由此观之`），**严禁把整句长句（含逻辑词后面的主谓宾内容）标成 `logicWord`**。',
+    '- 判断方法：`logicWord` 只圈「起连接/转折/递进/假设/设问/归结作用的虚词短语」，其后的实义内容一律归入论点/论据/论证，绝不并入逻辑词。',
     '- `graph`（右栏全篇结构网图）硬约束：',
     '  * `layout` 必须等于 `structureType`；',
     `  * \`nodes[]\` 的每个节点必须严格标注其内容实际所在的 \`[第X段]\`（\`paraIndex\` 在 \`1..${paraCountHint}\` 内精准对应），**严禁全部填 1**！`,
@@ -3637,13 +3680,13 @@ export function buildClassicalStructurePrompt(passage = '', options = {}) {
     '          "paraIndex": 1,',
     '          "highlights": [',
     '            { "quote": "第1段原文精确连续子串", "category": "thesis", "badge": "总论点" },',
-    '            { "quote": "故曰", "category": "logicWord", "badge": "逻辑词·因果" }',
+    '            { "quote": "故曰", "category": "logicWord", "badge": "逻辑词·归结" }',
     '          ]',
     '        },',
     '        {',
     '          "paraIndex": 2,',
     '          "highlights": [',
-    '            { "quote": "第2段原文精确连续子串", "category": "subThesis", "badge": "分论点一" },',
+    '            { "quote": "第2段原文精确连续子串", "category": "subThesis", "badge": "分论点" },',
     '            { "quote": "第2段论据或论证原句", "category": "method", "badge": "论证·对比" }',
     '          ]',
     '        },',
