@@ -163,7 +163,7 @@
 * **改动 1：移除首页对比阅读入口**（`src/views/home.js`）：删除语文 `subjectCard` 中的 `{ label: '结构对比阅读', desc: '6 大论证母模归类 · 2~3 篇同结构照骨对比', href: '#/read/study?layer=compare', testid: 'home-compare' }` 一条。语文卡片现为「文言文精读 / 现代文精读 / 写作（筹备中）」3 项，与物理、数学各 3 项对称；2×2 网格与 DOM 顺序（物理→数学→语文→英语）不变。**精读室 `study-room.js` 内部的结构对比阅读 tab、栏目与全部存档数据均未触碰**，仅移除首页直达入口。
 * **改动 2：390px 窄屏空白修复**（`assets/css/home.css`）：`@media (max-width:560px)` 下 `.hub-pulse-full` 已改为 `flex-direction: column`，但 `.hub-pulse-main` 仍继承桌面的 `flex: 1 1 320px`；其 `flex-basis: 320px` 在纵向布局中作用于**高度**，把脉搏卡撑至约 415px 形成大片空白。新增 `.hub-pulse-main { flex: none }` 复位为内容高度，实测卡片约 170px、按钮紧贴文字、下方物理卡紧随其后，无横向溢出。
 * **改动 3：测试同步**（`tests/v17-source-bank-isolation.test.mjs`）：首页断言由「须含结构对比阅读」改为「须**不含**『结构对比阅读』/`home-compare`/`layer=compare`」，并保留文言文精读、现代文精读、写作的存在性断言；物理/数学路由、2×2 网格与单列断点断言原样保留。
-* **验收与红线**：`node --test tests/*.test.mjs` → **63 套全部通过、0 失败 0 跳过**；Chrome 渲染 DOM 快照实测桌面 1280px 与手机 390px 均无横向溢出、无错位、无多余空白；缓存刷新 `home.css?v=17`、`home.js?v=19`；`full_md_books.json` SHA256 `CAC2A631…F957D00F` 未变、614 张 `.webp` 原图与 `src/core/merge.js` 零改动。
+* **验收与红线**：`node --test tests/*.test.mjs` → **63 套全部通过、0 失败 0 跳过**；Chrome 渲染 DOM 快照实测桌面 1280px 与手机 390px 均无横向溢出、无错位、无多余空白；缓存刷新 `main.js?v=75`、`home.css?v=17`、`home.js?v=19`；`full_md_books.json` SHA256 `CAC2A631…F957D00F` 未变、614 张 `.webp` 原图与 `src/core/merge.js` 零改动。
 
 ### [2026-12-15 02:05] V2.3.5 文言文精读五色高亮与实心小标配色更新（WorkBuddy）
 
