@@ -641,7 +641,7 @@ await t('文言文-1：真实书库 P155 文档选取（绝不串入上篇第 14
 
 await t('文言文-2：免 API V2.0 JSON（含代码围栏+说明废话+中文引号+三体裁+有向图+points）→ 落库 → 状态 B 双视图渲染', async () => {
   const prompt = buildClassicalCapturePrompt('六国破灭，非兵不利，战不善，弊在赂秦。');
-  assert.ok(prompt.includes('argumentGraph') && prompt.includes('套话黑名单'));
+  assert.ok(prompt.includes('structureType') && prompt.includes('diagram') && prompt.includes('套话黑名单'));
   const noisyClJson = `以下是《六国论（节选）》V2.0 结构精读 JSON：
 \`\`\`json
 {

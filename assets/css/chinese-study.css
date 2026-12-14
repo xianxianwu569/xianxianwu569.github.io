@@ -2999,3 +2999,307 @@
     padding: 6px 8px;
   }
 }
+
+/* ==========================================================================
+   V2.1《六国论》精读室双视图精准复刻：
+   - 顶部全篇总纲论证母模标 + 点击总论点平滑闪烁定位
+   - 模式一「联动点亮」三色精确高亮双向聚焦外框
+   - 模式二「抽骨透视」5 大论证结构卡片式网格图 + 折线箭头 + 右侧「论证母模拆解」竖栏
+   ========================================================================== */
+
+.cn-thesis-model-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #EDF5F0;
+  color: #1D4D3C;
+  border: 1px solid rgba(29, 77, 60, 0.2);
+}
+
+.cn-thesis-quote-box {
+  cursor: pointer;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.cn-thesis-quote-box:hover {
+  border-color: #2B6E5B;
+  box-shadow: 0 2px 8px rgba(43, 110, 91, .12);
+}
+
+/* 联动点亮：三色精确子串高亮与双向点击聚焦闪烁 */
+.cn-text-seg.is-role-focused {
+  box-shadow: 0 0 0 2px rgba(43, 110, 91, 0.58);
+  border-radius: 5px;
+}
+.cn-text-seg.is-evidence.is-role-focused {
+  box-shadow: 0 0 0 2px rgba(181, 124, 42, 0.65);
+}
+.cn-text-seg.is-hinge.is-role-focused {
+  box-shadow: 0 0 0 2px rgba(43, 91, 132, 0.6);
+}
+.cn-text-seg.is-role-muted {
+  opacity: 0.55;
+}
+
+@keyframes cnFlashPulse {
+  0%   { box-shadow: 0 0 0 0 rgba(43, 110, 91, 0.55); }
+  45%  { box-shadow: 0 0 0 6px rgba(43, 110, 91, 0.25); }
+  100% { box-shadow: 0 0 0 2px rgba(43, 110, 91, 0.55); }
+}
+.is-flash-focus {
+  animation: cnFlashPulse 0.85s ease;
+}
+
+/* 抽骨透视：右侧《六国论》卡片式网格结构图 + 折线箭头 + 右侧论证母模拆解竖栏 */
+.cn-diag-host {
+  padding: 14px 16px 16px;
+}
+.cn-diag-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  gap: 14px;
+  align-items: start;
+}
+.cn-diag-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cn-diag-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.cn-diag-conn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  line-height: 0;
+  margin: 1px 0;
+}
+.cn-diag-conn svg {
+  display: block;
+}
+.cn-diag-arrow-pill {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  background: #FAF8F3;
+  color: #3D5B4E;
+  border: 1px solid #CFDCD4;
+  white-space: nowrap;
+}
+
+/* 结构卡片：复刻《六国论》参考图的柔和松绿 / 暖纸 / 浅琥珀 / 浅蓝质感 */
+.cn-diag-card {
+  width: 100%;
+  text-align: center;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1.5px solid #D5E2DA;
+  background: #FFFFFF;
+  color: #1E2E26;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  transition: transform .14s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.cn-diag-card:hover {
+  transform: translateY(-1px);
+  border-color: #2B6E5B;
+  box-shadow: 0 4px 14px rgba(29, 77, 60, 0.1);
+}
+.cn-diag-card.is-active {
+  border-color: #1D4D3C;
+  box-shadow: 0 0 0 2.5px rgba(29, 77, 60, 0.24);
+}
+.cn-diag-card.is-top {
+  background: #DCEEE5;
+  border-color: #9CC7B4;
+}
+.cn-diag-card.is-bottom {
+  background: #D9ECE2;
+  border: 2px solid #2B6E5B;
+}
+.cn-diag-card.is-branch {
+  background: #F6F7F4;
+  border-color: #D5DDD7;
+  text-align: left;
+}
+.cn-diag-card.is-refute {
+  background: #F7F5EE;
+  border-color: #D9CFC0;
+  text-align: left;
+}
+.cn-diag-card.is-transition,
+.cn-diag-card.is-warm {
+  background: #F9F2E4;
+  border-color: #E3CEAA;
+}
+.cn-diag-card.is-story {
+  background: #FBF3E0;
+  border-color: #E0C189;
+}
+.cn-diag-card.is-pivot {
+  background: #E8F1FA;
+  border-color: #9ABBD9;
+}
+.cn-diag-card.is-positive {
+  background: #EBF5EF;
+  border-color: #9CC7B4;
+  text-align: left;
+}
+.cn-diag-card.is-negative {
+  background: #FDF1EE;
+  border-color: #E2B4A8;
+  text-align: left;
+}
+.cn-diag-card-title {
+  font-family: var(--serif);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #183026;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.cn-diag-tag {
+  color: #1D4D3C;
+  font-weight: 900;
+  margin-right: 2px;
+}
+.cn-diag-card-sub {
+  font-size: 12px;
+  color: #4E5E56;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+/* 并列双卡 / 三卡 */
+.cn-diag-branches {
+  display: grid;
+  gap: 10px;
+}
+.cn-diag-branches.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cn-diag-branches.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* 正反对比双栏 + 中间 VS 徽章 */
+.cn-diag-contrast-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+}
+.cn-diag-vs-badge {
+  align-self: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #2B6E5B;
+  color: #FFFFFF;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+/* 层进推因阶梯式串联 */
+.cn-diag-progressive {
+  display: flex;
+  flex-direction: column;
+}
+.cn-diag-step-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding-left: calc(var(--step-indent, 0) * 10px);
+}
+.cn-diag-step-no {
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: #EBF4EE;
+  color: #1D4D3C;
+  border: 1px solid #C8DFD3;
+  white-space: nowrap;
+}
+
+/* 右侧「论证母模拆解」竖排摘要卡 */
+.cn-diag-side-rail {
+  padding: 12px 12px;
+  border-radius: 12px;
+  background: #FAF8F2;
+  border: 1px solid #E4DFD2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cn-diag-side-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #1E2E26;
+}
+.cn-diag-side-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #1D4D3C;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #E7E2D6;
+}
+.cn-diag-side-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.cn-diag-side-item {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #46534D;
+  word-break: break-word;
+}
+.cn-diag-side-mark {
+  color: #1D4D3C;
+  font-weight: 800;
+}
+
+@media (max-width: 960px) {
+  .cn-diag-board {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .cn-diag-host {
+    padding: 10px;
+  }
+  .cn-diag-branches.cols-2,
+  .cn-diag-branches.cols-3,
+  .cn-diag-contrast-pair {
+    grid-template-columns: 1fr;
+  }
+  .cn-diag-vs-badge {
+    justify-self: center;
+  }
+  .cn-diag-step-row {
+    padding-left: 0;
+    grid-template-columns: 50px minmax(0, 1fr);
+  }
+}

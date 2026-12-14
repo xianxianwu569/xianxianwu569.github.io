@@ -320,8 +320,9 @@ const CN_CHAPTER_HEAD_RE = /^\s*#{1,4}\s*(?:阅读\s*[ⅠⅡⅢⅣ1-4]|第[一�
 const CN_PASSAGE_START_RE = /^\s*#{0,6}\s*(?:(?:基础|进阶|挑战)?题组\s*[一二三四五六七八九十\d]+\b|阅读下面的(?:文字|文言文|材料|古代诗歌|小说|散文)[，,、\s])/;
 const CN_EXAM_INSTRUCTION_RE = /^\s*#{0,6}\s*(?:(?:基础|进阶|挑战)?题组\s*[一二三四五六七八九十\d]+(?:\s+阅读下面的.*)?|阅读下面的(?:文字|文言文|材料|古代诗歌|小说|散文)[，,].*完成\s*\d+\s*(?:\\?[~～\-—至]\s*\d+)?\s*题[。.]?(?:\s*[（(][^）)]*[）)])?)\s*$/;
 const CN_SUBSECTION_RE = /^(?:第[一二三四五六七八九十百\d]+[节回章部分]|材料[一二三四五1-5][：:]?|[甲乙丙丁])$/;
-const CN_QUESTION_START_RE = /^\s*(?:#{1,6}\s*)?(\d{1,2})\s*[.、．:：]\s*(.+)$/;
-const CN_QUESTION_SIGNAL_RE = /(?:下列|请结合|请简要|请概括|请分析|根据材料|根据原文|结合文本|结合材料|把.*翻译|文中画|（\s*\d+\s*分\s*）|\(\s*\d+\s*分\s*\)|正确的一项|不正确的一项|恰当的一项|不恰当的一项|有怎样的作用|谈谈你的看法|有何不同|有哪些|如何塑造|简要说明|简要分析|补写|断句|句读|分析鉴赏|理解与分析|理解和分析|概述)/;
+const CN_QUESTION_START_RE = /^\s*(?:#{1,6}\s*)?(?:\*\*\s*)?(\d{1,2})\s*\\?\s*[.、．:：]\s*(?:\*\*\s*)?(.+)$/;
+const CN_QUESTION_SIGNAL_RE = /(?:下列|请结合|请简要|请概括|请分析|根据材料|根据原文|结合文本|结合材料|把.*翻译|文中画|画波浪线|加点字|加点词|（\s*\d+\s*分\s*）|\(\s*\d+\s*分\s*\)|正确的一项|不正确的一项|恰当的一项|不恰当的一项|有怎样的作用|谈谈你的看法|有何不同|有哪些|如何塑造|简要说明|简要分析|补写|断句|句读|分析鉴赏|艺术技巧|相关内容|理解与分析|理解和分析|内容理解|概述|概括分析)/;
+const CN_INLINE_OPTIONS_RE = /(?:^|\s)A\s*[.、．:：]\s*\S[\s\S]*?(?:\s)B\s*[.、．:：]\s*\S/;
 const CN_OPTION_LINE_RE = /^\s*[A-D]\s*[.、．:：]\s*\S/;
 const CN_SUBQ_LINE_RE = /^\s*[（(]\s*\d+\s*[)）]/;
 
@@ -397,7 +398,9 @@ export function validateChineseBodyText(text) {
 }
 
 function isLikelyChineseQuestionLine(rawLine, nextNonEmptyLines = []) {
-  const s = String(rawLine || '').trim();
+  const s = String(rawLine || '')
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .trim();
   if (!s || CN_SUBQ_LINE_RE.test(s) || CN_OPTION_LINE_RE.test(s)) return null;
   const m = s.match(CN_QUESTION_START_RE);
   if (!m) return null;
@@ -405,7 +408,7 @@ function isLikelyChineseQuestionLine(rawLine, nextNonEmptyLines = []) {
   const body = String(m[2] || '').trim();
   const n = Number(num);
   if (!Number.isFinite(n) || n <= 0 || n > 30) return null;
-  if (CN_QUESTION_SIGNAL_RE.test(body)) return { num, body };
+  if (CN_QUESTION_SIGNAL_RE.test(body) || CN_INLINE_OPTIONS_RE.test(body)) return { num, body };
   const lookAhead = nextNonEmptyLines.slice(0, 3).join('\n');
   if (CN_OPTION_LINE_RE.test(lookAhead) || CN_SUBQ_LINE_RE.test(lookAhead)) {
     return { num, body };
@@ -413,25 +416,99 @@ function isLikelyChineseQuestionLine(rawLine, nextNonEmptyLines = []) {
   return null;
 }
 
+/**
+ * 语文（现代文 + 文言文）首尾双端彻底清题 + Markdown 噪音清洗：
+ * - 剔除篇首残留的上一篇尾题、选项行、题组引导语（如 `7. 下列… A. B. C. D. 8. 9.` / `### 题组 2 阅读下面的文字，完成6\~9题。`）；
+ * - 剔除篇尾紧跟的全部习题（含行首带空格的 `  6. 下列对小说相关内容的理解与分析…`、`7. 下列对小说艺术技巧…`、同行 A/B/C/D 选项、断句/选择/翻译/简答题）；
+ * - 只保留纯净文章正文（含合理文末出处与简注）。
+ */
+export function stripChineseExercises(rawText) {
+  const cleaned = cleanChineseMarkdownNoise(rawText);
+  if (!cleaned) return '';
+  const rawLines = cleaned.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!rawLines.length) return '';
+
+  // ① 先剥离篇首残留的上篇尾题、选项行与题组提示语
+  let start = 0;
+  let sawLeadingExercise = false;
+  while (start < rawLines.length) {
+    const ln = rawLines[start];
+    const next = rawLines.slice(start + 1, start + 4);
+    if (CN_EXAM_INSTRUCTION_RE.test(ln) || CN_PASSAGE_START_RE.test(ln)) {
+      start += 1;
+      sawLeadingExercise = false;
+      continue;
+    }
+    if (isLikelyChineseQuestionLine(ln, next) || CN_OPTION_LINE_RE.test(ln) || CN_SUBQ_LINE_RE.test(ln)) {
+      start += 1;
+      sawLeadingExercise = true;
+      continue;
+    }
+    // 紧跟在篇首习题后的纯解析/分值残留继续剥离
+    if (sawLeadingExercise && (CN_SCORE_TAIL_RE.test(ln) || CN_EXERCISE_SIGNAL_RE.test(ln))) {
+      start += 1;
+      continue;
+    }
+    break;
+  }
+
+  // ② 从正文起点向后扫描，遇到篇尾自带习题起点立即截断
+  const kept = [];
+  for (let i = start; i < rawLines.length; i++) {
+    const ln = rawLines[i];
+    const next = rawLines.slice(i + 1, i + 4);
+    if (CN_EXAM_INSTRUCTION_RE.test(ln)) {
+      // 正文尚未开始前的说明行跳过；正文已累积后遇到下一篇题组起点则截断
+      if (kept.length > 0) break;
+      continue;
+    }
+    if (isLikelyChineseQuestionLine(ln, next)) {
+      break;
+    }
+    // 独立成行的选项块（连续 A./B.）紧跟正文末尾时也截断
+    if (CN_OPTION_LINE_RE.test(ln) && kept.length > 0) {
+      const look = next.join('\n');
+      if (CN_OPTION_LINE_RE.test(look) || CN_INLINE_OPTIONS_RE.test(ln)) break;
+    }
+    // 防御同行末尾被 OCR 粘连的 `6. 下列对小说...` / `10. 下列对文中画波浪线...`
+    const inlineQ = ln.match(/\s+(\d{1,2}\s*[.、．:：]\s*(?:下列|请结合|请简要|请分析|把.*翻译|文中画|画波浪线|根据材料)[\s\S]+)$/);
+    if (inlineQ && inlineQ.index > 10) {
+      const headPart = ln.slice(0, inlineQ.index).trim();
+      if (headPart) kept.push(headPart);
+      break;
+    }
+    kept.push(ln);
+  }
+
+  return kept.join('\n\n').trim();
+}
+
 const CHINESE_SEGMENT_CACHE = new WeakMap();
 
-/** 明显不能当篇名的噪音（题组说明 / 阅读板块 / 纯页码 / 材料标号 / 分节标 / 书名） */
-const CN_BAD_TITLE_RE = /^(?:(?:基础|进阶|挑战)?题组|阅读\s*[ⅠⅡⅢⅣⅤ1-5]|第\s*\d+\s*页|材料[一二三四五1-5]|第[一二三四五六七八九十百\d]+[节回章部分]|【\s*注\s*】)/;
-const CN_SOURCE_TITLE_RE = /[（(]\s*(?:节选|摘编|选)\s*自[^）)]*?《([^》]{2,30})》/;
+/** 明显不能当篇名的噪音（题组说明 / 阅读板块 / 纯页码 / 材料标号 / 分节标 / 书名 / 单独「基础」） */
+const CN_BAD_TITLE_RE = /^(?:(?:基础|进阶|挑战)(?:题组)?|阅读\s*[ⅠⅡⅢⅣⅤ1-5]|第\s*\d+\s*页|\d+|材料[一二三四五1-5]|第[一二三四五六七八九十百\d]+[节回章部分]|【\s*注\s*】)$/;
+const CN_BAD_TITLE_PREFIX_RE = /^(?:(?:基础|进阶|挑战)?题组|阅读\s*[ⅠⅡⅢⅣⅤ1-5]|第\s*\d+\s*页|材料[一二三四五1-5]|第[一二三四五六七八九十百\d]+[节回章部分]|【\s*注\s*】)/;
+const CN_SOURCE_BOOK_PATTERNS = [
+  /[（(]\s*(?:节选|摘编|改编|精选|取材|录|引|出|摘|选)\s*自[^）)\n]*?《([^》\n]{2,36})》/,
+  /[（(]\s*(?:[\[【][^\]】\n]{1,8}[\]】]\s*)?[\u4e00-\u9fff·]{1,10}\s*《([^》\n]{2,36})》(?:[，,、]\s*[^）)\n]{0,16})?\s*[）)]/,
+  /(?:节选|摘编|改编|摘|选)\s*自[^《\n]{0,16}《([^》\n]{2,36})》/,
+];
+const CN_SOURCE_PLAIN_RE = /[（(]?\s*(?:节选|摘编|选)\s*自\s*([^\s，,。；;、）)\n《》]{2,20})/;
 
 /**
- * 提取语文篇目的真实标题：
- * ① 优先取篇首 `###` 小节标题（如 `左镰（节选）`），并优先选带《》或「（节选）」的强标题；
- * ② 无标题时退而取节选出处名（`（节选自《将苑·将材》）` → `《将苑·将材》`）；
- * ③ 仍无则截取正文首句，**严禁把书名、「基础题组」「第 N 页」当标题**。
+ * 提取语文篇目的真实标题（严格按优先级）：
+ * ① 优先取原文自身的文章标题（如 `左镰（节选）`、`《六国论》`）；
+ * ② 若原文无独立标题，自动从文末出处标注提取篇名/书名（匹配 `（选自《…》）`、`（节选自《…》）`、`（摘编自《…》）`、`（曾巩《…》）`、`选自…`）；
+ * ③ 严禁把整本教辅书名、页码或「基础」当标题。
  */
 export function extractChinesePassageTitle({ proseLines = [], pureLines = [], startPage = 0, bookName = '' } = {}) {
   const isBad = (t) => {
     const s = String(t || '').trim();
     if (!s || s.length < 2) return true;
-    if (CN_BAD_TITLE_RE.test(s)) return true;
-    if (bookName && s === bookName) return true;
-    if (/^（?\s*(?:节选|摘编|选)\s*自/.test(s)) return true;
+    if (CN_BAD_TITLE_RE.test(s) || CN_BAD_TITLE_PREFIX_RE.test(s)) return true;
+    if (bookName && (s === bookName || s.includes(bookName))) return true;
+    if (/202\d.*(?:语文|陈焕文|高考)/.test(s)) return true;
+    if (/^（?\s*(?:节选|摘编|改编|选)\s*自/.test(s)) return true;
     return false;
   };
 
@@ -445,14 +522,28 @@ export function extractChinesePassageTitle({ proseLines = [], pureLines = [], st
   if (strong) return strong;
   if (heads.length) return heads[0];
 
-  // ② 节选出处名
+  // 无 Markdown heading 时的独立首行文章标题（如纯粘贴的 `左镰（节选）`、`《六国论》`）
+  const firstTwo = (pureLines || []).slice(0, 2).map((l) => String(l || '').trim()).filter(Boolean);
+  for (const s of firstTwo) {
+    if (isBad(s)) continue;
+    if (/^《[^》]{2,32}》$/.test(s)) return s;
+    const m = s.match(/^([^，。；：！？]{2,24})(?:[（(]节选[）)])$/);
+    if (m && !isBad(m[1])) return s;
+  }
+
+  // ② 文末/节选出处标注（按顺序匹配明确出处落款，避免被文中普通引书干扰）
   for (const ln of pureLines || []) {
-    const m = String(ln || '').match(CN_SOURCE_TITLE_RE);
-    if (m && m[1]) return `《${m[1].trim()}》`;
+    const lineStr = String(ln || '');
+    for (const re of CN_SOURCE_BOOK_PATTERNS) {
+      const m = lineStr.match(re);
+      if (m && m[1] && !isBad(m[1])) return `《${m[1].trim()}》`;
+    }
+    const pm = lineStr.match(CN_SOURCE_PLAIN_RE);
+    if (pm && pm[1] && !isBad(pm[1])) return `《${pm[1].trim()}》`;
   }
   for (const ln of pureLines || []) {
     const s = String(ln || '').trim();
-    if (/^《[^》]{2,32}》$/.test(s)) return s;
+    if (/^《[^》]{2,32}》$/.test(s) && !isBad(s)) return s;
     const m = s.match(/^([^，。；：]{2,24})（节选）$/);
     if (m && !isBad(m[1])) return s;
   }
@@ -460,7 +551,20 @@ export function extractChinesePassageTitle({ proseLines = [], pureLines = [], st
   // ③ 正文首句兜底（剔除材料标号前缀）
   const firstBody = (pureLines || []).find((l) => l && !isBad(l) && l.length >= 2) || '';
   const fallback = firstBody.replace(/^(?:材料[一二三四五1-5][：:]\s*)/, '').slice(0, 22).trim();
-  return fallback || `第 ${startPage} 页选段`;
+  return fallback || `第 ${startPage || 1} 页选段`;
+}
+
+/** 便捷入口：直接从原始语文文本提取规范标题 */
+export function extractCleanChineseTitle(rawText, { bookName = '', startPage = 1 } = {}) {
+  const lines = String(rawText || '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean);
+  const proseLines = lines.map((raw) => ({
+    raw,
+    isHeading: /^\s*#{1,6}\s+/.test(raw),
+    isInstruction: CN_EXAM_INSTRUCTION_RE.test(raw),
+    clean: cleanChineseMarkdownNoise(raw),
+  }));
+  const pureLines = proseLines.filter((x) => !x.isInstruction).map((x) => x.clean).filter(Boolean);
+  return extractChinesePassageTitle({ proseLines, pureLines, startPage, bookName });
 }
 
 /**
@@ -531,7 +635,7 @@ export function segmentChineseBookPassages(book) {
       bookName: book.bookName || '',
     });
 
-    const pureProse = pureLines.join('\n\n').trim();
+    const pureProse = stripChineseExercises(pureLines.join('\n\n').trim());
     const prosePages = [...new Set(cur.proseLines.filter((x) => !x.isInstruction).map((x) => x.page))];
     const allPages = [...new Set([...prosePages, ...cur.exercises.map((x) => x.page)])].sort((a, b) => a - b);
 
@@ -796,14 +900,14 @@ export function extractChineseEntryPayload(book, entry) {
     }
     const pg = (book.pages || []).find((p) => Number(p.printedPage) === Number(entry.page));
     if (!pg) return { ok: false, error: `未找到第 ${entry.page} 页` };
-    const cleaned = cleanChineseMarkdownNoise(pg.bodyText);
+    const cleaned = stripChineseExercises(pg.bodyText);
     const pageCheck = validateChineseBodyText(cleaned);
     return {
       ok: true,
       bodyValid: pageCheck.ok,
       bodyCheck: pageCheck,
       bookName: book.bookName || '',
-      title: cleanChineseMarkdownNoise(entry.title || pg.title || `第 ${entry.page} 页`),
+      title: extractCleanChineseTitle(cleaned, { bookName: book.bookName || '', startPage: Number(entry.page) }),
       source: entry.source || `${book.bookName || ''} · 第${entry.page}页`,
       text: cleaned,
       rawText: cleaned,
@@ -873,7 +977,7 @@ export function extractChineseRangeCleanText(book, startPage, endPage) {
     matched = units.filter((u) => u.pureProse && u.prosePages.some((p) => p >= lo && p <= hi));
   }
   if (matched.length) {
-    const joined = matched.map((u) => u.pureProse).filter(Boolean).join('\n\n');
+    const joined = matched.map((u) => stripChineseExercises(u.pureProse)).filter(Boolean).join('\n\n');
     const title = matched.length === 1 ? matched[0].title : `${matched[0].title}等${matched.length}篇`;
     const bodyCheck = validateChineseBodyText(joined);
     return {
@@ -890,7 +994,7 @@ export function extractChineseRangeCleanText(book, startPage, endPage) {
 
   const pages = (book.pages || []).filter((p) => Number(p.printedPage) >= lo && Number(p.printedPage) <= hi);
   if (!pages.length) return { ok: false, error: `未找到第 ${lo}–${hi} 页` };
-  const cleaned = cleanChineseMarkdownNoise(pages.map((p) => p.bodyText || '').join('\n\n'));
+  const cleaned = stripChineseExercises(pages.map((p) => p.bodyText || '').join('\n\n'));
   const rawCheck = validateChineseBodyText(cleaned);
   return {
     ok: true,
@@ -898,7 +1002,7 @@ export function extractChineseRangeCleanText(book, startPage, endPage) {
     bodyValid: false,
     bodyCheck: rawCheck,
     bookName: book.bookName || '',
-    title: cleanChineseMarkdownNoise(pages[0].title || `${book.bookName} 第${lo}–${hi}页`),
+    title: extractCleanChineseTitle(cleaned, { bookName: book.bookName || '', startPage: lo }),
     printedPages: pages.map((p) => Number(p.printedPage)),
     text: cleaned,
     rawText: cleaned,

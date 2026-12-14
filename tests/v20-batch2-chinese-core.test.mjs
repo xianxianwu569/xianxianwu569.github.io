@@ -55,16 +55,22 @@ async function test(name, fn) {
 
 console.log('[1] 文言文：三体裁反套路统一 Prompt + 真实语义有向图 + 弹性层卡');
 
-await test('文言文 Prompt 彻底收编统一：三体裁 + 套话黑名单 + 专名禁抽 + 语境义 + 严格 JSON Schema', () => {
-  const sample = '岳飞，字鹏举，相州汤阴人。飞事亲至孝，家无姬侍。';
+await test('文言文 Prompt 彻底收编统一：5 大论证结构 + 套话黑名单 + 专名禁抽 + 语境义 + 严格 V2.1 JSON Schema', () => {
+  const sample = '六国破灭，非兵不利，战不善，弊在赂秦。';
   const p1 = buildClassicalPrompt(sample);
   const p2 = buildClassicalCapturePrompt(sample);
   assert.equal(p1, p2, 'buildClassicalCapturePrompt 必须直接收编复用 buildClassicalPrompt');
 
-  // 三大体裁
-  assert.ok(p1.includes('biography') && p1.includes('人物传记'));
-  assert.ok(p1.includes('argument') && p1.includes('议论奏疏家书'));
-  assert.ok(p1.includes('narrative') && p1.includes('记事游说杂记'));
+  // 5 大论证结构与专属框架
+  for (const [k, name] of [
+    ['total_parallel', '总分并列'],
+    ['refute_establish', '破立结合'],
+    ['contrast', '正反对比'],
+    ['story_to_reason', '借事寓理'],
+    ['progressive', '层进推因'],
+  ]) {
+    assert.ok(p1.includes(k) && p1.includes(name), `Prompt 应包含 5 大论证结构 ${k}（${name}）`);
+  }
 
   // 套话黑名单全部注入 Prompt
   for (const cliché of ['开篇定调', '承上启下', '深化主旨', '首尾呼应', '层层递进', '凸显形象', '引出下文', '总结全文', '交代背景']) {
@@ -73,15 +79,14 @@ await test('文言文 Prompt 彻底收编统一：三体裁 + 套话黑名单 + 
   }
   assert.deepEqual(detectClassicalCliches('此段开篇定调，承上启下，凸显形象'), ['开篇定调', '承上启下', '凸显形象']);
 
-  // 专名禁抽 + 语境义 + 核心 JSON 字段
+  // 专名禁抽 + 语境义 + 核心 V2.1 JSON 字段
   assert.ok(p1.includes('人名') && p1.includes('地名') && p1.includes('年号') && p1.includes('官职'));
   assert.ok(p1.includes('语境义'));
-  for (const key of ['"genre"', '"summary"', '"flowChain"', '"layers"', '"sentenceLogic"', '"hooks"', '"pitfalls"', '"argumentGraph"', '"edges"', '"points"']) {
+  for (const key of ['"structureType"', '"thesis"', '"flowSummary"', '"layers"', '"highlights"', '"diagram"', '"sideOutline"', '"points"']) {
     assert.ok(p1.includes(key), `文言 Prompt JSON Schema 应包含 ${key}`);
   }
   for (const rel of ['因果', '转折', '递进', '对比', '并列', '映衬', '伏笔']) {
     assert.ok(CLASSICAL_GRAPH_RELATIONS.includes(rel), `关系枚举应包含「${rel}」`);
-    assert.ok(p1.includes(rel), `Prompt 应列出语义关系「${rel}」`);
   }
 });
 

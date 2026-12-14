@@ -47,6 +47,7 @@ import {
 import { saveClassicalPassage, saveClassicalMaterialsBatch } from '../core/classical.js';
 import {
   CLASSICAL_STRUCTURE_MODELS,
+  getClassicalStructureMeta,
   inferClassicalStructureModel,
   parseClassicalStudyDocument,
   buildLayeredClassicalBlocks,
@@ -105,12 +106,12 @@ export function resolveInitialCaptureConfig({ initialMode = '', initialTab = '',
   return { mode, subTab, subject };
 }
 
-export function buildNoApiPromptForTab(activeSubjectTab, rawText = '') {
+export function buildNoApiPromptForTab(activeSubjectTab, rawText = '', options = {}) {
   if (activeSubjectTab === 'physics' || activeSubjectTab === 'math') {
     return buildAiPreDiagPrompt(activeSubjectTab, rawText);
   }
   if (activeSubjectTab === 'classical') {
-    return buildClassicalCapturePrompt(rawText);
+    return buildClassicalCapturePrompt(rawText, { structureType: options?.structureType || '' });
   }
   return buildModernPreScreenPrompt(rawText);
 }
@@ -408,7 +409,7 @@ export function openQuickCaptureModal({
     const isScience = subjectTab === 'physics' || subjectTab === 'math';
 
     const bookSel = h('select', { className: 'select', 'data-testid': 'qc-doc-book-select' });
-    // 单框页码：`12` 或 `3-5`（兼容 `-` / `—` / `~` / `～` / `至`）
+    // 单框页码：`12` 或 `3-5`（兼容 `-` / `—` / `~` / `～` / `至`），与题号下拉并排同行
     const pageInput = h('input', {
       type: 'text',
       inputmode: 'numeric',
@@ -418,19 +419,14 @@ export function openQuickCaptureModal({
       'aria-label': '页码',
     });
     const rangeHint = h('div', { className: 'qc-doc-range-hint', 'data-testid': 'qc-doc-range-hint' }, '正在载入…');
-    const findBtn = h(
-      'button',
-      { type: 'button', className: 'btn btn-soft btn-sm', 'data-testid': 'qc-doc-find-btn', onClick: () => renderList() },
-      isChinese ? '查找篇目 / 题目' : '查找题目'
-    );
     const fullTextBtn = isChinese
       ? h(
         'button',
-        { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'qc-doc-fulltext-btn', onClick: () => loadFullRange() },
+        { type: 'button', className: 'btn btn-outline btn-sm qc-doc-fulltext-btn', 'data-testid': 'qc-doc-fulltext-btn', onClick: () => loadFullRange() },
         '提取该页码范围全文并载入'
       )
       : null;
-    const listHost = h('div', { className: 'qc-doc-list', 'data-testid': 'qc-doc-list' });
+    const listHost = h('div', { className: 'qc-doc-qno-host', 'data-testid': 'qc-doc-list' });
 
     let books = [];
     let currentEntries = [];
@@ -475,7 +471,7 @@ export function openQuickCaptureModal({
       if (!isChinese || !res) return true;
       const check = res.bodyCheck || validateChineseBodyText(res.text || '');
       if (res.bodyValid === false || !check.ok) {
-        toast('所选页码未检测到正文，请调整页码', 'err');
+        toast('所选页码未检测到正文，请调整页码（疑似习题或答案页）', 'err');
         return false;
       }
       return true;
@@ -486,25 +482,33 @@ export function openQuickCaptureModal({
       qSelect = null;
       const book = currentBook();
       if (!book) {
-        listHost.appendChild(h('div', { className: 'qc-hint' }, '当前学科暂无可用文档。'));
+        listHost.appendChild(h('div', { className: 'qc-hint' }, '暂无可用文档'));
         return;
       }
       // 页码框为空 → 自动套用首段有效区间，保证选书后立刻有题可点
       const def = applyDefaultRange();
       const range = resolvePageRangeFromExpr(book, pageInput.value);
       if (!range.ok) {
-        listHost.appendChild(h('div', { className: 'qc-hint' }, '请输入页码，如 12（单页）或 3-5（区间）。'));
+        listHost.appendChild(h('div', { className: 'qc-hint' }, '请输入页码（如 12 或 3-5）'));
         return;
       }
       if (def) {
-        rangeHint.textContent = `全书第 ${range.min}–${range.max} 页 · 已默认列出第 ${def.start}–${def.end} 页，可直接选或修改`;
+        rangeHint.textContent = `全书第 ${range.min}–${range.max} 页 · 默认第 ${def.start}–${def.end} 页（修改页码自动刷新）`;
+      } else {
+        rangeHint.textContent = `全书第 ${range.min}–${range.max} 页 · 当前第 ${range.start}${range.start === range.end ? '' : `–${range.end}`} 页`;
       }
       if (range.clamped) {
         toast(`页码已收拢到有效范围：第 ${range.start}–${range.end} 页`, 'info');
       }
       currentEntries = listEntriesInRange(book, range.start, range.end);
       if (!currentEntries.length) {
-        listHost.appendChild(h('div', { className: 'qc-hint' }, `第 ${range.start}–${range.end} 页内未检测到可选题目 / 篇目。`));
+        listHost.appendChild(
+          h(
+            'select',
+            { className: 'select qc-doc-qno-select', 'data-testid': 'qc-doc-qno-select', disabled: true },
+            h('option', { value: '' }, `第 ${range.start}–${range.end} 页无匹配项`)
+          )
+        );
         return;
       }
 
@@ -522,9 +526,7 @@ export function openQuickCaptureModal({
         else pickQuestion(entry);
       });
 
-      listHost.appendChild(
-        h('label', { className: 'field qc-doc-qno-field' }, h('span', { className: 'field-label' }, '题号'), qSelect)
-      );
+      listHost.appendChild(qSelect);
     }
 
     /** 下拉项文案：`P90 · 第144题 · 题干预览` / `选段 · P76–78 · 左镰（节选）` */
@@ -602,13 +604,24 @@ export function openQuickCaptureModal({
       toast(`已提取《${res.bookName}》第 ${range.start}–${range.end} 页纯净正文并载入`, 'ok');
     }
 
-    // 输入防抖自动刷新（点击「查找」立即刷新）
+    // 输入 250ms 防抖 + 回车/失焦立即自动刷新题号下拉（已移除冗余「查找」按钮）
     let debounceTimer = null;
     const scheduleRefresh = () => {
       clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(renderList, 420);
+      debounceTimer = setTimeout(renderList, 250);
+    };
+    const refreshImmediately = () => {
+      clearTimeout(debounceTimer);
+      renderList();
     };
     pageInput.addEventListener('input', scheduleRefresh);
+    pageInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        refreshImmediately();
+      }
+    });
+    pageInput.addEventListener('blur', refreshImmediately);
     bookSel.addEventListener('change', () => {
       // 换书后清空上一本的页码残留，再按新书重新套用首段有效区间
       pageInput.value = '';
@@ -617,25 +630,20 @@ export function openQuickCaptureModal({
     });
 
     picker.appendChild(
-      h('label', { className: 'field' }, h('span', { className: 'field-label' }, isScience ? '选择书籍' : '选择已有文档'), bookSel)
+      h('label', { className: 'field qc-doc-book-field' }, h('span', { className: 'field-label' }, isScience ? '选择书籍' : '选择已有文档'), bookSel)
     );
     picker.appendChild(
       h(
         'div',
-        { className: 'qc-doc-range-field' },
-        h('span', { className: 'field-label' }, '页码'),
-        h(
-          'div',
-          { className: 'qc-doc-range-row' },
-          pageInput
-        ),
-        rangeHint
+        { className: 'qc-doc-inline-row qc-doc-range-row', 'data-testid': 'qc-doc-inline-row' },
+        h('label', { className: 'field qc-doc-page-field' }, h('span', { className: 'field-label' }, '页码'), pageInput),
+        h('label', { className: 'field qc-doc-qno-field' }, h('span', { className: 'field-label' }, '题号'), listHost)
       )
     );
-    picker.appendChild(
-      h('div', { className: 'qc-foot-actions qc-doc-actions' }, fullTextBtn, findBtn)
-    );
-    picker.appendChild(listHost);
+    picker.appendChild(rangeHint);
+    if (fullTextBtn) {
+      picker.appendChild(h('div', { className: 'qc-doc-actions' }, fullTextBtn));
+    }
 
     // 异步载入书目（严格按当前学科过滤，缺省自动选中第一本）
     (async () => {
@@ -661,7 +669,7 @@ export function openQuickCaptureModal({
   }
 
   /* ==================== 共用组件：三选一处理引擎（AI 自动诊断 | 免 API 助手 | 跳过 AI 手动直录） ==================== */
-  function createEngineBar({ onRunAi, getRawText, onApplyNoApiJson, onManualFocus }) {
+  function createEngineBar({ onRunAi, getRawText, getPromptOptions, onApplyNoApiJson, onManualFocus }) {
     const engineWrap = h('div', { className: 'qc-engine-wrap stack', 'data-testid': 'qc-engine-bar' });
     const noApiPanel = h('div', { className: `qc-noapi-panel stack${engineMode === 'noapi' ? '' : ' hidden'}`, 'data-testid': 'qc-noapi-panel' });
     const pasteBox = h('textarea', {
@@ -678,7 +686,7 @@ export function openQuickCaptureModal({
         className: 'btn btn-outline btn-sm',
         'data-testid': 'qc-noapi-copy',
         onClick: async () => {
-          const promptText = buildNoApiPromptForTab(activeSubjectTab, getRawText());
+          const promptText = buildNoApiPromptForTab(activeSubjectTab, getRawText(), getPromptOptions?.() || {});
           try {
             await navigator.clipboard.writeText(promptText);
             toast('已复制当前学科专属诊断提示词！发给任意外部 AI 后把 JSON 贴回下方即可', 'ok', 3600);
@@ -1521,19 +1529,21 @@ export function openQuickCaptureModal({
     let selectedStructureKey = ''; // 未诊断前默认空值，显示「待 AI 自动判定（亦可手动选择）」
     let parsedBoneProfile = null;
     let parsedSummary = '';
+    let parsedThesisObj = null;
+    let parsedFlowSummary = '';
     let parsedFlowChain = [];
     let parsedLayers = [];
     let parsedLayerTitles = [];
+    let parsedDiagram = null;
     let parsedArgumentGraph = null;
-    let materialPlans = []; // Array<{ label, title, source, text, genre, genreLabel, isArgumentative, includeInLibrary, structure, points, checkedIdx }>
+    let materialPlans = []; // Array<{ label, title, source, text, structureType, genre, genreLabel, isArgumentative, includeInLibrary, structure, points, checkedIdx }>
     const checkedIdx = new Set();
-
-    const GENRE_SHORT = { biography: '传记', argument: '议论', narrative: '记事' };
 
     function buildMaterialPlansFromRaw(raw, presetPoints = [], overrideModelKey = '') {
       const splitMats = splitClassicalMaterials(raw);
-      const genreKey = overrideModelKey || selectedStructureKey || '';
-      const defaultIsArg = genreKey === 'argument';
+      const structKey = overrideModelKey || selectedStructureKey || '';
+      const structMeta = getClassicalStructureMeta(structKey);
+      const defaultIsArg = Boolean(structMeta);
       return splitMats.map((m, idx) => {
         const pts = idx === 0
           ? filterClassicalWhiteZoneCorePoints(m.text || raw, presetPoints, { maxCount: 8 })
@@ -1545,11 +1555,12 @@ export function openQuickCaptureModal({
           title: m.title || (splitMats.length === 1 ? titleInput.value.trim() : m.label),
           source: sourceInput.value.trim(),
           text: m.text || raw,
-          genre: genreKey,
-          genreLabel: GENRE_SHORT[genreKey] || (defaultIsArg ? '议论' : '待判定'),
+          structureType: structMeta?.key || '',
+          genre: defaultIsArg ? 'argument' : '',
+          genreLabel: structMeta?.name || (splitMats.length === 1 ? '待判定论证结构' : '待判定'),
           isArgumentative: defaultIsArg,
           // 未走 AI 判定时的单篇纯原文默认允许入精读库（待精读状态 A）；多材料或已知非议论默认按 isArgumentative 分流
-          includeInLibrary: genreKey ? defaultIsArg : (splitMats.length === 1),
+          includeInLibrary: structKey ? defaultIsArg : (splitMats.length === 1),
           structure: null,
           points: pts,
           checkedIdx: cSet,
@@ -1646,21 +1657,27 @@ export function openQuickCaptureModal({
       const d = res.data;
       if (d.title) titleInput.value = d.title;
       if (d.source) sourceInput.value = d.source;
-      if (d.thesis) thesisInput.value = d.thesis;
-      if (d.thread) threadInput.value = d.thread;
+      if (d.thesis) thesisInput.value = d.thesisQuote || d.thesis;
+      if (d.flowSummary || d.thread) threadInput.value = d.flowSummary || d.thread;
       if (d.boneProfile) parsedBoneProfile = d.boneProfile;
-      parsedSummary = d.summary || '';
+      parsedSummary = d.summary || d.thesisSummary || '';
+      parsedThesisObj = d.thesisObj || (d.thesisQuote ? { quote: d.thesisQuote, summary: d.thesisSummary || d.summary || '' } : null);
+      parsedFlowSummary = d.flowSummary || d.thread || '';
       parsedFlowChain = Array.isArray(d.flowChain) ? d.flowChain : [];
       parsedLayers = Array.isArray(d.layers) ? d.layers : [];
       parsedLayerTitles = Array.isArray(d.layerTitles) ? d.layerTitles : [];
+      parsedDiagram = d.diagram || null;
       parsedArgumentGraph = d.argumentGraph || null;
 
       if (!rawTextarea.value.trim()) {
         const fromPts = (d.points || []).map((p) => p.sentence).filter(Boolean);
         const fromLayerQuotes = (d.layers || [])
-          .flatMap((ly) => (Array.isArray(ly.sentences) ? ly.sentences.map((s) => s.quote) : []))
+          .flatMap((ly) => {
+            const list = Array.isArray(ly.highlights) && ly.highlights.length ? ly.highlights : (ly.sentences || []);
+            return list.map((s) => s.quote);
+          })
           .filter(Boolean);
-        const fromLayerCores = (d.layers || []).map((ly) => ly.core).filter(Boolean);
+        const fromLayerCores = (d.layers || []).map((ly) => ly.corePoint || ly.core).filter(Boolean);
         rawTextarea.value = fromPts.join('\n\n')
           || fromLayerQuotes.join('\n\n')
           || fromLayerCores.join('\n\n')
@@ -1677,25 +1694,32 @@ export function openQuickCaptureModal({
         const filteredPts = filterClassicalWhiteZoneCorePoints(matText, m.points || [], { maxCount: 8 });
         const cSet = new Set();
         filteredPts.forEach((_, i) => cSet.add(i));
-        const gKey = m.genre || m.structureModel || (m.isArgumentative ? 'argument' : '');
+        const stMeta = getClassicalStructureMeta(m.structureType || m.diagram?.layout || m.structureModel || selectedStructureKey);
         const isArg = Boolean(m.isArgumentative);
         return {
           label: m.label || rawMats[idx]?.label || (aiMats.length > 1 ? `材料${idx + 1}` : '全文'),
           title: m.title || rawMats[idx]?.title || titleInput.value.trim() || `材料${idx + 1}`,
           source: m.source || sourceInput.value.trim(),
           text: matText,
-          genre: gKey,
-          genreLabel: GENRE_SHORT[gKey] || (isArg ? '议论' : '非议论'),
+          structureType: stMeta?.key || '',
+          genre: isArg ? 'argument' : (m.genre || ''),
+          genreLabel: stMeta?.name || (isArg ? '议论文' : '非议论文'),
           isArgumentative: isArg,
           includeInLibrary: isArg,
           structure: isArg ? (m.structure || {
+            structureType: stMeta?.key || '',
             summary: m.summary || '',
             thesis: m.thesis || '',
-            thread: m.thread || '',
+            thesisQuote: m.thesisQuote || '',
+            thesisSummary: m.thesisSummary || '',
+            thesisObj: m.thesisObj || null,
+            flowSummary: m.flowSummary || m.thread || '',
+            thread: m.flowSummary || m.thread || '',
             flowChain: m.flowChain || [],
             boneProfile: m.boneProfile || null,
             layers: m.layers || [],
             layerTitles: m.layerTitles || [],
+            diagram: m.diagram || null,
             argumentGraph: m.argumentGraph || null,
           }) : null,
           points: filteredPts,
@@ -1703,15 +1727,17 @@ export function openQuickCaptureModal({
         };
       });
 
-      runCleanAndFilter(d.points, d.structureModel);
+      runCleanAndFilter(d.points, d.structureType || d.structureModel);
       const argCount = materialPlans.filter((m) => m.includeInLibrary).length;
       const nonArgCount = materialPlans.length - argCount;
       const multiHint = materialPlans.length > 1
         ? `共 ${materialPlans.length} 份材料（${argCount} 份议论入精读库 / ${nonArgCount} 份非议论仅收词句卡）· `
         : (argCount ? '议论文入精读库 · ' : '非议论文仅收词句卡（不入精读库）· ');
-      const graphHint = parsedArgumentGraph
-        ? ` + 语义图(${parsedArgumentGraph.nodes.length}节点/${parsedArgumentGraph.edges.length}边)`
-        : '';
+      const graphHint = parsedDiagram
+        ? ` + 卡片结构图(${getClassicalStructureMeta(parsedDiagram.layout)?.name || parsedDiagram.layout})`
+        : parsedArgumentGraph
+          ? ` + 语义图(${parsedArgumentGraph.nodes.length}节点/${parsedArgumentGraph.edges.length}边)`
+          : '';
       const clicheHint = d.clicheWarnings?.length ? ` · 检测到空套话「${d.clicheWarnings.slice(0, 2).join('、')}」，建议手动精修` : '';
       toast(`已自动回填：${multiHint}${candidatePoints.length} 个核心考点${graphHint}${clicheHint}`, 'ok', 4500);
     }
@@ -1770,16 +1796,18 @@ export function openQuickCaptureModal({
           'div',
           { className: 'row-between', style: { flexWrap: 'wrap', gap: '6px' } },
           h('strong', { style: { color: 'var(--pine)' } }, '① 行文结构诊断预览（入文言文精读库 · 同结构归类）'),
-          h('span', { className: 'qc-meta-pill is-green', 'data-testid': 'qc-cl-model-badge' }, curModel ? curModel.label : '待归类体裁')
+          h('span', { className: 'qc-meta-pill is-green', 'data-testid': 'qc-cl-model-badge' }, curModel ? curModel.label : '待判定论证结构')
         ),
         h(
           'div',
           { className: 'qc-preview-meta' },
           h('span', { className: 'qc-meta-pill' }, `篇名：${titleInput.value.trim() || '待填写'}`),
-          h('span', { className: 'qc-meta-pill is-green' }, `纯净正文切分为 ${layers.length} 个意群层`),
-          parsedArgumentGraph
-            ? h('span', { className: 'qc-meta-pill is-green' }, `语义结构图：${parsedArgumentGraph.nodes.length} 节点 / ${parsedArgumentGraph.edges.length} 边`)
-            : null,
+          h('span', { className: 'qc-meta-pill is-green' }, `纯净正文切分为 ${layers.length} 段`),
+          parsedDiagram
+            ? h('span', { className: 'qc-meta-pill is-green' }, `结构卡片图：${getClassicalStructureMeta(parsedDiagram.layout)?.name || parsedDiagram.layout}`)
+            : parsedArgumentGraph
+              ? h('span', { className: 'qc-meta-pill is-green' }, `语义结构图：${parsedArgumentGraph.nodes.length} 节点 / ${parsedArgumentGraph.edges.length} 边`)
+              : null,
           analyzedDoc.exercises.length
             ? h('span', { className: 'qc-meta-pill' }, `已剥离 ${analyzedDoc.exercises.length} 道随篇习题`)
             : null
@@ -1953,13 +1981,14 @@ export function openQuickCaptureModal({
 
     const engineBar = createEngineBar({
       getRawText: () => rawTextarea.value.trim(),
+      getPromptOptions: () => ({ structureType: selectedStructureKey || '' }),
       onRunAi: async () => {
         if (!rawTextarea.value.trim() && !uploadedImages.length) {
           toast('请先拍照/传图或粘贴文言原文', 'err');
           return;
         }
         try {
-          const parts = [{ text: buildClassicalCapturePrompt(rawTextarea.value.trim()) }];
+          const parts = [{ text: buildClassicalCapturePrompt(rawTextarea.value.trim(), { structureType: selectedStructureKey || '' }) }];
           for (let idx = 0; idx < uploadedImages.length; idx++) {
             const im = uploadedImages[idx];
             parts.push({ text: `【附图 ${idx + 1}：${im.role || '原篇图'}】` });
@@ -2024,14 +2053,19 @@ export function openQuickCaptureModal({
                 ...mat,
                 title: isSingle ? (titleInput.value.trim() || mat.title || '文言文精读篇目') : (mat.title || `${titleInput.value.trim() || '文言文'}·${mat.label}`),
                 source: mat.source || sourceInput.value.trim(),
-                genre: mat.genre || finalModel,
-                structureModel: mat.genre || finalModel,
-                thesis: isSingle ? thesisInput.value.trim() : (mat.structure?.thesis || ''),
-                thread: isSingle ? threadInput.value.trim() : (mat.structure?.thread || ''),
+                structureType: mat.structureType || finalModel,
+                genre: mat.isArgumentative ? 'argument' : (mat.genre || ''),
+                structureModel: mat.structureType || finalModel || mat.genre || '',
+                thesis: isSingle ? (parsedThesisObj || thesisInput.value.trim()) : (mat.structure?.thesisObj || mat.structure?.thesis || ''),
+                thesisQuote: isSingle ? (thesisInput.value.trim() || parsedThesisObj?.quote || '') : (mat.structure?.thesisQuote || ''),
+                thesisSummary: isSingle ? (parsedThesisObj?.summary || parsedSummary || '') : (mat.structure?.thesisSummary || ''),
+                flowSummary: isSingle ? (threadInput.value.trim() || parsedFlowSummary) : (mat.structure?.flowSummary || mat.structure?.thread || ''),
+                thread: isSingle ? (threadInput.value.trim() || parsedFlowSummary) : (mat.structure?.flowSummary || mat.structure?.thread || ''),
                 summary: isSingle ? (parsedSummary || thesisInput.value.trim()) : (mat.structure?.summary || ''),
                 flowChain: isSingle ? (parsedFlowChain.length ? parsedFlowChain : undefined) : mat.structure?.flowChain,
                 layers: isSingle ? (parsedLayers.length ? parsedLayers : undefined) : mat.structure?.layers,
                 layerTitles: isSingle ? (parsedLayerTitles.length ? parsedLayerTitles : undefined) : mat.structure?.layerTitles,
+                diagram: isSingle ? (parsedDiagram || null) : (mat.structure?.diagram || null),
                 argumentGraph: isSingle ? (parsedArgumentGraph || null) : (mat.structure?.argumentGraph || null),
                 boneProfile: isSingle ? (parsedBoneProfile || undefined) : (mat.structure?.boneProfile || undefined),
                 points: matPts,
@@ -2043,16 +2077,22 @@ export function openQuickCaptureModal({
                 label: '全文',
                 title: titleInput.value.trim() || '文言文精读篇目',
                 source: sourceInput.value.trim(),
-                genre: finalModel,
-                isArgumentative: finalModel === 'argument' || !finalModel,
-                includeInLibrary: finalModel ? finalModel === 'argument' : true,
-                thesis: thesisInput.value.trim(),
-                thread: threadInput.value.trim(),
+                structureType: finalModel,
+                genre: 'argument',
+                structureModel: finalModel,
+                isArgumentative: true,
+                includeInLibrary: true,
+                thesis: parsedThesisObj || thesisInput.value.trim(),
+                thesisQuote: thesisInput.value.trim() || parsedThesisObj?.quote || '',
+                thesisSummary: parsedThesisObj?.summary || parsedSummary || '',
+                flowSummary: threadInput.value.trim() || parsedFlowSummary,
+                thread: threadInput.value.trim() || parsedFlowSummary,
                 boneProfile: parsedBoneProfile || undefined,
                 summary: parsedSummary || thesisInput.value.trim() || '',
                 flowChain: parsedFlowChain.length ? parsedFlowChain : undefined,
                 layers: parsedLayers.length ? parsedLayers : undefined,
                 layerTitles: parsedLayerTitles.length ? parsedLayerTitles : undefined,
+                diagram: parsedDiagram || null,
                 argumentGraph: parsedArgumentGraph || null,
                 points: selectedPts,
                 text: raw,
@@ -2224,8 +2264,7 @@ export function openQuickCaptureModal({
               h(
                 'div',
                 { className: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
-                h('span', { className: `qc-meta-pill${ann.kind === 'anomaly' ? ' is-amber' : ' is-green'}` }, ann.anomalyCode || ann.anomalyName ? (getModernAnomalyLabel(ann.anomalyCode || ann.anomalyName) || '语言反常') : (ann.kind === 'anomaly' ? '语言反常' : '妙句')),
-                ann.isHighValue ? h('span', { className: 'qc-meta-pill is-green' }, '★ 高价值妙句') : null
+                h('span', { className: `qc-meta-pill${ann.kind === 'anomaly' ? ' is-amber' : ' is-green'}` }, ann.anomalyCode || ann.anomalyName ? (getModernAnomalyLabel(ann.anomalyCode || ann.anomalyName) || '语言反常') : (ann.kind === 'anomaly' ? '语言反常' : '妙句'))
               ),
               h(
                 'div',

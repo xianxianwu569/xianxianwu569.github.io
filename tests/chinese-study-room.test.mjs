@@ -61,10 +61,13 @@ async function t(name, fn) {
 await db.init();
 
 console.log('=== 1. 封闭词典与交付层折叠 ===');
-await t('阅读层 9 大语言反常 / 文言 3 大统一体裁 / 现代文阅读 A~J 十类错因', () => {
+await t('阅读层 9 大语言反常 / 文言 5 大论证结构 / 现代文阅读 A~J 十类错因', () => {
   assert.equal(READING_ANOMALIES.length, 9);
-  assert.equal(CLASSICAL_ARCHETYPES.length, 3);
-  assert.deepEqual(CLASSICAL_ARCHETYPES.map((g) => g.key), ['biography', 'argument', 'narrative']);
+  assert.equal(CLASSICAL_ARCHETYPES.length, 5);
+  assert.deepEqual(
+    CLASSICAL_ARCHETYPES.map((g) => g.key),
+    ['total_parallel', 'refute_establish', 'contrast', 'story_to_reason', 'progressive']
+  );
   assert.equal(DELIVERY_FAULTS.length, 10);
   assert.deepEqual(DELIVERY_FAULTS.map((f) => f.code), [...'ABCDEFGHIJ']);
   assert.equal(DELIVERY_FAULTS[0].name, '没读懂');
@@ -287,7 +290,7 @@ await t('390px 窄屏：左文右骨纵向折叠且零横向溢出', () => {
   assert.ok(css.includes('@media (max-width: 390px)'));
   assert.ok(css.includes('.cn-reading-grid { grid-template-columns: 1fr; }'));
   assert.ok(css.includes('min-width: 0'));
-  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=24'));
+  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=25'));
 });
 await t('红线：不写理科题库 / 相似度 / merge，也不写历史别名字段', () => {
   const core = read('src/core/chinese-study.js');

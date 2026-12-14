@@ -698,7 +698,133 @@ export const CHINESE_READING_FAULTS = Object.freeze([
   Object.freeze({ code: 'J', name: '时间崩盘', desc: '前松后紧导致后半卷仓促草答或留白' }),
 ]);
 
-/** 文言文统一三大体裁（彻底消除 C1~C6 与 M1~M7 双套分裂） */
+/** V2.1 文言文议论文 5 大论证结构（录入台 / 字典 / Prompt / 精读室 / 结构卡片图唯一权威分类） */
+export const CLASSICAL_ARGUMENT_STRUCTURES = Object.freeze([
+  Object.freeze({
+    key: 'total_parallel',
+    code: 'total_parallel',
+    index: 1,
+    name: '总分并列',
+    shortLabel: '总分并列',
+    label: '总分并列',
+    diagramName: '总分并列型',
+    desc: '先立总纲，再从 2~3 个独立维度并列分证，最后回扣总纲',
+    readingFocus: Object.freeze(['总纲句', '2~3 个独立并列分维度', '回扣总纲收束']),
+    roleLabels: Object.freeze(['分论点', '并列论证', '逻辑枢纽']),
+    promptFramework: '锁定全篇总纲句，拆出 2~3 个独立并列支撑维度，逐段说明各维度如何独立撑起并回扣总纲；diagram 使用 total_parallel（顶卡总纲 → 并列双/三分支卡 → 底部回扣收束卡）。',
+  }),
+  Object.freeze({
+    key: 'refute_establish',
+    code: 'refute_establish',
+    index: 2,
+    name: '破立结合',
+    shortLabel: '破立结合',
+    label: '破立结合',
+    diagramName: '立靶驳谬（破立结合）',
+    desc: '先树谬论靶子并击破，再顺势立起核心真论与正解',
+    readingFocus: Object.freeze(['所破靶子（谬论）', '批驳手段与破立拐点', '所立真论（正解）']),
+    roleLabels: Object.freeze(['破立要点', '驳论 / 立论', '逻辑枢纽']),
+    promptFramework: '明确拆出「所破靶子（世俗谬论/错误前提）」与「所立真论（核心正解）」，点清批驳手段（反证/归谬/对比/假设）与破立拐点词；diagram 使用 refute_establish（顶卡立靶总论 → 分支驳斥/立论双卡 → 过渡假设推演卡 → 底部卒章讽谏卡）。',
+  }),
+  Object.freeze({
+    key: 'contrast',
+    code: 'contrast',
+    index: 3,
+    name: '正反对比',
+    shortLabel: '正反对比',
+    label: '正反对比',
+    diagramName: '正反对比型',
+    desc: '以正面立证与反面反证两相对照，凸显是非利弊与因果落差',
+    readingFocus: Object.freeze(['正面立证维度', '反面反证维度', '对照后的因果落差']),
+    roleLabels: Object.freeze(['对比论点', '正反对照', '逻辑枢纽']),
+    promptFramework: '明确拆出「正面立证」与「反面反证」的对照维度、史例或情理反差，点破两相对照所拉出的因果落差；diagram 使用 contrast（顶卡论题总纲 → 左正面立证 vs 右反面反证对照双卡 → 底部因果归结卡）。',
+  }),
+  Object.freeze({
+    key: 'story_to_reason',
+    code: 'story_to_reason',
+    index: 4,
+    name: '借事寓理',
+    shortLabel: '借事寓理',
+    label: '借事寓理',
+    diagramName: '借事寓理型',
+    desc: '先叙史事或寓言，再借转折句由事入理、点破核心论点与讽戒',
+    readingFocus: Object.freeze(['核心史事 / 寓言段', '由事入理转折句', '核心论点与讽戒']),
+    roleLabels: Object.freeze(['史事 / 寓理', '事理映照', '由事入理枢纽']),
+    promptFramework: '严格分离「核心史事/寓言叙事段」（绝不可把纯叙事句硬标为论点！）与「由事入理转折句 / 核心论点 / 讽戒落点」，说清前事如何一一映射后理；diagram 使用 story_to_reason（顶卡史事/寓言起兴 → 过渡由事入理转折卡 → 事理映射分枝 → 底部核心论点与讽戒卡）。',
+  }),
+  Object.freeze({
+    key: 'progressive',
+    code: 'progressive',
+    index: 5,
+    name: '层进推因',
+    shortLabel: '层进推因',
+    label: '层进推因',
+    diagramName: '层进推因型',
+    desc: '按步剥笋层层推进（现象 → 根因 → 推演 → 对策），环环咬合',
+    readingFocus: Object.freeze(['现象切入', '深挖根因', '推演与对策']),
+    roleLabels: Object.freeze(['层进要点', '因果推演', '递进咬合枢纽']),
+    promptFramework: '按步剥笋拆解每一层如何向前推进一格（现象 → 深层根因 → 危害/趋势推演 → 对策/归结），严禁泛说“层层递进”，必须指明前后层具体的因果咬合机制；diagram 使用 progressive（阶梯递进串联卡组 + 底部归结对策卡）。',
+  }),
+]);
+
+const CLASSICAL_STRUCTURE_ALIAS_MAP = Object.freeze({
+  total_parallel: 'total_parallel',
+  总分并列: 'total_parallel',
+  总分并列型: 'total_parallel',
+  总分: 'total_parallel',
+  并列分证: 'total_parallel',
+  C1: 'total_parallel',
+
+  refute_establish: 'refute_establish',
+  破立结合: 'refute_establish',
+  立靶驳谬: 'refute_establish',
+  '立靶驳谬（破立结合）': 'refute_establish',
+  M1_refute_build: 'refute_establish',
+  M6_remonstrate: 'refute_establish',
+  C2: 'refute_establish',
+  C6: 'refute_establish',
+
+  contrast: 'contrast',
+  正反对比: 'contrast',
+  正反对比型: 'contrast',
+  对比论证: 'contrast',
+  M4_contrast: 'contrast',
+  C4: 'contrast',
+
+  story_to_reason: 'story_to_reason',
+  借事寓理: 'story_to_reason',
+  借事寓理型: 'story_to_reason',
+  寓言说理: 'story_to_reason',
+  史例寓理: 'story_to_reason',
+  M2_history_proof: 'story_to_reason',
+  M3_event_allegory: 'story_to_reason',
+  C3: 'story_to_reason',
+
+  progressive: 'progressive',
+  层进推因: 'progressive',
+  层进推因型: 'progressive',
+  剥笋推因: 'progressive',
+  M5_progressive: 'progressive',
+  C5: 'progressive',
+});
+
+/** 将新旧文言论证结构值归一化为 5 大论证结构枚举键之一；无法识别时返回 ''（宁缺毋滥，绝不乱猜） */
+export function normalizeClassicalStructureType(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (CLASSICAL_STRUCTURE_ALIAS_MAP[s]) return CLASSICAL_STRUCTURE_ALIAS_MAP[s];
+  for (const st of CLASSICAL_ARGUMENT_STRUCTURES) {
+    if (s.includes(st.name) || s.includes(st.key)) return st.key;
+  }
+  return '';
+}
+
+export function getClassicalStructureMeta(raw) {
+  const key = normalizeClassicalStructureType(raw);
+  return CLASSICAL_ARGUMENT_STRUCTURES.find((s) => s.key === key) || null;
+}
+
+/** 内部体裁辅助表（仅用于向后兼容旧数据/旧测试，精读室与录入台统一使用 5 大论证结构 CLASSICAL_ARGUMENT_STRUCTURES） */
 export const CLASSICAL_GENRES = Object.freeze([
   Object.freeze({
     key: 'biography',
@@ -803,9 +929,10 @@ export const CHINESE = Object.freeze({
     anomalies: CHINESE_READING_ANOMALIES,
     modernThemes: CHINESE_MODERN_THEMES,
     emotionSpectrum: CHINESE_EMOTION_SPECTRUM,
+    classicalStructures: CLASSICAL_ARGUMENT_STRUCTURES,
     classicalGenres: CLASSICAL_GENRES,
-    // 兼容旧引用键名，指向同一权威三大体裁，彻底消除双套分裂
-    classicalArchetypes: CLASSICAL_GENRES,
+    // 统一指向 5 大论证结构，彻底淘汰旧版三体裁精读分类
+    classicalArchetypes: CLASSICAL_ARGUMENT_STRUCTURES,
   }),
   deliveryLayer: Object.freeze({
     defaultCollapsed: true,
@@ -849,6 +976,9 @@ export function isClosedTag(subject, field, value) {
   }
   if (field === 'classicalGenre') {
     return CLASSICAL_GENRES.some((g) => g.key === val);
+  }
+  if (field === 'classicalStructure' || field === 'structureType') {
+    return CLASSICAL_ARGUMENT_STRUCTURES.some((s) => s.key === val);
   }
   return false;
 }
@@ -896,10 +1026,11 @@ if (
 if (
   CHINESE.readingLayer.anomalies.length !== 9 ||
   CHINESE.readingLayer.modernThemes.length !== 9 ||
+  CHINESE.readingLayer.classicalStructures.length !== 5 ||
   CHINESE.readingLayer.classicalGenres.length !== 3 ||
   CHINESE.deliveryLayer.faults.length !== 10
 ) {
-  throw new Error('[taxonomy-dictionary] 语文词典规模应为 9 反常 / 9 母题 / 3 文言体裁 / 10 阅读错因');
+  throw new Error('[taxonomy-dictionary] 语文词典规模应为 9 反常 / 9 母题 / 5 文言论证结构 / 10 阅读错因');
 }
 
 export default DICTIONARY;

@@ -32,6 +32,8 @@ import {
   CLASSICAL_STRUCTURE_MODELS,
   CLASSICAL_GRAPH_RELATIONS,
   DEMO_COMPARISON_PASSAGES,
+  getClassicalStructureMeta,
+  matchHighlightSpans,
   cleanClassicalDisplayTitle,
   cleanClassicalDisplaySource,
   inferClassicalStructureModel,
@@ -78,7 +80,7 @@ import {
   parseClassicalDiagnosisJson,
   filterClassicalWhiteZoneCorePoints,
 } from '../../core/chinese-study.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=29';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=30';
 import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
@@ -893,7 +895,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             h(
               'div',
               { className: 'cn-lib-group-head' },
-              h('strong', null, '待归类体裁'),
+              h('strong', null, '待判定论证结构'),
               h('span', { className: 'muted', style: { fontSize: '12px' } }, `${unclassified.length} 篇 · 尚未经过 AI / 免 API 精读定类`)
             ),
             h('div', { className: 'cn-lib-rows' }, ...unclassified.map(renderCompareRow))
@@ -1042,34 +1044,79 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       );
     }
 
-    // 轻量双向联动 DOM 状态同步（鼠标悬停/点击实时高亮左文对应底纹句与右栏胶囊条，零重绘闪烁）
-    let hoverFocus = null; // { layerIdx, role } | null
+    // V2.1 双向高亮联动 DOM 状态同步（鼠标悬停/点击实时高亮左文精确片段与右栏对应字段，零重绘、严禁跳回页顶）
+    const aiLayersAll = Array.isArray(passage?.layers) ? passage.layers : [];
+    const thesisQuote = bar.thesisQuote || '';
+    const structureMeta = inferClassicalStructureModel(passage);
+
+    // 精确查找总论点原句落点段落（不再盲目跳第 0 段）
+    let thesisLayerIdx = 0;
+    if (thesisQuote && proseLayers.length) {
+      const hitLy = proseLayers.find((ly) => {
+        const aiLy = aiLayersAll[ly.layerIndex] || null;
+        const toks = matchHighlightSpans(ly.text, aiLy?.highlights || aiLy?.sentences || [], { thesisQuote });
+        return toks.some((t) => t.kind === 'highlight' && t.highlight.role === 'thesis');
+      });
+      if (hitLy) thesisLayerIdx = hitLy.layerIndex;
+    }
+
+    let hoverFocus = null; // { layerIdx, role, field, hlId } | null
+    let activeField = '';
+    let activeHighlightId = '';
+
+    const triggerFlashEl = (el) => {
+      if (!el?.classList) return;
+      el.classList.remove('is-flash-focus');
+      // 触发重排以重新播放闪烁动画
+      void el.offsetWidth;
+      el.classList.add('is-flash-focus');
+      setTimeout(() => el.classList?.remove('is-flash-focus'), 950);
+    };
+
     const applyLinkFocusDom = () => {
-      const target = hoverFocus || (activeLayerIdx >= 0 && activeRole ? { layerIdx: activeLayerIdx, role: activeRole } : null);
+      const target =
+        hoverFocus ||
+        (activeLayerIdx >= 0 && (activeRole || activeField || activeHighlightId)
+          ? { layerIdx: activeLayerIdx, role: activeRole, field: activeField, hlId: activeHighlightId }
+          : null);
       const cards = content.querySelectorAll('[data-testid="cn-para-card"]');
       cards.forEach((card) => {
         const cIdx = Number(card.dataset.layerIdx);
-        const isTargetCard = target && cIdx === target.layerIdx;
-        card.classList.toggle('is-linked', Boolean(isTargetCard));
+        const isTargetCard = Boolean(target && cIdx === target.layerIdx);
+        card.classList.toggle('is-linked', isTargetCard);
 
         const segs = card.querySelectorAll('[data-testid="cn-text-seg"]');
         segs.forEach((seg) => {
           const sRole = seg.dataset.role || '';
-          const match = Boolean(isTargetCard && target.role && sRole === target.role);
-          const mute = Boolean(isTargetCard && target.role && sRole !== target.role);
+          const sField = seg.dataset.field || '';
+          const sId = seg.dataset.hlId || '';
+          const match = Boolean(
+            isTargetCard &&
+            (
+              (target.hlId && sId === target.hlId) ||
+              (!target.hlId && target.field && sField === target.field) ||
+              (!target.hlId && !target.field && target.role && sRole === target.role)
+            )
+          );
+          const mute = Boolean(isTargetCard && (target.hlId || target.field || target.role) && !match);
           seg.classList.toggle('is-role-focused', match);
+          seg.classList.toggle('is-active', match);
           seg.classList.toggle('is-role-muted', mute);
         });
 
         const rows = card.querySelectorAll('[data-testid="cn-bone-node"]');
         rows.forEach((row) => {
           const rRole = row.dataset.role || '';
-          const match = Boolean(isTargetCard && target.role && rRole === target.role);
+          const rField = row.dataset.field || '';
+          const match = Boolean(
+            isTargetCard &&
+            ((target.field && rField === target.field) || (!target.field && target.role && rRole === target.role))
+          );
           row.classList.toggle('is-active', match);
         });
       });
 
-      // 抽骨透视模式：同步高亮当前选中段落行与对应树节点
+      // 抽骨透视模式：同步高亮当前选中段落行与对应结构卡片
       const skelRows = content.querySelectorAll('[data-testid="cn-skel-para"]');
       skelRows.forEach((row) => {
         const rIdx = Number(row.dataset.layerIdx);
@@ -1082,24 +1129,44 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       });
     };
 
-    const focusParagraphLayer = (idx, role = '') => {
+    const focusParagraphLayer = (idx, role = '', { field = '', hlId = '', scrollToSeg = false } = {}) => {
       activeLayerIdx = idx;
       if (role) activeRole = role;
-      const targetEl =
-        content.querySelector(`[data-testid="cn-para-card"][data-layer-idx="${idx}"]`) ||
-        content.querySelector(`[data-testid="cn-skel-para"][data-layer-idx="${idx}"]`);
-      if (targetEl?.scrollIntoView) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (field) activeField = field;
+      activeHighlightId = hlId || '';
       applyLinkFocusDom();
+      let targetEl = null;
+      if (scrollToSeg) {
+        targetEl =
+          (field && content.querySelector(`[data-testid="cn-text-seg"][data-layer-idx="${idx}"][data-field="${field}"]`)) ||
+          (role && content.querySelector(`[data-testid="cn-text-seg"][data-layer-idx="${idx}"][data-role="${role}"]`)) ||
+          content.querySelector(`[data-testid="cn-text-seg"][data-layer-idx="${idx}"]`);
+      }
+      if (!targetEl) {
+        targetEl =
+          content.querySelector(`[data-testid="cn-para-card"][data-layer-idx="${idx}"]`) ||
+          content.querySelector(`[data-testid="cn-skel-para"][data-layer-idx="${idx}"]`);
+      }
+      if (targetEl?.scrollIntoView) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      triggerFlashEl(targetEl);
     };
 
-    // 全篇总纲白卡（右上角严格只保留 2 个选项卡：联动点亮 | 抽骨透视）
+    // 全篇总纲白卡（像素级对齐《六国论》参考图顶部：左总论点定位条 + 右全篇论证脉络 + 右上角双视图切换）
     const thesisCard = h(
       'section',
       { className: 'cn-thesis-card', 'data-testid': 'cn-thesis-bar' },
       h(
         'div',
         { className: 'cn-thesis-top' },
-        h('div', { className: 'cn-thesis-title-wrap' }, h('span', { className: 'cn-thesis-dot' }), h('h2', { className: 'cn-thesis-heading' }, '全篇总纲')),
+        h(
+          'div',
+          { className: 'cn-thesis-title-wrap' },
+          h('span', { className: 'cn-thesis-dot' }),
+          h('h2', { className: 'cn-thesis-heading' }, '全篇总纲'),
+          structureMeta
+            ? h('span', { className: 'cn-thesis-model-tag', 'data-testid': 'cn-thesis-structure-tag' }, `论证母模：${structureMeta.diagramName || structureMeta.label}`)
+            : null
+        ),
         h(
           'div',
           { className: 'cn-thesis-top-actions' },
@@ -1118,10 +1185,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                   onClick: () => {
                     if (studyMode === m.key) return;
                     studyMode = m.key;
-                    renderClassicalDetailView();
+                    preserveScroll(() => renderClassicalDetailView());
                   },
                 },
-                m.label
+                studyMode === m.key ? `${m.label}（已开启）` : m.label
               )
             )
           )
@@ -1146,7 +1213,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                 onClick: () => {
                   const seg0 = segments[0];
                   if (seg0) linkStateFromText(segments, seg0.index);
-                  focusParagraphLayer(0, 'thesis');
+                  focusParagraphLayer(thesisLayerIdx, 'thesis', { field: 'corePoint', scrollToSeg: true });
                 },
               },
               '[定位总论点句]'
@@ -1154,10 +1221,19 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           ),
           h(
             'div',
-            { className: 'cn-thesis-quote-box', 'data-testid': 'cn-thesis-quote-box' },
+            {
+              className: 'cn-thesis-quote-box',
+              'data-testid': 'cn-thesis-quote-box',
+              role: 'button',
+              tabindex: '0',
+              onClick: () => focusParagraphLayer(thesisLayerIdx, 'thesis', { field: 'corePoint', scrollToSeg: true }),
+            },
             h('span', { className: 'cn-thesis-main-text' }, bar.thesis),
             h('span', { className: 'cn-mini-capsule is-thesis', 'data-testid': 'cn-thesis-capsule' }, '总论点')
-          )
+          ),
+          bar.thesisSummary && bar.thesisSummary !== bar.thesis
+            ? h('div', { className: 'cn-thesis-locator-line' }, bar.thesisSummary)
+            : null
         ),
         h(
           'div',
@@ -1173,7 +1249,11 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                     {
                       type: 'button',
                       className: 'cn-chain-node',
-                      onClick: () => focusParagraphLayer(Math.min(i, Math.max(0, proseLayers.length - 1)), 'thesis'),
+                      onClick: () => {
+                        const pm = step.match(/第\s*(\d+)\s*段/);
+                        const targetIdx = pm ? Math.min(Math.max(0, Number(pm[1]) - 1), Math.max(0, proseLayers.length - 1)) : Math.min(i, Math.max(0, proseLayers.length - 1));
+                        focusParagraphLayer(targetIdx, 'thesis');
+                      },
                     },
                     step
                   ),
@@ -1199,14 +1279,20 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         ...passage,
         title: d.title || passage.title,
         source: d.source || passage.source,
+        structureType: d.structureType || passage.structureType || '',
         genre: d.genre || passage.genre || '',
-        structureModel: d.structureModel || passage.structureModel || '',
+        structureModel: d.structureType || d.structureModel || passage.structureModel || '',
         summary: d.summary || passage.summary || '',
         thesis: d.thesis || passage.thesis || '',
-        thread: d.thread || passage.thread || '',
+        thesisQuote: d.thesisQuote || passage.thesisQuote || '',
+        thesisSummary: d.thesisSummary || passage.thesisSummary || '',
+        thesisObj: d.thesisObj || passage.thesisObj || null,
+        flowSummary: d.flowSummary || d.thread || passage.flowSummary || '',
+        thread: d.flowSummary || d.thread || passage.thread || '',
         flowChain: d.flowChain?.length ? d.flowChain : (passage.flowChain || []),
         layers: d.layers?.length ? d.layers : (passage.layers || []),
         layerTitles: d.layerTitles?.length ? d.layerTitles : (passage.layerTitles || []),
+        diagram: d.diagram || passage.diagram || null,
         argumentGraph: d.argumentGraph || passage.argumentGraph || null,
         boneProfile: d.boneProfile || passage.boneProfile || null,
         updatedAt: Date.now(),
@@ -1225,8 +1311,12 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       }
       bus.emit('db:classical-changed', { passageId: passage.id });
       bus.emit('ledger:changed');
-      const graphHint = d.argumentGraph ? ` · 语义网图(${d.argumentGraph.nodes.length}节点/${d.argumentGraph.edges.length}边)` : '';
-      toast(`已完成本篇精读回填${d.structureModelLabel ? `（${d.structureModelLabel}）` : ''}${graphHint}${addedPts ? ` · 新增 ${addedPts} 个考点` : ''}`, 'ok', 4200);
+      const diagHint = d.diagram
+        ? ` · 卡片结构图(${getClassicalStructureMeta(d.diagram.layout)?.name || d.diagram.layout})`
+        : d.argumentGraph
+          ? ` · 语义网图(${d.argumentGraph.nodes.length}节点/${d.argumentGraph.edges.length}边)`
+          : '';
+      toast(`已完成本篇精读回填${d.structureModelLabel ? `（${d.structureModelLabel}）` : ''}${diagHint}${addedPts ? ` · 新增 ${addedPts} 个考点` : ''}`, 'ok', 4200);
       await renderClassicalDetailView();
       return true;
     };
@@ -1293,6 +1383,8 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     };
 
     const hasRefinedData = Boolean(
+      passage.structureType ||
+      passage.diagram ||
       passage.genre ||
       passage.structureModel ||
       (Array.isArray(passage.layers) && passage.layers.length > 0) ||
@@ -1306,7 +1398,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           h(
             'div',
             { className: 'stack', style: { gap: '2px' } },
-            h('strong', { style: { fontSize: '13.5px', color: 'var(--pine)' } }, '当前为纯净原文状态 · 尚未生成三体裁精读与语义结构网图'),
+            h('strong', { style: { fontSize: '13.5px', color: 'var(--pine)' } }, '当前为纯净原文状态 · 尚未生成 5 大论证结构精读与卡片结构图'),
             h('span', { className: 'muted', style: { fontSize: '12.5px' } }, '系统坚持宁缺毋滥，绝不按段序伪造套话。可直接点右侧按钮原地跑 AI / 免 API 精读回填，或逐段手动编辑。')
           ),
           h(
@@ -1361,12 +1453,12 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       );
     }
 
-    /* ---------- 视图 B：抽骨透视（左原文抽骨透视淡化卡片 + 右全篇真实语义有向图 argumentGraph） ---------- */
+    /* ---------- 视图 B：抽骨透视（左原文抽骨透视高容错亮骨 + 右《六国论》5 大论证结构卡片图） ---------- */
     if (studyMode === 'skeleton') {
       const flow = buildClassicalArgumentFlow(passage, proseLayers, layerAnalysesMap);
       const aiLayers = Array.isArray(passage?.layers) ? passage.layers : [];
 
-      // 左侧卡片：原文抽骨透视
+      // 左侧卡片：原文抽骨透视（走 matchHighlightSpans 高容错反映射，确保总论点/骨架句必亮起，绝不全灰）
       const dimmedProse = h(
         'section',
         { className: 'cn-skel-card-panel cn-skel-prose', 'data-testid': 'cn-skel-prose' },
@@ -1380,9 +1472,11 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           'div',
           { className: 'cn-skel-para-list' },
           ...proseLayers.map((ly) => {
-            const sents = annotateClassicalLayerSentences(ly.text, {
-              annotations: aiLayers[ly.layerIndex]?.sentences || null,
-            });
+            const aiLy = aiLayers[ly.layerIndex] || null;
+            const rawHls = Array.isArray(aiLy?.highlights) && aiLy.highlights.length
+              ? aiLy.highlights
+              : (Array.isArray(aiLy?.sentences) ? aiLy.sentences : []);
+            const tokens = matchHighlightSpans(ly.text, rawHls, { thesisQuote });
             return h(
               'div',
               {
@@ -1395,30 +1489,48 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
               h(
                 'p',
                 { className: 'cn-text-flow cn-skel-para-text' },
-                ...sents.map((s) =>
-                  s.isCoreSkeleton
-                    ? h(
-                        'span',
-                        { className: 'cn-skel-core-sent cn-sent-thesis', 'data-testid': 'cn-skel-core-sent' },
-                        s.skeletonPrefix ? h('strong', { className: 'cn-skel-prefix' }, s.skeletonPrefix) : null,
-                        s.text,
-                        s.skeletonCapsule
-                          ? h('span', { className: 'cn-inline-capsule is-thesis', 'data-testid': 'cn-skel-capsule' }, s.skeletonCapsule)
-                          : null
-                      )
-                    : h('span', { className: 'cn-sent-dimmed', 'data-testid': 'cn-skel-dim-sent' }, s.text)
-                )
+                ...tokens.map((tok) => {
+                  if (tok.kind === 'highlight' && tok.highlight?.isSkeleton) {
+                    const hl = tok.highlight;
+                    const toneCls = hl.colorRole === 'evidence' ? 'is-evidence' : 'is-thesis';
+                    const prefixLabel = hl.tag ? `【${hl.tag}】` : '';
+                    return h(
+                      'span',
+                      { className: `cn-skel-core-sent ${toneCls === 'is-evidence' ? 'cn-sent-evidence' : 'cn-sent-thesis'}`, 'data-testid': 'cn-skel-core-sent' },
+                      prefixLabel ? h('strong', { className: 'cn-skel-prefix' }, prefixLabel) : null,
+                      tok.text,
+                      hl.tag
+                        ? h('span', { className: `cn-inline-capsule ${toneCls}`, 'data-testid': 'cn-skel-capsule' }, hl.tag)
+                        : null
+                    );
+                  }
+                  return h('span', { className: 'cn-sent-dimmed', 'data-testid': 'cn-skel-dim-sent' }, tok.text);
+                })
               )
             );
           })
         )
       );
 
-      const modelTitleLabel = flow.model?.shortLabel || '待归类体裁';
+      const modelTitleLabel = flow.model?.diagramName || flow.model?.shortLabel || '待判定结构';
 
-      // 右侧整卡：「全篇论证结构图」—— 严格读取 passage.argumentGraph 动态绘制真实语义有向图，绝不按段序画假树
+      // 右侧整卡：「全篇论证结构图」—— V2.1 优先渲染 5 拓扑卡片网格图 + 右侧拆解竖栏；向后兼容旧版 argumentGraph SVG
       let flowChartCard;
-      if (!flow.hasGraph || !flow.graphSvg) {
+      if (flow.hasDiagram && flow.diagramHtml) {
+        const diagHost = h('div', {
+          className: 'cn-diag-host',
+          'data-testid': 'cn-diag-host',
+          html: flow.diagramHtml,
+          onClick: (e) => {
+            const cardEl = e.target?.closest?.('[data-testid="cn-diag-card"]');
+            if (!cardEl) return;
+            const pIdx = Number(cardEl.dataset.paraIndex);
+            if (Number.isFinite(pIdx) && pIdx >= 1) {
+              const targetIdx = Math.min(Math.max(0, pIdx - 1), Math.max(0, proseLayers.length - 1));
+              focusParagraphLayer(targetIdx);
+            }
+          },
+        });
         flowChartCard = h(
           'section',
           { className: 'cn-skel-card-panel cn-skel-chart', 'data-testid': 'cn-skeleton-view' },
@@ -1427,39 +1539,9 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             { className: 'cn-skel-panel-head cn-skel-chart-head' },
             h('h3', { className: 'cn-skel-panel-title' }, `全篇论证结构图 · ${modelTitleLabel}`)
           ),
-          h(
-            'div',
-            { className: 'card empty-card', 'data-testid': 'cn-skel-empty-state', style: { margin: '12px', boxShadow: 'none' } },
-            h('h4', { style: { marginBottom: '6px' } }, '暂未生成真实语义结构网图（argumentGraph）'),
-            h('p', { className: 'muted', style: { fontSize: '13px', lineHeight: 1.7 } }, '系统已彻底淘汰按段落顺序硬连的固定假树。点击右上角「录入篇目」使用 AI / 免 API 精读助手生成包含「因果 / 转折 / 递进 / 对比 / 并列 / 映衬 / 伏笔」真实语义边的有向图后，将在此动态绘制文脉关系网。'),
-            h(
-              'div',
-              { className: 'row', style: { gap: '8px', justifyContent: 'center', marginTop: '10px', flexWrap: 'wrap' } },
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'btn btn-outline btn-sm',
-                  onClick: () => {
-                    studyMode = 'link';
-                    renderClassicalDetailView();
-                  },
-                },
-                '返回联动点亮'
-              ),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'btn btn-primary btn-sm',
-                  onClick: () => openStudyCapture('classical'),
-                },
-                '去跑 AI / 免 API 精读 →'
-              )
-            )
-          )
+          diagHost
         );
-      } else {
+      } else if (flow.hasGraph && flow.graphSvg) {
         const dagHost = h('div', {
           className: 'cn-dag-wrap',
           'data-testid': 'cn-dag-wrap',
@@ -1482,7 +1564,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         const summarySidebar = h(
           'aside',
           { className: 'cn-archetype-card', 'data-testid': 'cn-archetype-breakdown' },
-          h('h4', { className: 'cn-archetype-card-title' }, `体裁与推进链 · ${modelTitleLabel}`),
+          h('h4', { className: 'cn-archetype-card-title' }, `论证结构拆解 · ${modelTitleLabel}`),
           passage.summary
             ? h('p', { className: 'cn-archetype-desc', style: { marginBottom: '10px', fontWeight: '600', color: 'var(--ink)' } }, passage.summary)
             : null,
@@ -1510,6 +1592,47 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             h('h3', { className: 'cn-skel-panel-title' }, `全篇论证结构图 · ${modelTitleLabel}`)
           ),
           h('div', { className: 'cn-skel-right-body' }, h('div', { className: 'cn-tree-main' }, dagHost, relLegend), summarySidebar)
+        );
+      } else {
+        flowChartCard = h(
+          'section',
+          { className: 'cn-skel-card-panel cn-skel-chart', 'data-testid': 'cn-skeleton-view' },
+          h(
+            'header',
+            { className: 'cn-skel-panel-head cn-skel-chart-head' },
+            h('h3', { className: 'cn-skel-panel-title' }, `全篇论证结构图 · ${modelTitleLabel}`)
+          ),
+          h(
+            'div',
+            { className: 'card empty-card', 'data-testid': 'cn-skel-empty-state', style: { margin: '12px', boxShadow: 'none' } },
+            h('h4', { style: { marginBottom: '6px' } }, '暂未生成论证结构卡片图'),
+            h('p', { className: 'muted', style: { fontSize: '13px', lineHeight: 1.7 } }, '系统坚持宁缺毋滥，绝不按段序伪造假树。点击下方按钮使用 AI / 免 API 精读助手生成 5 大论证结构卡片图后，将在此清晰绘制全篇拓扑与拆解摘要。'),
+            h(
+              'div',
+              { className: 'row', style: { gap: '8px', justifyContent: 'center', marginTop: '10px', flexWrap: 'wrap' } },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn-outline btn-sm',
+                  onClick: () => {
+                    studyMode = 'link';
+                    preserveScroll(() => renderClassicalDetailView());
+                  },
+                },
+                '返回联动点亮'
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn-primary btn-sm',
+                  onClick: () => openClassicalNoApiRefineModal(),
+                },
+                '去跑 AI / 免 API 精读 →'
+              )
+            )
+          )
         );
       }
 
@@ -1550,18 +1673,27 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         const sents = annotateClassicalLayerSentences(blk.text, {
           annotations: aiLayer?.sentences || null,
         });
+        const rawHighlights = Array.isArray(aiLayer?.highlights) && aiLayer.highlights.length
+          ? aiLayer.highlights
+          : (Array.isArray(aiLayer?.sentences) ? aiLayer.sentences : []);
+        const hlTokens = matchHighlightSpans(blk.text, rawHighlights, { thesisQuote });
         const savedAn = layerAnalysesMap[`${passage.id}#l${lIdx}`] || null;
         const presetAn = aiLayer
-          ? { core: aiLayer.core || '', method: aiLayer.sentenceLogic || '', role: aiLayer.hooks || '' }
+          ? {
+              core: aiLayer.corePoint || aiLayer.core || '',
+              method: aiLayer.hinge || aiLayer.sentenceLogic || '',
+              role: aiLayer.method || aiLayer.hooks || '',
+            }
           : null;
         const an = deriveLayerStructureAnalysis(blk.text, lIdx, proseLayers.length, presetAn, savedAn);
         const paraNo = paraNoOf(lIdx);
-        const paraTitle = aiLayer?.title
-          ? `第${paraNo}段 · ${aiLayer.title}`
+        const rawHeading = String(aiLayer?.heading || aiLayer?.title || '').trim();
+        const paraTitle = rawHeading
+          ? (/^第\s*\d+\s*段/.test(rawHeading) ? rawHeading : `第${paraNo}段 · ${rawHeading}`)
           : deriveClassicalParagraphTitle(blk.text, lIdx, proseLayers.length, passage, paraNo);
         const isLinked = activeLayerIdx === lIdx;
 
-        // 左栏（约 52%）：带「第N段」段号列 + 三色语义底纹 + 句尾小标签（严禁任何红色实词下划线）
+        // 左栏（约 54%）：带「第N段」段号列 + 高容错三色语义高亮 + 行内微胶囊 + 双向联动点击
         const leftCol = h(
           'div',
           { className: 'cn-para-left cn-text-pane', 'data-testid': 'cn-text-pane' },
@@ -1569,36 +1701,40 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           h(
             'p',
             { className: 'cn-text-flow' },
-            ...sents.map((sent) => {
-              const sKey = `${lIdx}-${sent.index}`;
+            ...hlTokens.map((tok, tIdx) => {
+              if (tok.kind !== 'highlight') {
+                return tok.text;
+              }
+              const hl = tok.highlight;
+              const cRole = hl.colorRole;
               const shadeCls =
-                sent.role === 'thesis'
-                  ? 'cn-sent-thesis cn-sent-core'
-                  : sent.role === 'evidence'
-                    ? 'cn-sent-evidence'
-                    : sent.role === 'hinge'
-                      ? 'cn-sent-hinge cn-sent-trans'
+                cRole === 'thesis'
+                  ? 'is-thesis cn-sent-thesis cn-sent-core'
+                  : cRole === 'evidence'
+                    ? 'is-evidence cn-sent-evidence'
+                    : cRole === 'hinge'
+                      ? 'is-hinge cn-sent-hinge cn-sent-trans'
                       : '';
-              const capsuleCls =
-                sent.role === 'thesis'
-                  ? 'is-thesis'
-                  : sent.role === 'evidence'
-                    ? 'is-evidence'
-                    : sent.role === 'hinge'
-                      ? 'is-hinge'
-                      : '';
-              const showCapsule = Boolean(sent.linkCapsule && capsuleCls);
+              const capsuleCls = cRole === 'thesis' ? 'is-thesis' : cRole === 'evidence' ? 'is-evidence' : cRole === 'hinge' ? 'is-hinge' : '';
+              const showCapsule = Boolean(hl.tag && capsuleCls);
+              const hlId = hl.id || `${lIdx}-t${tIdx}`;
+              const targetField = hl.targetField || (cRole === 'evidence' ? 'method' : cRole === 'hinge' ? 'hinge' : 'corePoint');
               return h(
                 'span',
                 {
-                  className: `cn-text-seg ${shadeCls}${activeSentKey === sKey ? ' is-active' : ''}`.trim(),
-                  role: sent.role !== 'normal' ? 'button' : undefined,
-                  tabindex: sent.role !== 'normal' ? '0' : undefined,
+                  className: `cn-text-seg ${shadeCls}${activeHighlightId === hlId ? ' is-active' : ''}`.trim(),
+                  role: cRole !== 'normal' ? 'button' : undefined,
+                  tabindex: cRole !== 'normal' ? '0' : undefined,
                   'data-testid': 'cn-text-seg',
-                  dataset: { role: sent.role, layerIdx: String(lIdx) },
+                  dataset: {
+                    role: cRole,
+                    field: targetField,
+                    hlId,
+                    layerIdx: String(lIdx),
+                  },
                   onMouseenter: () => {
-                    if (sent.role === 'normal') return;
-                    hoverFocus = { layerIdx: lIdx, role: sent.role };
+                    if (cRole === 'normal') return;
+                    hoverFocus = { layerIdx: lIdx, role: cRole, field: targetField, hlId };
                     applyLinkFocusDom();
                   },
                   onMouseleave: () => {
@@ -1606,30 +1742,31 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                     applyLinkFocusDom();
                   },
                   onClick: () => {
-                    if (sent.role === 'normal') return;
-                    const same = activeLayerIdx === lIdx && activeRole === sent.role && activeSentKey === sKey;
+                    if (cRole === 'normal') return;
+                    const same = activeLayerIdx === lIdx && activeHighlightId === hlId;
                     activeLayerIdx = same ? -1 : lIdx;
-                    activeRole = same ? '' : sent.role;
-                    activeSentKey = same ? '' : sKey;
+                    activeRole = same ? '' : cRole;
+                    activeField = same ? '' : targetField;
+                    activeHighlightId = same ? '' : hlId;
                     const linked = linkStateFromNode(segments, nodes[lIdx]?.id || '');
                     if (linked) void linked;
                     applyLinkFocusDom();
                   },
                   onKeydown: (e) => {
-                    if ((e.key === 'Enter' || e.key === ' ') && sent.role !== 'normal') {
+                    if ((e.key === 'Enter' || e.key === ' ') && cRole !== 'normal') {
                       e.preventDefault();
                       e.currentTarget.click();
                     }
                   },
                 },
-                sent.text,
-                showCapsule ? h('span', { className: `cn-inline-capsule ${capsuleCls}`, 'data-testid': 'cn-inline-capsule' }, sent.linkCapsule) : null
+                tok.text,
+                showCapsule ? h('span', { className: `cn-inline-capsule ${capsuleCls}`, 'data-testid': 'cn-inline-capsule' }, hl.tag) : null
               );
             })
           )
         );
 
-        // 右栏（约 48%）：顶部加粗段落标题 + 固定三行彩色胶囊条（分论点 / 论证 / 论据 / 逻辑枢纽）
+        // 右栏（约 46%）：顶部加粗段落标题 + 三行实打实分析条（点击反向滚动高亮左栏原句，严禁跳顶）
         const isEditing = editingLayerIdx === lIdx;
         let analysisBody;
         if (isEditing) {
@@ -1645,7 +1782,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             h(
               'div',
               { className: 'row', style: { justifyContent: 'flex-end', gap: '6px' } },
-              h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => { editingLayerIdx = null; renderClassicalDetailView(); } }, '取消'),
+              h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => { editingLayerIdx = null; preserveScroll(() => renderClassicalDetailView()); } }, '取消'),
               h(
                 'button',
                 {
@@ -1660,7 +1797,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                     });
                     editingLayerIdx = null;
                     toast(`已保存第 ${paraNo} 段结构分析`, 'ok');
-                    renderClassicalDetailView();
+                    preserveScroll(() => renderClassicalDetailView());
                   },
                 },
                 '保存分析'
@@ -1668,17 +1805,17 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             )
           );
         } else {
-          const makeBoneRow = ({ roleKey, pillCls, pillText, ariaLabel, text }) =>
+          const makeBoneRow = ({ roleKey, fieldKey, pillCls, pillText, ariaLabel, text }) =>
             h(
               'button',
               {
                 type: 'button',
-                className: `cn-bone-row-btn cn-bone-node ${pillCls}${isLinked && activeRole === roleKey ? ' is-active' : ''}`,
+                className: `cn-bone-row-btn cn-bone-node ${pillCls}${isLinked && (activeField === fieldKey || (!activeField && activeRole === roleKey)) ? ' is-active' : ''}`,
                 'data-testid': 'cn-bone-node',
                 'aria-label': ariaLabel || pillText,
-                dataset: { role: roleKey, layerIdx: String(lIdx) },
+                dataset: { role: roleKey, field: fieldKey, layerIdx: String(lIdx) },
                 onMouseenter: () => {
-                  hoverFocus = { layerIdx: lIdx, role: roleKey };
+                  hoverFocus = { layerIdx: lIdx, role: roleKey, field: fieldKey, hlId: '' };
                   applyLinkFocusDom();
                 },
                 onMouseleave: () => {
@@ -1686,29 +1823,68 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                   applyLinkFocusDom();
                 },
                 onClick: () => {
-                  const same = activeLayerIdx === lIdx && activeRole === roleKey;
-                  activeLayerIdx = same ? -1 : lIdx;
-                  activeRole = same ? '' : roleKey;
-                  activeSentKey = '';
-                  applyLinkFocusDom();
+                  const same = activeLayerIdx === lIdx && activeField === fieldKey && !activeHighlightId;
+                  if (same) {
+                    activeLayerIdx = -1;
+                    activeRole = '';
+                    activeField = '';
+                    activeHighlightId = '';
+                    applyLinkFocusDom();
+                    return;
+                  }
+                  focusParagraphLayer(lIdx, roleKey, { field: fieldKey, scrollToSeg: true });
                 },
               },
               h('span', { className: `cn-row-pill ${pillCls}` }, pillText),
               h('span', { className: 'cn-row-text' }, text)
             );
 
-          // V2.0 弹性渲染：当携带结构化 AI 精读层（aiLayer）时，hooks 或 pitfalls 为空/null 直接隐藏，绝不留空壳占位框；
-          // 兼容旧文言存档与手填分析不报错。
+          // V2.1 优先渲染结构化三栏（分论点/破立要点 + 论证/论据 + 逻辑枢纽），严禁空白占位；同时完全兼容 V2.0 旧档 hooks/pitfalls 弹性隐藏
           if (aiLayer && !savedAn) {
+            const defaultLabels = structureMeta?.roleLabels || ['分论点', '论证', '逻辑枢纽'];
+            const isV21Layer = Boolean(aiLayer.corePoint || aiLayer.method || aiLayer.hinge);
             const elasticRows = [];
-            if (aiLayer.core) {
-              elasticRows.push(makeBoneRow({ roleKey: 'thesis', pillCls: 'is-thesis', pillText: '本层核心', ariaLabel: '分论点', text: aiLayer.core }));
-            }
-            if (aiLayer.sentenceLogic) {
-              elasticRows.push(makeBoneRow({ roleKey: 'hinge', pillCls: 'is-hinge', pillText: '句间咬合', ariaLabel: '逻辑枢纽', text: aiLayer.sentenceLogic }));
-            }
-            if (aiLayer.hooks) {
-              elasticRows.push(makeBoneRow({ roleKey: 'evidence', pillCls: 'is-evidence', pillText: '前后钩子', ariaLabel: '论证论据', text: aiLayer.hooks }));
+            if (isV21Layer) {
+              if (aiLayer.corePoint) {
+                elasticRows.push(makeBoneRow({
+                  roleKey: 'thesis',
+                  fieldKey: 'corePoint',
+                  pillCls: 'is-thesis',
+                  pillText: aiLayer.roleLabel1 || defaultLabels[0],
+                  ariaLabel: '分论点',
+                  text: aiLayer.corePoint,
+                }));
+              }
+              if (aiLayer.method) {
+                elasticRows.push(makeBoneRow({
+                  roleKey: 'evidence',
+                  fieldKey: 'method',
+                  pillCls: 'is-evidence',
+                  pillText: aiLayer.roleLabel2 || defaultLabels[1],
+                  ariaLabel: '论证论据',
+                  text: aiLayer.method,
+                }));
+              }
+              if (aiLayer.hinge) {
+                elasticRows.push(makeBoneRow({
+                  roleKey: 'hinge',
+                  fieldKey: 'hinge',
+                  pillCls: 'is-hinge',
+                  pillText: aiLayer.roleLabel3 || defaultLabels[2],
+                  ariaLabel: '逻辑枢纽',
+                  text: aiLayer.hinge,
+                }));
+              }
+            } else {
+              if (aiLayer.core) {
+                elasticRows.push(makeBoneRow({ roleKey: 'thesis', fieldKey: 'corePoint', pillCls: 'is-thesis', pillText: '本层核心', ariaLabel: '分论点', text: aiLayer.core }));
+              }
+              if (aiLayer.sentenceLogic) {
+                elasticRows.push(makeBoneRow({ roleKey: 'hinge', fieldKey: 'hinge', pillCls: 'is-hinge', pillText: '句间咬合', ariaLabel: '逻辑枢纽', text: aiLayer.sentenceLogic }));
+              }
+              if (aiLayer.hooks) {
+                elasticRows.push(makeBoneRow({ roleKey: 'evidence', fieldKey: 'method', pillCls: 'is-evidence', pillText: '前后钩子', ariaLabel: '论证论据', text: aiLayer.hooks }));
+              }
             }
             if (aiLayer.pitfalls) {
               elasticRows.push(
@@ -1731,9 +1907,9 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             analysisBody = h(
               'div',
               { className: 'cn-bone-rows', 'data-testid': 'cn-layer-analysis' },
-              makeBoneRow({ roleKey: 'thesis', pillCls: 'is-thesis', pillText: '分论点', text: an.core || '暂未标注（点右上角「编辑」或触发精读补全）' }),
-              makeBoneRow({ roleKey: 'evidence', pillCls: 'is-evidence', pillText: '论证 / 论据', ariaLabel: '论证论据', text: an.role || '暂未标注' }),
-              makeBoneRow({ roleKey: 'hinge', pillCls: 'is-hinge', pillText: '逻辑枢纽', text: an.method || '暂未标注' })
+              makeBoneRow({ roleKey: 'thesis', fieldKey: 'corePoint', pillCls: 'is-thesis', pillText: '分论点', text: an.core || '点右上角「编辑」或上方 AI 精读补全' }),
+              makeBoneRow({ roleKey: 'evidence', fieldKey: 'method', pillCls: 'is-evidence', pillText: '论证 / 论据', ariaLabel: '论证论据', text: an.role || '点右上角「编辑」补充论据' }),
+              makeBoneRow({ roleKey: 'hinge', fieldKey: 'hinge', pillCls: 'is-hinge', pillText: '逻辑枢纽', text: an.method || '点右上角「编辑」补充逻辑枢纽' })
             );
           }
         }
@@ -2461,7 +2637,16 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         {
           className: `cn-mod-card${isAct ? ' is-active' : ''}${ann.isHighValue ? ' is-high-value' : ''}`,
           'data-testid': 'cn-mod-ann-card',
-          onClick: () => { if (!isEdit && activeAnnId !== ann.id) { activeAnnId = ann.id; renderModernView(); } },
+          'data-ann-id': ann.id,
+          onClick: () => {
+            if (isEdit) return;
+            activeAnnId = ann.id;
+            preserveScroll(() => {
+              renderModernView();
+              const markEl = content.querySelector(`[data-testid="cn-mod-mark"][data-ann-id="${ann.id}"]`);
+              markEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            });
+          },
         },
         h(
           'div',
@@ -2559,7 +2744,15 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                   className: `cn-mod-mark${modernBlindMode && !isAct ? ' is-hidden-mark' : ''}${isAct ? ' is-active' : ''}`,
                   'data-testid': 'cn-mod-mark',
                   'data-ann-id': tok.ann.id,
-                  onClick: () => { if (modernBlindMode) return; activeAnnId = tok.ann.id; renderModernView(); },
+                  onClick: () => {
+                    if (modernBlindMode) return;
+                    activeAnnId = tok.ann.id;
+                    preserveScroll(() => {
+                      renderModernView();
+                      const cardEl = content.querySelector(`[data-testid="cn-mod-ann-card"][data-ann-id="${tok.ann.id}"]`);
+                      cardEl?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+                    });
+                  },
                 },
                 tok.text
               );

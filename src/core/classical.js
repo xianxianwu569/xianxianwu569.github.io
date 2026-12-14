@@ -10,7 +10,13 @@ import { enrollToFourRoundReview, applyReviewStatus } from './review-enroll.js';
 import { DAY, startOfDay, fmtDate } from './review.js';
 import { buildSnapshot, SNAPSHOT_KEY } from './review-snapshot.js';
 import { compressImage } from './image-utils.js';
-import { CLASSICAL_GENRES, normalizeClassicalGenre } from './taxonomy-dictionary.js';
+import {
+  CLASSICAL_ARGUMENT_STRUCTURES,
+  CLASSICAL_GENRES,
+  normalizeClassicalStructureType,
+  getClassicalStructureMeta,
+  normalizeClassicalGenre,
+} from './taxonomy-dictionary.js';
 import { parseTolerantJson } from './safe-json.js';
 
 /** 文言文 AI 精读「套话黑名单」：全仓统一单一真源 */
@@ -190,101 +196,256 @@ export function splitClassicalMaterials(rawText = '') {
 }
 
 /**
- * V2.0 统一文言文 AI / 免 API 精读提示词（全仓唯一入口，收编原 classical.js 与 chinese-study.js 两套提示词）
- * - 自动用 splitClassicalMaterials 切分多材料，逐篇独立诊断，严禁把材料二当成材料一续段合并；
- * - 严格按 isArgumentative 分流：仅议论文拆论证结构（structure），非议论文只抽核心词句活用（structure: null）。
+ * 规范化 V2.1 论证结构卡片图数据（diagram）：
+ * `{ layout, topNode, branches, transitionNode, bottomNode, sideOutline }`
  */
-export function buildClassicalPrompt(rawText = '') {
+export function normalizeClassicalDiagram(rawDiagram, fallbackLayout = '') {
+  if (!rawDiagram || typeof rawDiagram !== 'object') return null;
+  const layout =
+    normalizeClassicalStructureType(rawDiagram.layout || rawDiagram.structureType || fallbackLayout) ||
+    'total_parallel';
+
+  const normNode = (nd, fallbackPara = 1) => {
+    if (!nd || typeof nd !== 'object') return null;
+    const title = String(nd.title || nd.label || '').trim();
+    const subtitle = String(nd.subtitle || nd.body || nd.desc || '').trim();
+    const tag = String(nd.tag || nd.badge || '').trim();
+    if (!title && !subtitle) return null;
+    const pIdx = Number(nd.paraIndex);
+    const paraIndex = Number.isFinite(pIdx) && pIdx >= 1 ? Math.round(pIdx) : fallbackPara;
+    return { tag, title, subtitle, body: subtitle, paraIndex };
+  };
+
+  const topNode = normNode(rawDiagram.topNode, 1);
+  const branches = (Array.isArray(rawDiagram.branches) ? rawDiagram.branches : [])
+    .map((b, i) => normNode(b, i + 2))
+    .filter(Boolean);
+  const transitionNode = normNode(rawDiagram.transitionNode, Math.max(2, branches.length + 2));
+  const bottomNode = normNode(rawDiagram.bottomNode, Math.max(2, branches.length + (transitionNode ? 3 : 2)));
+  const sideOutline = (Array.isArray(rawDiagram.sideOutline) ? rawDiagram.sideOutline : [])
+    .filter((it) => it && typeof it === 'object')
+    .map((it) => ({
+      tag: String(it.tag || it.mark || '').trim(),
+      text: String(it.text || it.desc || it.label || '').trim(),
+    }))
+    .filter((it) => it.tag || it.text);
+
+  if (!topNode && !branches.length && !bottomNode) return null;
+  return { layout, topNode, branches, transitionNode, bottomNode, sideOutline };
+}
+
+/** 规范化 V2.1 中心论点对象 `{ quote, summary }`，兼容旧版纯字符串 */
+export function normalizeClassicalThesis(rawThesis, fallbackSummary = '') {
+  if (rawThesis && typeof rawThesis === 'object') {
+    const quote = String(rawThesis.quote || rawThesis.text || '').trim();
+    const summary = String(rawThesis.summary || rawThesis.desc || fallbackSummary || '').trim();
+    return { quote, summary, text: quote || summary };
+  }
+  const str = String(rawThesis || '').trim();
+  const sum = String(fallbackSummary || '').trim();
+  return { quote: str, summary: sum || str, text: str || sum };
+}
+
+/** 规范化 V2.1 逐层分析与精确高亮数组（并强制重排 paraIndex 从 1 开始，杜绝材料二从第 5 段起算） */
+export function normalizeClassicalLayersV21(rawLayers, structureType = '') {
+  const meta = getClassicalStructureMeta(structureType);
+  const defaultRoleLabels = meta?.roleLabels || ['分论点', '论证 / 论据', '逻辑枢纽'];
+  const list = Array.isArray(rawLayers) ? rawLayers : [];
+
+  return list
+    .filter((ly) => ly && typeof ly === 'object')
+    .map((ly, idx) => {
+      const paraIndex = idx + 1;
+      const heading = String(ly.heading || ly.title || '').trim();
+      const roleLabel1 = String(ly.roleLabel1 || defaultRoleLabels[0] || '分论点').trim();
+      const corePoint = String(ly.corePoint || ly.subThesis || ly.core || '').trim();
+      const roleLabel2 = String(ly.roleLabel2 || defaultRoleLabels[1] || '论证 / 论据').trim();
+      const method = String(ly.method || ly.argumentation || (typeof ly.hooks === 'string' ? ly.hooks : '') || '').trim();
+      const roleLabel3 = String(ly.roleLabel3 || defaultRoleLabels[2] || '逻辑枢纽').trim();
+      const hinge = String(ly.hinge || ly.sentenceLogic || '').trim();
+
+      const hooksStr = ly.hooks === null || ly.hooks === undefined ? '' : String(ly.hooks).trim();
+      const pitfallsStr = ly.pitfalls === null || ly.pitfalls === undefined ? '' : String(ly.pitfalls).trim();
+      const hooks = hooksStr && hooksStr.toLowerCase() !== 'null' ? hooksStr : null;
+      const pitfalls = pitfallsStr && pitfallsStr.toLowerCase() !== 'null' ? pitfallsStr : null;
+
+      // V2.1 highlights[]（兼容旧版 sentences[]）
+      const rawHighlights = Array.isArray(ly.highlights) && ly.highlights.length
+        ? ly.highlights
+        : (Array.isArray(ly.sentences) ? ly.sentences : []);
+      const highlights = rawHighlights
+        .filter((hl) => hl && typeof hl === 'object' && String(hl.quote || hl.text || '').trim())
+        .map((hl, hIdx) => {
+          const rawRole = String(hl.role || 'normal').trim();
+          const role = ['thesis', 'subThesis', 'evidence', 'hinge', 'conclusion', 'normal'].includes(rawRole)
+            ? rawRole
+            : 'normal';
+          const defaultField = role === 'evidence' ? 'method' : role === 'hinge' ? 'hinge' : 'corePoint';
+          const targetField = ['corePoint', 'method', 'hinge'].includes(hl.targetField)
+            ? hl.targetField
+            : defaultField;
+          const isSkeleton = typeof hl.isSkeleton === 'boolean'
+            ? hl.isSkeleton
+            : typeof hl.isCoreSkeleton === 'boolean'
+              ? hl.isCoreSkeleton
+              : (role === 'thesis' || role === 'subThesis' || role === 'conclusion');
+          const tag = String(hl.tag || hl.linkCapsule || hl.label || '').trim();
+          return {
+            id: String(hl.id || `p${paraIndex}-h${hIdx + 1}`).trim(),
+            quote: String(hl.quote || hl.text || '').trim(),
+            role,
+            tag,
+            targetField,
+            isSkeleton,
+          };
+        });
+
+      // 保持旧版 sentences[] 兼容字段
+      const sentences = highlights.map((hl) => ({
+        quote: hl.quote,
+        role: hl.role === 'subThesis' || hl.role === 'conclusion' ? 'thesis' : hl.role,
+        linkCapsule: hl.tag,
+        isCoreSkeleton: hl.isSkeleton,
+        skeletonPrefix: hl.isSkeleton && hl.tag ? `【${hl.tag}】` : '',
+        skeletonCapsule: hl.isSkeleton ? hl.tag : '',
+      }));
+
+      return {
+        paraIndex,
+        heading,
+        title: heading,
+        roleLabel1,
+        corePoint,
+        roleLabel2,
+        method,
+        roleLabel3,
+        hinge,
+        // 旧字段兼容镜像
+        core: corePoint,
+        sentenceLogic: hinge,
+        hooks,
+        pitfalls,
+        highlights,
+        sentences,
+      };
+    });
+}
+
+/**
+ * V2.1 统一文言文 AI / 免 API 精读提示词（全仓唯一真源）
+ * - 彻底废除旧三体裁标签，统一按 5 大论证结构（总分并列 / 破立结合 / 正反对比 / 借事寓理 / 层进推因）深度分析；
+ * - 支持用户预选 structureType（锁定对应专属框架），未指定则由 AI 从 5 类中精准判定唯一最优类型；
+ * - 自动用 splitClassicalMaterials 切分多材料，逐篇独立诊断；仅议论文拆论证结构入精读库，非议论文只抽核心词句活用；
+ * - 输出扁平无歧义的 V2.1 JSON 数据契约（thesis / flowSummary / layers[].highlights[] / diagram / points[]）。
+ */
+export function buildClassicalPrompt(rawText = '', { structureType = '' } = {}) {
   const extra = String(rawText || '').trim();
   const mats = splitClassicalMaterials(extra);
   const isMulti = mats.length > 1;
-  const genreSpec = CLASSICAL_GENRES.map((g) => `  - ${g.key}（${g.name}）：${g.desc}`).join('\n');
-  const relationsStr = CLASSICAL_GRAPH_RELATIONS.join(' / ');
+  const lockedMeta = getClassicalStructureMeta(structureType);
+
+  const structureSpec = CLASSICAL_ARGUMENT_STRUCTURES.map(
+    (s) => `  - ${s.key}（${s.name}）：${s.promptFramework}`
+  ).join('\n');
+
+  const structureDirective = lockedMeta
+    ? `- 【用户已指定论证结构】：本篇议论文已指定为 \`${lockedMeta.key}\`（${lockedMeta.name}），请直接按「${lockedMeta.name}」专属分析框架深析：${lockedMeta.promptFramework}`
+    : '- 【自动判定唯一最优论证结构】：对每份议论文材料，先从下方 5 大论证结构中精准判定唯一最优 `structureType`，再严格按该类型的专属分析框架展开拆解：';
 
   const materialsSection = extra
     ? (isMulti
       ? [
-          `\n【已自动切分为 ${mats.length} 份独立文言材料（严禁合并分析，必须在 materials[] 中逐篇独立输出）】`,
+          `\n【已自动切分为 ${mats.length} 份独立文言材料（严禁合并分析，必须在 materials[] 中逐篇独立输出；每份议论文的 layers[].paraIndex 必须从 1 重新起算）】`,
           ...mats.map((m, idx) => `\n--- 第 ${idx + 1} 份（${m.label}${m.title && m.title !== m.label ? ` · ${m.title}` : ''}） ---\n${m.text.slice(0, 2200)}`),
         ].join('\n')
-      : `\n【文言原文与题目】\n${extra.slice(0, 4000)}`)
+      : `\n【文言原文】\n${extra.slice(0, 4000)}`)
     : '\n请结合所附图片直接识别并完成精读诊断（若图中含材料一/材料二或【甲】【乙】，必须按多材料分别输出到 materials[]）。';
 
   return [
-    '你是高中语文文言文反套路精读教研导师。请严格按以下方法论逐篇拆解所附文言材料，并**只输出合法 JSON 对象**（不要 Markdown 围栏、不要表格、不要多余解释）：',
+    '你是高中语文文言文反套路精读教研导师。请严格按「5 大论证结构深度分析框架」与「V2.1 单一扁平 JSON 契约」拆解所附文言材料，并**只输出合法 JSON 对象**（不要 Markdown 围栏、不要表格、不要多余解释）：',
     '',
-    '【一、多材料独立诊断 + 先判体裁与是否议论文（isArgumentative 必填）】',
-    '- 若所附文本包含多份材料（如材料一/材料二、【甲】/【乙】等），必须在 `materials[]` 中**逐份独立返回**，严禁把材料二当成材料一的续段合并分析！单篇也放入 `materials[]` 的唯一元素中。',
-    '- 每份材料必选且仅选 1 个真实体裁（genre）：',
-    genreSpec,
-    '- 每份材料必须严格判定 `isArgumentative`（布尔值）：',
-    '  * `isArgumentative: true`（议论文结构）：策论、奏疏、史论、政论、家书说理等有明确中心论点与论证推进逻辑的文言文 → 完整拆解 `structure`（含 summary/thesis/flowChain/layers/argumentGraph）并筛选 `points[]`。',
-    '  * `isArgumentative: false`（非议论文）：人物传记、史传纪事、游记杂记等以叙事写人为主的文言文 → **仅筛选 `points[]` 核心词句与活用**，`structure` 必须返回 `null`（不入精读库，严禁强行硬凑论证结构）。',
+    '【一、多材料独立诊断 + 仅议论文拆论证结构（isArgumentative 必填）】',
+    '- 若所附文本包含多份材料（材料一/材料二、【甲】/【乙】等），必须在 `materials[]` 中**逐份独立返回**，严禁把材料二当成材料一续段合并！单篇也放入 `materials[]` 唯一元素中。',
+    '- 每份材料严格判定 `isArgumentative`（布尔值）：',
+    '  * `isArgumentative: true`（议论文：策论、奏疏、史论、政论、家书说理、寓言说理等有明确论点与说理逻辑）→ 按 5 大论证结构完整输出 `structureType`、`thesis`、`flowSummary`、`layers[]`、`diagram`、`points[]`；且每份独立材料的 `layers[].paraIndex` **必须从 1 重新起算**（绝不接着前一份材料编号）。',
+    '  * `isArgumentative: false`（非议论文：纯记事传记、无说理写景杂记）→ **仅筛选 `points[]` 核心词句与活用**，`structure` 必须返回 `null`（不入精读库，严禁强行硬凑论证结构）。',
     '',
-    '【二、套话黑名单（严禁在任何字段中出现以下空洞八股）】',
+    '【二、5 大论证结构与专属分析框架（彻底废除旧体裁标签）】',
+    structureDirective,
+    structureSpec,
+    '',
+    '【三、套话黑名单（严禁在任何字段出现以下空洞八股）】',
     `禁止使用：${CLASSICAL_CLICHE_BLACKLIST.join('、')}。`,
-    '每一层的 title、core、sentenceLogic 必须紧贴原文具体人事或事理，凡出现黑名单套话视为不合格。',
+    '每一层的 heading、corePoint、method、hinge 必须紧贴原文具体史实、论据与逻辑枢纽词，严禁留空或输出“暂未标注”。',
     '',
-    '【三、仅当 isArgumentative === true 时拆解 structure（layers[] + argumentGraph）】',
-    '- layers[] 每层铁律：',
-    '  * title：紧贴本层原文具体内容起小标题（严禁套话）；',
-    '  * core：本层干了什么 / 论证了什么（严格 ≤25 字）；',
-    '  * sentenceLogic：拆解句间咬合与暗转，**必须直接引用原文 3~8 字锚定**（如指出“犹”“然”“而”“乃”如何硬拐、主语在何处切换、因果或反衬如何扣合）；',
-    '  * hooks：与前后层的真实因果/反衬/伏笔钩子（没有真实钩子时必须填 null，严禁硬凑）；',
-    '  * pitfalls：本层高频读错点（主语省略、古今异义、特殊句式或专名排雷；无明显雷区时填 null）；',
-    '  * sentences[]：标注本层关键句的语义角色（role 取 thesis | evidence | hinge | normal，标出 quote 与简短 label，核心骨架句设 isCoreSkeleton: true）。',
-    '- argumentGraph（真实语义有向图）：',
-    '  * nodes：提炼本篇 3~7 个真实语义节点 `{ id, label, type("thesis|evidence|turning|event|character|conclusion"), layerIndex }`；',
-    `  * edges：只画真实语义关系 \`{ from, to, relation }\`，relation 必须严格取自：${relationsStr}。严禁机械按第 1→2→3 段顺序硬连。`,
+    '【四、逐段精确高亮（layers[].highlights[]）与卡片结构图（diagram）铁律】',
+    '- `thesis.quote` 必须是**原文一字不差的连续原句**；`highlights[].quote` 必须是**当前段落原文里一字不差的连续子串**（系统据此做三色联动高亮与抽骨透视）。',
+    '- 每段必须提供 `highlights[]`（至少标注 1 处核心骨架句 `isSkeleton: true` 与对应 `targetField: "corePoint" | "method" | "hinge"`），确保「抽骨透视」清晰显骨、绝不全灰。',
+    '- `role` 严格取：`thesis`（总论点，绿）| `subThesis`（分论点，绿）| `conclusion`（结论/讽戒，绿）| `evidence`（论据/靶子/史事，琥珀）| `hinge`（逻辑枢纽词，蓝）。',
+    '- `diagram` 专供右侧「全篇论证结构图」卡片式拓扑渲染：`layout` 必须与 `structureType` 相同，且所有节点的 `paraIndex` 必须指向真实段落号（从 1 开始）；`sideOutline` 输出 3~5 条【单字标】+ 精炼拆解（如 `{"tag": "破", "text": "驳‘兵不利、战不善’"}`）。',
     '',
-    '【四、核心考点（points[]）红线（议论文与非议论文均需输出）】',
+    '【五、核心考点（points[]）红线（议论文与非议论文均需输出）】',
     '- 仅筛 5~8 个考场高频易错的实词（shici）、虚词（xuci）、词类活用（huoyong）或特殊句式（syntax）；',
     '- **严禁抽取人名、地名、年号、官职等专有名词中的单字**（如太守、咸阳、建安、齐王等白区词一律跳过）；',
-    '- 每条必须给出**当前语境义**（meaning），并写一句考场易错点（misconception），prompt 只问意思或译法严禁剧透活用/句式名称。',
+    '- 每条必须给出**当前语境义**（meaning）与考场易错点（misconception），不剧透活用/句式名称。',
     '',
-    '【严格 JSON 输出格式（统一 materials[] 数组）】',
+    '【严格 V2.1 JSON 输出格式】',
     '{',
     '  "materials": [',
     '    {',
-    '      "label": "材料一（单篇填 全文）",',
-    '      "title": "本材料篇名或出处（如《新唐书·李白传》）",',
-    '      "source": "朝代/作者或出处",',
-    '      "genre": "biography | argument | narrative",',
-    '      "isArgumentative": false,',
+    '      "label": "全文（多材料填 材料一 / 材料二）",',
+    '      "title": "真实篇名或文末节选出处名（如《六国论》《将苑·将材》，禁填教辅书名）",',
+    '      "source": "作者/朝代或出处",',
+    '      "isArgumentative": true,',
+    `      "structureType": "${lockedMeta ? lockedMeta.key : 'total_parallel | refute_establish | contrast | story_to_reason | progressive'}",`,
+    '      "thesis": { "quote": "原文一字不差的中心论点原句", "summary": "一句话凝练总论点" },',
+    '      "flowSummary": "起笔破谬（第1段） → 分论展开（第2段） → 反面推演（第3段） → 借古讽今（第4段）",',
+    '      "layers": [',
+    '        {',
+    '          "paraIndex": 1,',
+    '          "heading": "第1段 · 紧贴文意的小标题（禁套话）",',
+    '          "roleLabel1": "分论点（或按结构定名：破立要点/对比论点/史事起兴/层进要点）",',
+    '          "corePoint": "本段核心观点或破立落点（实打实分析，禁空壳）",',
+    '          "roleLabel2": "论证（或驳论/正反对照/事理映照）",',
+    '          "method": "具体论证方法与关键论据",',
+    '          "roleLabel3": "逻辑枢纽",',
+    '          "hinge": "引用原文虚词/过渡词说明句间咬合作用（如：设问推进‘或曰…’→ 归结‘故曰’）",',
+    '          "pitfalls": "主语省略/古今异义排雷，无则 null",',
+    '          "highlights": [',
+    '            { "id": "p1-h1", "quote": "原文精确连续子串", "role": "thesis", "tag": "总论点中心句", "targetField": "corePoint", "isSkeleton": true },',
+    '            { "id": "p1-h2", "quote": "原文精确连续子串", "role": "evidence", "tag": "史例论据", "targetField": "method", "isSkeleton": false },',
+    '            { "id": "p1-h3", "quote": "故曰", "role": "hinge", "tag": "逻辑枢纽", "targetField": "hinge", "isSkeleton": false }',
+    '          ]',
+    '        }',
+    '      ],',
+    '      "diagram": {',
+    `        "layout": "${lockedMeta ? lockedMeta.key : 'total_parallel | refute_establish | contrast | story_to_reason | progressive'}",`,
+    '        "topNode": { "tag": "总论点", "title": "顶卡核心标题", "subtitle": "精炼副标题（第1段）", "paraIndex": 1 },',
+    '        "branches": [',
+    '          { "tag": "分论点一", "title": "左分支标题（第2段）", "body": "核心论据与结论", "paraIndex": 2 },',
+    '          { "tag": "分论点二", "title": "右分支标题（第3段）", "body": "核心论据与结论", "paraIndex": 3 }',
+    '        ],',
+    '        "transitionNode": { "tag": "假设推演", "title": "过渡/推演卡标题（无则 null）", "subtitle": "推演逻辑说明", "paraIndex": 4 },',
+    '        "bottomNode": { "tag": "卒章显志", "title": "底部收束卡标题", "subtitle": "主旨讽戒或对策落点", "paraIndex": 4 },',
+    '        "sideOutline": [',
+    '          { "tag": "破", "text": "破除世俗误见" },',
+    '          { "tag": "立", "text": "确立核心论点" },',
+    '          { "tag": "证", "text": "核心论据支撑" }',
+    '        ]',
+    '      },',
     '      "points": [',
     '        {"term": "字词或句段", "category": "shici|xuci|huoyong|syntax", "sentence": "包含该词的原句", "meaning": "当前语境义", "misconception": "易错点"}',
-    '      ],',
-    '      "structure": null',
+    '      ]',
     '    },',
     '    {',
-    '      "label": "材料二",',
-    '      "title": "本材料篇名（如《将苑·将材》）",',
+    '      "label": "（非议论文示例，单篇为议论文时省略此项）",',
+    '      "title": "非议论文出处名（如《新唐书·李白传》）",',
     '      "source": "出处",',
-    '      "genre": "argument",',
-    '      "isArgumentative": true,',
+    '      "isArgumentative": false,',
+    '      "structure": null,',
     '      "points": [',
-    '        {"term": "字词或句段", "category": "shici|xuci|huoyong|syntax", "sentence": "包含该词的原句", "meaning": "当前语境义", "misconception": "易错点"}',
-    '      ],',
-    '      "structure": {',
-    '        "summary": "一句话中心主旨/论证核心（禁套话）",',
-    '        "thesis": "全篇核心论点句（可引用原文）",',
-    '        "flowChain": ["具体节点1", "具体节点2", "具体节点3"],',
-    '        "boneProfile": {"opening": "起笔切入", "thesis": "核心论点", "middlePattern": "中段推进", "ending": "结尾落点"},',
-    '        "layers": [',
-    '          {',
-    '            "title": "紧贴原文的本层小标题（禁套话）",',
-    '            "core": "本层论证什么（≤25字）",',
-    '            "sentenceLogic": "引用原文3~8字锚定，说明句间咬合或虚词硬拐",',
-    '            "hooks": "前后真实因果/反衬钩子，无则 null",',
-    '            "pitfalls": "主语省略/古今异义/专名排雷，无则 null",',
-    '            "sentences": [{"quote": "原文关键句片段", "role": "thesis|evidence|hinge|normal", "label": "简短角色标", "isCoreSkeleton": true}]',
-    '          }',
-    '        ],',
-    '        "argumentGraph": {',
-    '          "nodes": [{"id": "n1", "label": "节点简述", "type": "thesis|evidence|turning|event|character|conclusion", "layerIndex": 0}],',
-    '          "edges": [{"from": "n1", "to": "n2", "relation": "因果|转折|递进|对比|并列|映衬|伏笔"}]',
-    '        }',
-    '      }',
+    '        {"term": "核心实词或活用", "category": "shici|xuci|huoyong|syntax", "sentence": "原句", "meaning": "当前语境义", "misconception": "易错点"}',
+    '      ]',
     '    }',
     '  ]',
     '}',
@@ -323,35 +484,53 @@ function normalizeSingleClassicalMaterialObj(obj, idx = 0) {
     }))
     .filter((p) => p.term && p.meaning);
 
-  const genre = normalizeClassicalGenre(obj.genre || obj.structureModel || '');
   const structObj = obj.structure && typeof obj.structure === 'object' ? obj.structure : null;
+  const srcStruct = structObj || obj;
+  const structureType = normalizeClassicalStructureType(
+    obj.structureType ||
+      structObj?.structureType ||
+      srcStruct.diagram?.layout ||
+      obj.structureModel ||
+      obj.archetypeKey ||
+      obj.genre ||
+      ''
+  );
+  const genre = normalizeClassicalGenre(obj.genre || obj.structureModel || (structureType ? 'argument' : ''));
   const explicitNullStruct = Object.prototype.hasOwnProperty.call(obj, 'structure') && obj.structure === null;
   const hasExplicitStructFields = Boolean(
     structObj ||
+    structureType ||
     (Array.isArray(obj.layers) && obj.layers.length) ||
+    (obj.diagram && typeof obj.diagram === 'object') ||
     (obj.argumentGraph && typeof obj.argumentGraph === 'object')
   );
   const isArgumentative = typeof obj.isArgumentative === 'boolean'
     ? obj.isArgumentative
     : explicitNullStruct
       ? false
-      : genre === 'argument'
+      : structureType
         ? true
-        : (genre === 'biography' || genre === 'narrative')
-          ? false
-          : hasExplicitStructFields;
+        : genre === 'argument'
+          ? true
+          : (genre === 'biography' || genre === 'narrative')
+            ? false
+            : hasExplicitStructFields;
 
   const preserveStruct = isArgumentative || (typeof obj.isArgumentative !== 'boolean' && !explicitNullStruct && hasExplicitStructFields);
-  const srcStruct = structObj || obj;
-  const layers = preserveStruct && Array.isArray(srcStruct.layers) ? srcStruct.layers : [];
+  const layers = preserveStruct ? normalizeClassicalLayersV21(srcStruct.layers, structureType) : [];
+  const diagram = preserveStruct ? normalizeClassicalDiagram(srcStruct.diagram, structureType) : null;
   const argumentGraph = preserveStruct && srcStruct.argumentGraph && typeof srcStruct.argumentGraph === 'object' ? srcStruct.argumentGraph : null;
-  const summary = preserveStruct ? String(srcStruct.summary || '').trim() : '';
-  const thesis = preserveStruct ? String(srcStruct.thesis || summary || '').trim() : '';
+  const thesisObj = preserveStruct ? normalizeClassicalThesis(srcStruct.thesis, srcStruct.summary) : { quote: '', summary: '', text: '' };
+  const summary = preserveStruct ? String(srcStruct.summary || thesisObj.summary || '').trim() : '';
+  const thesis = preserveStruct ? thesisObj.text : '';
   const flowChain = preserveStruct && Array.isArray(srcStruct.flowChain)
     ? srcStruct.flowChain.map((s) => String(s || '').trim()).filter(Boolean)
     : [];
+  const flowSummary = preserveStruct
+    ? (String(srcStruct.flowSummary || srcStruct.thread || '').trim() || (flowChain.length ? flowChain.join(' → ') : ''))
+    : '';
   const boneProfile = preserveStruct && srcStruct.boneProfile && typeof srcStruct.boneProfile === 'object' ? srcStruct.boneProfile : null;
-  const thread = preserveStruct ? (String(srcStruct.thread || '').trim() || (flowChain.length ? flowChain.join(' → ') : '')) : '';
+  const thread = flowSummary;
 
   const questionTraps = (Array.isArray(obj.questionTraps) ? obj.questionTraps : [])
     .filter((q) => q && typeof q === 'object')
@@ -367,13 +546,19 @@ function normalizeSingleClassicalMaterialObj(obj, idx = 0) {
   const source = String(obj.source || '').trim();
   const structure = isArgumentative
     ? {
+        structureType,
         summary,
         thesis,
+        thesisQuote: thesisObj.quote,
+        thesisSummary: thesisObj.summary,
+        thesisObj: { quote: thesisObj.quote, summary: thesisObj.summary },
+        flowSummary,
         thread,
         flowChain,
         boneProfile,
         layers,
-        layerTitles: layers.map((l) => String(l?.title || '').trim()),
+        layerTitles: layers.map((l) => String(l?.heading || l?.title || '').trim()),
+        diagram,
         argumentGraph,
       }
     : null;
@@ -382,6 +567,7 @@ function normalizeSingleClassicalMaterialObj(obj, idx = 0) {
     label,
     title,
     source,
+    structureType,
     genre,
     isArgumentative,
     includeInLibrary: isArgumentative,
@@ -389,9 +575,14 @@ function normalizeSingleClassicalMaterialObj(obj, idx = 0) {
     structure,
     summary,
     thesis,
+    thesisQuote: thesisObj.quote,
+    thesisSummary: thesisObj.summary,
+    thesisObj: { quote: thesisObj.quote, summary: thesisObj.summary },
+    flowSummary,
     thread,
     flowChain,
     layers,
+    diagram,
     argumentGraph,
     boneProfile,
     questionTraps,
@@ -409,10 +600,10 @@ export function parseClassicalJSON(raw) {
     : [normalizeSingleClassicalMaterialObj(obj, 0)];
 
   const hasAnyContent = materials.some(
-    (m) => m.points.length || m.layers.length || m.argumentGraph || m.summary || m.flowChain.length
+    (m) => m.points.length || m.layers.length || m.diagram || m.argumentGraph || m.summary || m.flowSummary || m.flowChain.length
   );
   if (!hasAnyContent) {
-    return { ok: false, error: '未提取到有效的文言文精读字段（points / layers / argumentGraph 均为空）' };
+    return { ok: false, error: '未提取到有效的文言文精读字段（points / layers / diagram / argumentGraph 均为空）' };
   }
 
   const primary = materials.find((m) => m.isArgumentative) || materials[0];
@@ -423,12 +614,19 @@ export function parseClassicalJSON(raw) {
     data: {
       title: String(obj.title || primary.title || '未命名文言文精读').trim(),
       source: String(obj.source || primary.source || '').trim(),
+      structureType: primary.structureType,
       genre: primary.genre,
       isArgumentative: primary.isArgumentative,
       summary: primary.summary,
       thesis: primary.thesis,
+      thesisQuote: primary.thesisQuote,
+      thesisSummary: primary.thesisSummary,
+      thesisObj: primary.thesisObj,
+      flowSummary: primary.flowSummary,
+      thread: primary.thread,
       flowChain: primary.flowChain,
       layers: primary.layers,
+      diagram: primary.diagram,
       argumentGraph: primary.argumentGraph,
       boneProfile: primary.boneProfile,
       whiteZoneNote: String(obj.whiteZoneNote || '已过滤人名、地名、年号、官职等专有名词').trim(),
@@ -646,25 +844,40 @@ export async function saveClassicalPassage(parsed, { imageBlobs = [], rawText = 
   const ptsSaved = await Promise.all(pointIds.map((pid) => db.get('classicalPoints', pid)));
   const todayDrilled = ptsSaved.length > 0 && ptsSaved.every((x) => x?.day0Done);
 
-  const normGenre = normalizeClassicalGenre(parsed.genre || parsed.structureModel || '');
+  const normStructureType = normalizeClassicalStructureType(
+    parsed.structureType || parsed.diagram?.layout || parsed.structureModel || parsed.genre || ''
+  );
+  const normGenre = normalizeClassicalGenre(parsed.genre || parsed.structureModel || (normStructureType ? 'argument' : ''));
   const flowChain = Array.isArray(parsed.flowChain) ? parsed.flowChain.map((s) => String(s || '').trim()).filter(Boolean) : [];
-  const layers = Array.isArray(parsed.layers) ? parsed.layers : [];
+  const layers = normalizeClassicalLayersV21(parsed.layers, normStructureType);
   const layerTitles = Array.isArray(parsed.layerTitles) && parsed.layerTitles.length
     ? parsed.layerTitles
-    : layers.map((ly) => String(ly?.title || '').trim());
+    : layers.map((ly) => String(ly?.heading || ly?.title || '').trim());
+  const thesisNorm = normalizeClassicalThesis(
+    parsed.thesisObj || (parsed.thesisQuote ? { quote: parsed.thesisQuote, summary: parsed.thesisSummary || parsed.summary } : parsed.thesis),
+    parsed.summary
+  );
+  const flowSummary = String(parsed.flowSummary || parsed.thread || '').trim() || (flowChain.length ? flowChain.join(' → ') : '');
+  const diagram = normalizeClassicalDiagram(parsed.diagram, normStructureType);
 
   const passage = {
     id,
     title: parsed.title,
     source: parsed.source || '',
+    structureType: normStructureType,
     genre: normGenre,
-    structureModel: normGenre,
-    thesis: String(parsed.thesis || '').trim(),
-    thread: String(parsed.thread || '').trim() || (flowChain.length ? flowChain.join(' → ') : ''),
-    summary: parsed.summary || '',
+    structureModel: normStructureType || normGenre,
+    thesis: thesisNorm.text,
+    thesisQuote: thesisNorm.quote,
+    thesisSummary: thesisNorm.summary,
+    thesisObj: { quote: thesisNorm.quote, summary: thesisNorm.summary },
+    flowSummary,
+    thread: flowSummary,
+    summary: String(parsed.summary || thesisNorm.summary || '').trim(),
     flowChain,
     layers,
     layerTitles,
+    diagram,
     argumentGraph: parsed.argumentGraph && typeof parsed.argumentGraph === 'object' ? parsed.argumentGraph : null,
     boneProfile: parsed.boneProfile && typeof parsed.boneProfile === 'object' ? parsed.boneProfile : null,
     whiteZoneNote: parsed.whiteZoneNote || '',
@@ -762,18 +975,26 @@ export async function saveClassicalMaterialsBatch(materials = [], { imageBlobs =
 
     if (shouldEnterLib) {
       const struct = mat.structure && typeof mat.structure === 'object' ? mat.structure : mat;
+      const resolvedStructType = normalizeClassicalStructureType(
+        mat.structureType || struct.structureType || struct.diagram?.layout || mat.diagram?.layout || mat.structureModel || ''
+      );
       const passage = await saveClassicalPassage(
         {
           title: resolvedTitle,
           source: matSource,
-          genre: mat.genre || mat.structureModel || (mat.isArgumentative ? 'argument' : ''),
-          structureModel: mat.genre || mat.structureModel || (mat.isArgumentative ? 'argument' : ''),
-          thesis: struct.thesis || mat.thesis || '',
-          thread: struct.thread || mat.thread || '',
+          structureType: resolvedStructType,
+          genre: mat.genre || (mat.isArgumentative ? 'argument' : ''),
+          structureModel: resolvedStructType || mat.structureModel || mat.genre || (mat.isArgumentative ? 'argument' : ''),
+          thesis: struct.thesisObj || struct.thesis || mat.thesisObj || mat.thesis || '',
+          thesisQuote: struct.thesisQuote || mat.thesisQuote || '',
+          thesisSummary: struct.thesisSummary || mat.thesisSummary || '',
+          flowSummary: struct.flowSummary || mat.flowSummary || struct.thread || mat.thread || '',
+          thread: struct.flowSummary || struct.thread || mat.flowSummary || mat.thread || '',
           summary: struct.summary || mat.summary || '',
           flowChain: Array.isArray(struct.flowChain) ? struct.flowChain : (Array.isArray(mat.flowChain) ? mat.flowChain : []),
           layers: Array.isArray(struct.layers) ? struct.layers : (Array.isArray(mat.layers) ? mat.layers : []),
           layerTitles: Array.isArray(struct.layerTitles) ? struct.layerTitles : undefined,
+          diagram: struct.diagram || mat.diagram || null,
           argumentGraph: struct.argumentGraph || mat.argumentGraph || null,
           boneProfile: struct.boneProfile || mat.boneProfile || null,
           whiteZoneNote: '已过滤人名、地名、年号、官职等专有名词',

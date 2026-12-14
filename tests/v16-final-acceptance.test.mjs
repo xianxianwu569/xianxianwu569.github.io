@@ -460,9 +460,12 @@ await test('详情页四格决策卡、红绿对照、逐行遮罩接力揭晓�
 
 console.log('[5] 语文精读室：三大统一体裁归类、横向照骨对比表、无假涂色与宁缺毋滥结构图');
 
-await test('文言文三大体裁统一（biography / argument / narrative）、照骨对比表与宁缺毋滥结构图', () => {
-  assert.equal(CLASSICAL_STRUCTURE_MODELS.length, 3, '文言体裁应统一为三大体裁（人物传记 / 议论奏疏家书 / 记事游说杂记）');
-  assert.deepEqual(CLASSICAL_STRUCTURE_MODELS.map((m) => m.key), ['biography', 'argument', 'narrative']);
+await test('文言文 5 大论证结构统一（total_parallel / refute_establish / contrast / story_to_reason / progressive）、照骨对比表与宁缺毋滥结构图', () => {
+  assert.equal(CLASSICAL_STRUCTURE_MODELS.length, 5, '文言精读应统一为 5 大论证结构');
+  assert.deepEqual(
+    CLASSICAL_STRUCTURE_MODELS.map((m) => m.key),
+    ['total_parallel', 'refute_establish', 'contrast', 'story_to_reason', 'progressive']
+  );
   assert.ok(DEMO_COMPARISON_PASSAGES.length >= 2);
 
   const liuguo = DEMO_COMPARISON_PASSAGES.find((p) => p.title.includes('六国论'));
@@ -470,9 +473,9 @@ await test('文言文三大体裁统一（biography / argument / narrative）、
   const m1 = inferClassicalStructureModel(liuguo);
   const m2 = inferClassicalStructureModel(guoqin);
   const mUnclassified = inferClassicalStructureModel({ title: '《种树郭橐驼传》', rawText: '借种树之道寓为官治民之理' });
-  assert.equal(m1.key, 'argument');
-  assert.equal(m2.key, 'argument', '示范对比篇目应同归议论奏疏家书便于照骨对比');
-  assert.equal(mUnclassified, null, '未显式定类篇目严禁靠正则乱猜或默认硬返回 M2');
+  assert.equal(m1.key, 'refute_establish');
+  assert.equal(m2.key, 'contrast');
+  assert.equal(mUnclassified, null, '未显式定类篇目严禁靠正则乱猜或默认硬返回');
 
   const profile = buildClassicalBoneProfile(liuguo);
   assert.ok(profile.opening && profile.thesis && profile.middlePattern && profile.ending);
@@ -497,20 +500,23 @@ await test('文言文三大体裁统一（biography / argument / narrative）、
   assert.ok(triReal.some((s) => s.role === 'hinge'));
   assert.ok(triReal.some((s) => s.role === 'evidence'));
 
-  // 无手填/AI 结构时诚实返回空态；有手填分析时按真实数据生成结构图
-  const emptyFlow = buildClassicalArgumentFlow(liuguo, [{ text: '六国破灭。' }]);
+  // 无手填/AI 结构时诚实返回空态；有 V2.1 diagram 或手填分析时按真实数据生成结构图
+  const emptyFlow = buildClassicalArgumentFlow({ id: 'empty-plain', title: '《未精读》', rawText: '六国破灭。' }, [{ text: '六国破灭。' }]);
   assert.equal(emptyFlow.hasStructure, false);
   assert.equal(emptyFlow.tree, null);
 
+  const demoFlow = buildClassicalArgumentFlow(liuguo, [{ text: '六国破灭。' }]);
+  assert.equal(demoFlow.hasDiagram, true, 'V2.1 示范《六国论》应自带完整卡片结构图 diagram');
+
   const realFlow = buildClassicalArgumentFlow(
-    liuguo,
+    { id: 'manual-liuguo', title: '《六国论》手填', structureType: 'refute_establish', thesis: '弊在赂秦。' },
     [
       { text: '六国破灭，非兵不利，战不善，弊在赂秦。' },
       { text: '呜呼！为国者无使为积威之所劫哉！' },
     ],
     {
-      [`${liuguo.id}#l0`]: { core: '弊在赂秦', role: '立论', method: '破立结合' },
-      [`${liuguo.id}#l1`]: { core: '借古讽今', role: '收束', method: '反面假设' },
+      'manual-liuguo#l0': { core: '弊在赂秦', role: '立论', method: '破立结合' },
+      'manual-liuguo#l1': { core: '借古讽今', role: '收束', method: '反面假设' },
     }
   );
   assert.equal(realFlow.hasStructure, true);
@@ -681,7 +687,7 @@ await test('文言文录入台：论证母模默认「待 AI 自动判定」，A
   }) + '\n```';
   const parsed = parseClassicalDiagnosisJson(rawJson);
   assert.equal(parsed.ok, true);
-  assert.equal(parsed.data.structureModel, 'argument', '旧版 M1_refute_build 应自动兼容归一到三大体裁 argument');
+  assert.equal(parsed.data.structureModel, 'refute_establish', '旧版 M1_refute_build 应自动兼容归一到 5 大论证结构 refute_establish（破立结合）');
   assert.equal(parsed.data.title, '《六国论》');
   assert.equal(parsed.data.thesis.includes('弊在赂秦'), true);
   assert.equal(parsed.data.points.length, 2);

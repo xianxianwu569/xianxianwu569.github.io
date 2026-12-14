@@ -245,10 +245,10 @@ t('layout.css 用高权重选择器锁定单框页码宽度（压过 .qc-workben
   assert.ok(css.includes(sel), '应存在高权重选择器');
   const block = css.slice(css.indexOf(sel));
   const body = block.slice(0, block.indexOf('}'));
-  assert.ok(/width:\s*132px/.test(body), '单框页码应锁定 width: 132px');
-  assert.ok(/max-width:\s*168px/.test(body), '应锁定 max-width: 168px');
+  assert.ok(/width:\s*96px/.test(body), '单框页码应锁定紧凑宽度 width: 96px');
+  assert.ok(/max-width:\s*104px/.test(body), '应锁定 max-width: 104px');
   assert.ok(/min-width:\s*0/.test(body), '应设 min-width: 0');
-  assert.ok(/flex:\s*0 1 148px/.test(body), '应设 flex: 0 1 148px');
+  assert.ok(/flex:\s*0 0 96px/.test(body), '应设 flex: 0 0 96px');
   assert.ok(/text-align:\s*center/.test(body), '应居中显示');
   assert.ok(css.includes('@media (max-width: 380px)'), '应覆盖 360px 级窄屏');
   assert.ok(css.includes('.qc-doc-qno-select'), '题号下拉应有紧凑样式');

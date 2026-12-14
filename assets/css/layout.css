@@ -369,38 +369,57 @@
 .qc-master-star { color: var(--amber-ink, #B57C2A); font-weight: 800; }
 .qc-master-sub { color: var(--ink-2, #5E6864); font-size: 12px; margin-left: 4px; }
 .qc-doc-picker {
-  padding: 12px;
+  padding: 10px 11px;
+  gap: 6px !important;
   border-radius: var(--radius-sm, 12px);
   background: var(--paper-2, #F4F1EA);
   border: 1px solid var(--line, rgba(29, 77, 60, 0.11));
 }
-.qc-doc-range-field { display: flex; flex-direction: column; gap: 6px; }
+.qc-doc-book-field { gap: 4px; }
+/* 页码（固定紧凑宽度 96px）+ 题号下拉（flex: 1）并排同一行，大幅收紧上下空白 */
+.qc-doc-inline-row,
 .qc-doc-range-row {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-end;
+  gap: 8px;
   flex-wrap: nowrap;
+  min-width: 0;
+}
+.qc-doc-page-field {
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: 4px;
+}
+.qc-doc-qno-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  gap: 4px;
+}
+.qc-doc-qno-host {
+  width: 100%;
   min-width: 0;
 }
 .qc-doc-range-label { font-size: 13px; color: var(--ink-2, #5E6864); white-space: nowrap; flex: none; }
 /* 页码单输入框：
    这里的权重必须高于 `.qc-workbench-modal .input { width: 100% }`（0,2,0），
-   否则会被撑满整行。加一层 .qc-workbench-modal 前缀确保覆盖，
-   flex 用 `0 1 148px` 让窄屏可以轻微收缩但永不变形。 */
+   否则会被撑满整行。加一层 .qc-workbench-modal 前缀锁定约 96px 紧凑宽度，与右侧题号下拉同行并排。 */
 .qc-workbench-modal .qc-doc-range-row .qc-page-input,
 .qc-doc-range-row .qc-page-input {
-  width: 132px;
-  max-width: 168px;
+  width: 96px;
+  max-width: 104px;
   min-width: 0;
-  flex: 0 1 148px;
-  padding: 8px 10px;
+  flex: 0 0 96px;
+  padding: 7px 8px;
+  min-height: 40px;
   text-align: center;
   box-sizing: border-box;
-  font-size: 15px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.qc-doc-range-hint { font-size: 12px; color: var(--ink-3, #949C98); line-height: 1.4; }
-.qc-doc-actions { justify-content: flex-start; }
+.qc-doc-range-hint { font-size: 11.5px; color: var(--ink-3, #949C98); line-height: 1.35; margin: 0; }
+.qc-doc-actions { display: flex; justify-content: flex-start; padding-top: 2px; }
+.qc-doc-fulltext-btn { width: 100%; justify-content: center; }
 .qc-doc-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
 .qc-doc-row {
   display: flex;
@@ -432,19 +451,23 @@
 .qc-doc-src { font-size: 12.5px; color: var(--ink, #1C2220); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qc-doc-stem { font-size: 12px; color: var(--ink-2, #5E6864); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 @media (max-width: 640px) {
-  .qc-doc-range-row { gap: 5px; }
+  .qc-doc-range-row { gap: 6px; }
   .qc-workbench-modal .qc-doc-range-row .qc-page-input,
-  .qc-doc-range-row .qc-page-input { min-height: 44px; width: 116px; max-width: 140px; flex: 0 1 124px; }
+  .qc-doc-range-row .qc-page-input { min-height: 44px; width: 92px; max-width: 100px; flex: 0 0 92px; }
   .qc-doc-row { min-height: 44px; }
-  .qc-doc-actions .btn { min-height: 44px; }
+  .qc-doc-actions .btn { min-height: 42px; }
+}
+@media (max-width: 390px) {
+  .qc-doc-range-label { font-size: 12px; }
+  .qc-workbench-modal .qc-doc-range-row .qc-page-input,
+  .qc-doc-range-row .qc-page-input { width: 84px; max-width: 92px; flex: 0 0 84px; padding: 8px 5px; font-size: 13.5px; }
 }
 @media (max-width: 380px) {
   .qc-doc-range-label { font-size: 12px; }
   .qc-workbench-modal .qc-doc-range-row .qc-page-input,
-  .qc-doc-range-row .qc-page-input { width: 104px; max-width: 120px; flex: 0 1 112px; padding: 8px 6px; }
+  .qc-doc-range-row .qc-page-input { width: 80px; max-width: 88px; flex: 0 0 80px; padding: 8px 4px; }
 }
-/* 题号下拉：紧凑单行，替代原先平铺展开的长列表 */
-.qc-doc-qno-field { margin: 2px 0 0; }
+/* 题号下拉：与页码单框并排同一行，flex:1 紧凑填满剩余宽度 */
 .qc-doc-qno-select {
   width: 100%;
   min-width: 0;

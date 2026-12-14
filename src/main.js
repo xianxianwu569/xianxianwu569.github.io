@@ -9,7 +9,7 @@
 import { db } from './core/db.js';
 import { initCloudSync, pullFromCloud } from './core/cloud-sync.js';
 import { backfillFourRoundReview } from './core/review-backfill.js';
-import { mountTopbar } from './components/topbar.js?v=24';
+import { mountTopbar } from './components/topbar.js?v=25';
 import { toast } from './components/toast.js';
 import { createRouter } from './router.js';
 import { renderHomeView } from './views/home.js?v=18';
@@ -21,7 +21,7 @@ import { renderProblemDetailView } from './views/library/detail.js?v=24';
 import { renderMasterAnatomyView } from './views/library/master-anatomy.js?v=5';
 import { renderRetestView } from './views/library/retest.js?v=6';
 import { renderReadView } from './views/read/index.js?v=13';
-import { renderChineseStudyRoomView } from './views/read/study-room.js?v=26';
+import { renderChineseStudyRoomView } from './views/read/study-room.js?v=27';
 
 async function boot() {
   const { fallbackMode } = await db.init();

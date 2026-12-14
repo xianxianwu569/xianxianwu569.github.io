@@ -98,7 +98,7 @@ await test('buildClassicalArgumentFlow 宁缺毋滥：无结构数据时返回�
   const customPassage = {
     id: 'custom-shishuo',
     title: '《师说》节选',
-    genre: 'argument',
+    structureType: 'refute_establish',
     thesis: '古之学者必有师。',
   };
   const customLayers = [
@@ -109,7 +109,7 @@ await test('buildClassicalArgumentFlow 宁缺毋滥：无结构数据时返回�
   const emptyFlow = buildClassicalArgumentFlow(customPassage, customLayers, {});
   assert.equal(emptyFlow.hasStructure, false, '无精读结构数据时不得凭空硬拼假树');
   assert.equal(emptyFlow.tree, null);
-  assert.equal(emptyFlow.model.key, 'argument');
+  assert.equal(emptyFlow.model.key, 'refute_establish');
 
   // 2. 用户手填逐层分析后，按真实手填内容呈现结构
   const filledFlow = buildClassicalArgumentFlow(customPassage, customLayers, {
@@ -129,7 +129,7 @@ await test('抽骨透视视图与样式：左卡副标/段号/淡灰 + 右卡 68
     '原文抽骨透视',
     '仅透视核心逻辑骨架，非核心论据与铺陈已淡化',
     '全篇论证结构图 · ${modelTitleLabel}',
-    '体裁与推进链 · ${modelTitleLabel}',
+    '论证结构拆解 · ${modelTitleLabel}',
     'cn-dag-wrap',
     'flow.graphSvg',
     'cn-dag-legend',
