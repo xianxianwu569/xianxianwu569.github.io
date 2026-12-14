@@ -5,11 +5,11 @@
  *    - 仅收议论文入精读库，非议论文只抽核心词句活用入快刷与次日 4 轮复习；
  *    - 5 种论证结构：总分并列 / 破立结合 / 正反对比 / 借事寓理 / 层进推因。
  *
- * 2. 文言文单篇精读页（单一联动结构网图屏 · 左右 50% / 50%）：
- *    - 顶栏：真实篇名·作者 +「议论文」徽章 + 5 选 1 论证结构徽章 + AI 精读 / 免 API 助手 / 删除该篇 / 退出精读；
- *    - 左栏「原文联动精读」：纯净古文从第1段起，五色句内高亮 + 极简身份小标（总论点/归结警示、分论点、论据、论证、逻辑词）；
+ * 2. 文言文单篇精读页（纯净单屏联动结构网图页 · 左右 50% / 50%）：
+ *    - 顶栏：真实篇名·作者 +「议论文」徽章 + 5 选 1 论证结构徽章 + 右侧轻量操作（删除该篇 / 退出精读），彻底移除 AI 精读与免 API 触发入口；
+ *    - 左栏「原文联动精读」：严格按入库锁定的物理分段从第 1 段起渲染，五色句内高亮 + 极简身份小标（总论点/归结警示、分论点、论据、论证、逻辑词）；
  *    - 右栏「全篇结构网图」：可视化逻辑知识网图（卡片节点 + 带逻辑标签的折线/虚线箭头，并列/对比横向分叉），点击双向高亮联动且严禁跳顶；
- *    - 零冗余总纲框、零双模式切换、零数理黑话，字词考点仅归属词句卡与 4 轮复习。
+ *    - 零冗余总纲框、零双模式切换、零数理黑话，所有 AI / 免 API 分析前置到录入处一步解决。
  *
  * 3. 现代文全文精读室（左文 58% 右注 42%）：
  *    - 宣纸全文精读 + 极简 4~5 字纯中文反常标签 + 孙绍振三步还原（替换→对比→命名）+ 全显注解 | 盲读找句。
@@ -19,7 +19,7 @@ import { preserveScroll } from '../../core/scroll-guard.js';
 import { db } from '../../core/db.js';
 import { bus } from '../../core/bus.js';
 import { settings } from '../../core/settings.js';
-import { passPoint, failPoint, addPointToPassage, deleteClassicalPassage } from '../../core/classical.js';
+import { passPoint, failPoint, deleteClassicalPassage } from '../../core/classical.js';
 import { getAllMdBooks, queryMdBookSlice, seedDemoClassicalBook } from '../../core/md-books.js';
 import { callGemini } from '../../core/gemini.js';
 import {
@@ -63,11 +63,8 @@ import {
   summarizeModernReadingFaults,
   buildModernPreScreenPrompt,
   parseModernScreenJson,
-  buildClassicalCapturePrompt,
-  parseClassicalDiagnosisJson,
-  filterClassicalWhiteZoneCorePoints,
 } from '../../core/chinese-study.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=31';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=32';
 import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
@@ -100,7 +97,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
   let activeParaIndex = -1;
   let layerCutsMap = loadLayerCuts();
   let layerAnalysesMap = loadLayerAnalyses();
-  let detailActions = { onAiRefine: null, onNoApiRefine: null };
   let quiz = null;
 
   // 现代文全文精读状态
@@ -345,26 +341,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           h(
             'div',
             { className: 'cn-ed-right-row cn-detail-actions' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'btn btn-primary btn-sm',
-                'data-testid': 'cn-detail-ai-refine',
-                onClick: (e) => detailActions.onAiRefine?.(e.currentTarget),
-              },
-              'AI 精读'
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'btn btn-outline btn-sm',
-                'data-testid': 'cn-detail-noapi-refine',
-                onClick: () => detailActions.onNoApiRefine?.(),
-              },
-              '免 API 助手'
-            ),
             h(
               'button',
               {
@@ -1016,7 +992,13 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     const pts = currentPoints(passage.id);
     const parsedDoc = parseClassicalStudyDocument(passage.rawText || '', pts);
     const customLayers = layerCutsMap[passage.id] || null;
-    const renderBlocks = buildLayeredClassicalBlocks(parsedDoc, customLayers);
+    // 严格锁定录入处落盘的物理分段数组（禁止入库后二次重切导致段号错位）
+    const lockedPhysical = Array.isArray(passage.physicalParagraphs) && passage.physicalParagraphs.length
+      ? passage.physicalParagraphs.map((s) => String(s || '').trim()).filter(Boolean)
+      : null;
+    const renderBlocks = lockedPhysical && !customLayers
+      ? lockedPhysical.map((text, idx) => ({ kind: 'layer', layerIndex: idx, text, autoSplit: false }))
+      : buildLayeredClassicalBlocks(parsedDoc, customLayers);
     const proseLayers = renderBlocks.filter((b) => b.kind === 'layer');
     // 多材料段落编号：材料二严格从「第 1 段」重新起算（不再接着材料一数成第 5 段）
     const paraNoMap = computeClassicalParagraphNumbers(renderBlocks);
@@ -1025,160 +1007,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     const flow = buildClassicalArgumentFlow(passage, proseLayers, layerAnalysesMap);
     const thesisQuote = String(passage?.thesisQuote || passage?.thesisObj?.quote || '').trim();
 
-    // 原地 AI / 免 API 精读回填助手（用于顶栏按钮与空态引导）
-    const applyClassicalRefineJson = async (rawJson) => {
-      const res = parseClassicalDiagnosisJson(rawJson, parsedDoc.cleanProse || passage.rawText || '');
-      if (!res.ok) {
-        toast(res.error || '文言文 JSON 解析失败', 'err', 4200);
-        return false;
-      }
-      const d = res.data;
-      const updatedPassage = {
-        ...passage,
-        title: d.title || passage.title,
-        source: d.source || passage.source,
-        structureType: d.structureType || passage.structureType || '',
-        genre: d.genre || passage.genre || '',
-        structureModel: d.structureType || d.structureModel || passage.structureModel || '',
-        summary: d.summary || passage.summary || '',
-        thesis: d.thesis || passage.thesis || '',
-        thesisQuote: d.thesisQuote || passage.thesisQuote || '',
-        thesisSummary: d.thesisSummary || passage.thesisSummary || '',
-        thesisObj: d.thesisObj || passage.thesisObj || null,
-        flowSummary: d.flowSummary || d.thread || passage.flowSummary || '',
-        thread: d.flowSummary || d.thread || passage.thread || '',
-        flowChain: d.flowChain?.length ? d.flowChain : (passage.flowChain || []),
-        paragraphs: d.paragraphs?.length ? d.paragraphs : (passage.paragraphs || []),
-        graph: d.graph || passage.graph || null,
-        layers: d.layers?.length ? d.layers : (passage.layers || []),
-        layerTitles: d.layerTitles?.length ? d.layerTitles : (passage.layerTitles || []),
-        diagram: d.diagram || passage.diagram || null,
-        argumentGraph: d.argumentGraph || passage.argumentGraph || null,
-        boneProfile: d.boneProfile || passage.boneProfile || null,
-        updatedAt: Date.now(),
-      };
-      await db.put('passages', updatedPassage);
-
-      // 同步追加白区过滤后的新核心考点（字词实词/活用/句式仅归属词句卡与 4 轮复习）
-      const existingTerms = new Set(pts.map((x) => String(x.term || '').trim()));
-      const filteredPts = filterClassicalWhiteZoneCorePoints(parsedDoc.cleanProse || passage.rawText || '', d.points || [], { maxCount: 8 });
-      let addedPts = 0;
-      for (const pt of filteredPts) {
-        if (!pt.term || !pt.meaning || existingTerms.has(pt.term)) continue;
-        await addPointToPassage(passage.id, pt);
-        existingTerms.add(pt.term);
-        addedPts += 1;
-      }
-      bus.emit('db:classical-changed', { passageId: passage.id });
-      bus.emit('ledger:changed');
-      const graphHint = d.graph
-        ? ` · 结构网图(${d.graph.nodes.length}节点/${d.graph.edges.length}边)`
-        : d.diagram
-          ? ` · 结构网图(${getClassicalStructureMeta(d.diagram.layout)?.name || d.diagram.layout})`
-          : '';
-      toast(`已完成本篇精读回填${d.structureModelLabel ? `（${d.structureModelLabel}）` : ''}${graphHint}${addedPts ? ` · 新增 ${addedPts} 张词句卡` : ''}`, 'ok', 4200);
-      await renderClassicalDetailView();
-      return true;
-    };
-
-    const openClassicalNoApiRefineModal = (reason = '') => {
-      const promptText = buildClassicalCapturePrompt(parsedDoc.cleanProse || passage.rawText || '', {
-        structureType: passage.structureType || '',
-      });
-      const pasteTa = h('textarea', {
-        className: 'textarea',
-        rows: 7,
-        'data-testid': 'cn-cl-noapi-paste',
-        placeholder: '将外部 AI（豆包 / Kimi / DeepSeek / ChatGPT）返回的文言文 V2.2 精读 JSON 粘贴到这里…',
-      });
-      const dlg = openModal({
-        title: `免 API 助手 · ${cleanClassicalDisplayTitle(passage.title)}`,
-        body: h(
-          'div',
-          { className: 'stack', style: { gap: '10px' } },
-          reason ? h('div', { className: 'muted', style: { fontSize: '12.5px' } }, reason) : null,
-          h(
-            'div',
-            { className: 'row-between', style: { gap: '8px', flexWrap: 'wrap' } },
-            h('strong', { style: { fontSize: '13px' } }, '第 1 步：复制本篇 5 大论证结构精读提示词发给外部 AI'),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'btn btn-outline btn-sm',
-                'data-testid': 'cn-cl-noapi-copy',
-                onClick: async () => {
-                  try {
-                    await navigator.clipboard.writeText(promptText);
-                    toast('已复制文言文精读提示词！发给外部 AI 后把返回的 JSON 粘回下方即可', 'ok');
-                  } catch {
-                    toast('复制失败，请手动全选下方提示词复制', 'info');
-                  }
-                },
-              },
-              '一键复制提示词'
-            )
-          ),
-          h('textarea', { className: 'textarea', rows: 4, readOnly: true, value: promptText, style: { fontSize: '12px', opacity: '0.88' } }),
-          h('strong', { style: { fontSize: '13px' } }, '第 2 步：粘贴外部 AI 返回的 JSON 并原地回填本篇'),
-          pasteTa
-        ),
-        footer: h(
-          'div',
-          { className: 'row', style: { justifyContent: 'flex-end', gap: '8px' } },
-          h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => dlg.close() }, '取消'),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'btn btn-primary btn-sm',
-              'data-testid': 'cn-cl-noapi-apply',
-              onClick: async () => {
-                const ok = await applyClassicalRefineJson(pasteTa.value);
-                if (ok) dlg.close();
-              },
-            },
-            '解析并回填精读'
-          )
-        ),
-      });
-    };
-
-    const runClassicalAiRefine = async (btnEl = null) => {
-      if (!settings.hasApiKey()) {
-        openClassicalNoApiRefineModal('未配置内置 API Key，已为你打开免 API 助手。');
-        return;
-      }
-      const prevText = btnEl ? btnEl.textContent : '';
-      if (btnEl) {
-        btnEl.disabled = true;
-        btnEl.textContent = 'AI 精读中…';
-      }
-      try {
-        const res = await callGemini({
-          contents: [{ role: 'user', parts: [{ text: buildClassicalCapturePrompt(parsedDoc.cleanProse || passage.rawText || '', { structureType: passage.structureType || '' }) }] }],
-          responseMimeType: 'application/json',
-          temperature: 0.2,
-        });
-        if (!res.ok) throw new Error(res.error || 'AI 请求失败');
-        const ok = await applyClassicalRefineJson(res.raw);
-        if (!ok) openClassicalNoApiRefineModal('AI 返回内容解析未通过，可手动粘贴或重试。');
-      } catch (err) {
-        toast(`AI 精读失败（${err?.message || err}），已切换至免 API 助手`, 'err', 3800);
-        openClassicalNoApiRefineModal(`AI 调用未成功（${err?.message || '请检查网络或配额'}）。`);
-      } finally {
-        if (btnEl) {
-          btnEl.disabled = false;
-          btnEl.textContent = prevText || 'AI 精读';
-        }
-      }
-    };
-
-    // 将原地精读动作绑定到顶栏按钮，再渲染顶栏
-    detailActions = {
-      onAiRefine: runClassicalAiRefine,
-      onNoApiRefine: () => openClassicalNoApiRefineModal(),
-    };
+    // 文言文精读室已瘦身为纯净阅读与结构网图联动页，所有 AI / 免 API 分析前置到录入处一步解决
     renderStudyTopHeader();
 
     // 若从照骨对比「进入联结精读」，顶部呈现轻量联结篇目切换条
@@ -1404,30 +1233,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         'div',
         { className: 'card empty-card cn-kg-empty', 'data-testid': 'cn-graph-empty-state' },
         h('h3', { style: { marginBottom: '6px', fontSize: '15px' } }, '暂未生成全篇结构网图'),
-        h('p', { className: 'muted', style: { fontSize: '13px', lineHeight: 1.7 } }, '系统坚持宁缺毋滥，绝不按段序硬编假结构。点击下方按钮使用 AI 精读或免 API 助手分析后，将在此呈现完整论证网图并与左侧原文双向联动。'),
         h(
-          'div',
-          { className: 'row', style: { gap: '8px', justifyContent: 'center', marginTop: '12px', flexWrap: 'wrap' } },
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'btn btn-primary btn-sm',
-              'data-testid': 'cn-cl-run-ai-refine',
-              onClick: (e) => runClassicalAiRefine(e.currentTarget),
-            },
-            'AI 一键精读'
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'btn btn-outline btn-sm',
-              'data-testid': 'cn-cl-open-noapi-refine',
-              onClick: () => openClassicalNoApiRefineModal(),
-            },
-            '免 API 助手精读 →'
-          )
+          'p',
+          { className: 'muted', style: { fontSize: '13px', lineHeight: 1.7 } },
+          '系统坚持宁缺毋滥，绝不按段序硬编假结构。本页为纯净阅读与结构网图联动页，请在「录入篇目」处完成「AI 结构分析」或结构网图 JSON 回填后再入库查看。'
         )
       );
     }
@@ -1501,7 +1310,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
               onClick: () => {
                 if (pendingPts.length) openBlindModal(pendingPts, { practiceOnly: false });
                 else if (pts.length) openBlindModal(pts, { practiceOnly: true });
-                else toast('本篇暂未收录词句考点，可通过 AI 精读或免 API 助手提取', 'info', 3600);
+                else toast('本篇暂未收录词句考点，请在录入处使用「AI 抽核心实词」收录词句卡', 'info', 3600);
               },
             },
             '当天快刷'
@@ -1532,7 +1341,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                   onClick: async () => {
                     const res = await enrollPassageDirectToFourRound(passage, pts);
                     if (!res.ok) {
-                      toast('本篇尚无真实收录的词句考点，请先通过 AI / 免 API 助手录入考点', 'info', 3600);
+                      toast('本篇尚无真实收录的词句考点，请先在录入处通过「AI 抽核心实词」收录词句卡', 'info', 3600);
                       return;
                     }
                     bus.emit('db:classical-changed');

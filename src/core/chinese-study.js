@@ -912,8 +912,9 @@ export function buildLayeredClassicalBlocks(parsedDoc, customLayers = null) {
     }
     const text = String(blk.text || '').trim();
     if (!text) continue;
-    // 优先保留原书自然段；若单段超 140 字（尤其原书未分段长古文），智能切分为 3~4 个意群层
-    if (text.length > 140 && (proseBlocks.length <= 2 || text.length > 210)) {
+    // 优先保留原书自然段；仅当整篇原文未分段（单段且超 140 字，如《州县提纲·洁己》）时智能切分为 3~4 个意群层，
+    // 已含 2 段及以上自然段时严格保持原物理分段，绝不二次重切导致段号错位。
+    if (proseBlocks.length === 1 && text.length > 140) {
       const parts = splitLongClassicalIntoLayers(text);
       for (const p of parts) {
         out.push({ kind: 'layer', layerIndex: layerIdx++, text: p, autoSplit: parts.length > 1 });
@@ -923,6 +924,30 @@ export function buildLayeredClassicalBlocks(parsedDoc, customLayers = null) {
     }
   }
   return out;
+}
+
+/**
+ * 全站唯一文言文物理分段纯函数（录入处 API / 免 API / 解析校准 / 数据库落盘 / 精读室展示共用同一套分段）：
+ * - 已传入确定数组或带 `physicalParagraphs` 的篇目对象时原样规整返回（幂等，严禁二次重切）；
+ * - 否则先经 `parseClassicalStudyDocument` 清洗剥离习题/出处/注释，再按自然段保留（单段超 140 字按语义切为 3~4 段），
+ *   返回确定的 `string[]`（索引 0..N-1 严格对应 `[第1段]`..`[第N段]`）。
+ */
+export function segmentClassicalPhysicalParagraphs(input) {
+  if (Array.isArray(input)) {
+    return input.map((s) => String(s || '').trim()).filter(Boolean);
+  }
+  if (input && typeof input === 'object' && Array.isArray(input.physicalParagraphs) && input.physicalParagraphs.length) {
+    return input.physicalParagraphs.map((s) => String(s || '').trim()).filter(Boolean);
+  }
+  const raw = typeof input === 'string'
+    ? input
+    : String(input?.rawText || input?.text || '').trim();
+  if (!raw) return [];
+  const doc = parseClassicalStudyDocument(raw);
+  const blocks = buildLayeredClassicalBlocks(doc);
+  return blocks
+    .filter((b) => b.kind === 'layer' && String(b.text || '').trim())
+    .map((b) => String(b.text).trim());
 }
 
 export function loadLayerCuts(storage) {
@@ -3217,10 +3242,707 @@ export const DEMO_COMPARISON_PASSAGES = Object.freeze([
 ]);
 
 /**
- * V2.1 统一文言文 AI / 免 API 精读提示词（全仓唯一真源：直接复用 classical.js 的 buildClassicalPrompt）
+ * V2.1 统一文言文 AI / 免 API 精读提示词（向后兼容旧版调用方，保留导出；
+ * 生产录入台已升级为「结构网图」与「核心实词」双通道彻底解耦：`buildClassicalStructurePrompt` / `buildClassicalPointsPrompt`）
  */
 export function buildClassicalCapturePrompt(rawText = '', options = {}) {
   return buildClassicalPrompt(rawText, options);
+}
+
+/* ==================== V2.3 文言文双通道引擎（结构网图通道 + 核心实词通道彻底解耦） ==================== */
+
+function extractCjkOnly(text) {
+  return (String(text || '').match(/[\u4e00-\u9fff]/g) || []).join('');
+}
+
+function collectNgrams(str, n) {
+  const set = new Set();
+  if (!str || str.length < n) return set;
+  for (let i = 0; i <= str.length - n; i += 1) {
+    set.add(str.slice(i, i + n));
+  }
+  return set;
+}
+
+/**
+ * 解析层校准 ①：高亮跨段归位
+ * 若 AI 把属于第 2、3 段的原句 `quote` 错塞进了 `paraIndex: 1`（或标错段号），
+ * 自动按 `quote` 在 `physicalParagraphs` 中真实出现的物理段落归位，保证 1..N 每段 100% 精准高亮。
+ */
+export function recalibrateParagraphHighlights(rawParagraphs, physicalParagraphs = [], legacyLayers = []) {
+  const phys = segmentClassicalPhysicalParagraphs(physicalParagraphs);
+  const normalizedBase = normalizeClassicalParagraphsV22(rawParagraphs, legacyLayers);
+  if (!phys.length) return normalizedBase;
+
+  const N = phys.length;
+  const buckets = phys.map((text, idx) => ({
+    paraIndex: idx + 1,
+    text,
+    highlights: [],
+    _seen: new Set(),
+  }));
+
+  const rawList = Array.isArray(rawParagraphs) && rawParagraphs.length
+    ? rawParagraphs
+    : (Array.isArray(legacyLayers) ? legacyLayers : []);
+
+  const physCjk = phys.map((t) => extractCjkOnly(t));
+
+  const locateBestParaForQuote = (quote, claimedPara) => {
+    // 1. 先检查 AI 声明的段落是否真的包含该句（保留如「故」「则」这类多段共用逻辑词的声明段位）
+    if (claimedPara >= 1 && claimedPara <= N) {
+      if (locateTolerantQuoteSpan(phys[claimedPara - 1], quote)) {
+        return claimedPara;
+      }
+    }
+
+    // 2. 全文 1..N 扫描定位该原句真实所在的物理段
+    const hits = [];
+    for (let i = 0; i < N; i += 1) {
+      const span = locateTolerantQuoteSpan(phys[i], quote);
+      if (span) {
+        hits.push({ para: i + 1, tier: span.tier });
+      }
+    }
+    if (hits.length) {
+      hits.sort((a, b) => {
+        if (a.tier !== b.tier) return a.tier - b.tier;
+        const da = claimedPara >= 1 && claimedPara <= N ? Math.abs(a.para - claimedPara) : a.para;
+        const db = claimedPara >= 1 && claimedPara <= N ? Math.abs(b.para - claimedPara) : b.para;
+        return da - db || a.para - b.para;
+      });
+      return hits[0].para;
+    }
+
+    // 3. 长句微差兜底：按 6 字滑动窗口在物理段 CJK 流中寻址
+    const qCjk = extractCjkOnly(quote);
+    if (qCjk.length >= 6) {
+      let bestP = -1;
+      let bestHits = 0;
+      const win = Math.min(6, qCjk.length);
+      for (let i = 0; i < N; i += 1) {
+        let count = 0;
+        for (let pos = 0; pos <= qCjk.length - win; pos += 2) {
+          if (physCjk[i].includes(qCjk.slice(pos, pos + win))) count += 1;
+        }
+        if (count > bestHits) {
+          bestHits = count;
+          bestP = i + 1;
+        }
+      }
+      if (bestP > 0 && bestHits >= 1) return bestP;
+    }
+
+    // 4. 实在无法匹配时回落到合法段号区间
+    if (claimedPara >= 1 && claimedPara <= N) return claimedPara;
+    return 1;
+  };
+
+  const defaultBadgeMap = {
+    thesis: '总论点',
+    subThesis: '分论点',
+    evidence: '论据·史例',
+    method: '论证·分析',
+    logicWord: '逻辑词',
+    conclusion: '归结警示',
+  };
+
+  rawList.forEach((p, idx) => {
+    if (!p || typeof p !== 'object') return;
+    const rawPIdx = Number(p.paraIndex);
+    const claimedPara = Number.isFinite(rawPIdx) && rawPIdx >= 1 ? Math.round(rawPIdx) : idx + 1;
+    const rawHls = Array.isArray(p.highlights) && p.highlights.length
+      ? p.highlights
+      : (Array.isArray(p.sentences) ? p.sentences : []);
+
+    for (const hl of rawHls) {
+      if (!hl || typeof hl !== 'object') continue;
+      const quote = String(hl.quote || hl.text || '').trim();
+      if (!quote) continue;
+      const category = normalizeClassicalHighlightCategory(hl.category || hl.role);
+      const badge = String(hl.badge || hl.tag || hl.linkCapsule || hl.label || defaultBadgeMap[category] || '').trim();
+      const targetPara = locateBestParaForQuote(quote, claimedPara);
+      const bucket = buckets[targetPara - 1];
+      const dedupKey = `${extractCjkOnly(quote) || quote}::${category}`;
+      if (bucket._seen.has(dedupKey)) continue;
+      bucket._seen.add(dedupKey);
+      bucket.highlights.push({
+        id: `p${targetPara}-h${bucket.highlights.length + 1}`,
+        quote,
+        category,
+        badge,
+      });
+    }
+  });
+
+  return buckets.map(({ paraIndex, text, highlights }) => ({ paraIndex, text, highlights }));
+}
+
+/**
+ * 解析层校准 ②：全篇结构网图节点段号校准
+ * 若节点内容/引用句明确落在物理第 k 段而 AI 将 `paraIndex` 标错（例如全文 3 段节点全标 1，或第 3 段错标为 2），
+ * 自动校准回真实物理段号 k，并同步清理 `role` 中残留的错误旧段号。
+ */
+export function recalibrateGraphNodeParaIndices(rawGraph, physicalParagraphs = [], calibratedParagraphs = []) {
+  if (!rawGraph || typeof rawGraph !== 'object' || !Array.isArray(rawGraph.nodes) || !rawGraph.nodes.length) {
+    return rawGraph;
+  }
+  const phys = segmentClassicalPhysicalParagraphs(physicalParagraphs);
+  if (!phys.length) return rawGraph;
+
+  const N = phys.length;
+  const physCjk = phys.map((t) => extractCjkOnly(t));
+  const paraG2 = physCjk.map((s) => collectNgrams(s, 2));
+  const paraG3 = physCjk.map((s) => collectNgrams(s, 3));
+  const paraG4 = physCjk.map((s) => collectNgrams(s, 4));
+
+  const buildDf = (sets) => {
+    const df = new Map();
+    for (const st of sets) {
+      for (const g of st) df.set(g, (df.get(g) || 0) + 1);
+    }
+    return df;
+  };
+  const df2 = buildDf(paraG2);
+  const df3 = buildDf(paraG3);
+  const df4 = buildDf(paraG4);
+
+  const hlQuotesByPara = new Map();
+  for (const p of Array.isArray(calibratedParagraphs) ? calibratedParagraphs : []) {
+    if (!p || !Number.isFinite(Number(p.paraIndex))) continue;
+    hlQuotesByPara.set(
+      Number(p.paraIndex),
+      (Array.isArray(p.highlights) ? p.highlights : []).map((h) => extractCjkOnly(h?.quote)).filter((q) => q.length >= 3)
+    );
+  }
+
+  const extractCandidateAnchors = (nd) => {
+    const anchors = [];
+    const combined = [nd.quote || '', nd.title || '', nd.summary || ''].filter(Boolean).join(' ');
+    for (const m of combined.matchAll(/[「“"『]([^」”"』]{2,36})[」”"』]/g)) {
+      if (m[1]) anchors.push(m[1].trim());
+    }
+    if (nd.quote) anchors.push(String(nd.quote).trim());
+    for (const seg of `${nd.title || ''}，${nd.summary || ''}`.split(/[，。！？；：、·/\s—\-（）()]+/)) {
+      const s = seg.trim();
+      if (extractCjkOnly(s).length >= 3) anchors.push(s);
+    }
+    return [...new Set(anchors)];
+  };
+
+  const scoreNodeAgainstParas = (nd) => {
+    const scores = new Array(N).fill(0);
+    const anchors = extractCandidateAnchors(nd);
+
+    // 1. 直接引用句/核心短语精准命中（最强证据）
+    for (const anc of anchors) {
+      const cjkLen = extractCjkOnly(anc).length;
+      if (cjkLen < 3) continue;
+      const matchedIdx = [];
+      for (let i = 0; i < N; i += 1) {
+        if (locateTolerantQuoteSpan(phys[i], anc)) matchedIdx.push(i);
+      }
+      if (matchedIdx.length === 1) {
+        scores[matchedIdx[0]] += 120 + cjkLen * 8;
+      } else if (matchedIdx.length > 1 && matchedIdx.length < N) {
+        for (const idx of matchedIdx) scores[idx] += 30 + cjkLen * 3;
+      }
+    }
+
+    // 2. IDF 加权汉字 2/3/4-gram 重合度（紧贴古文关键词）
+    const nodeCjk = extractCjkOnly(`${nd.title || ''} ${nd.summary || ''} ${nd.quote || ''}`);
+    const n4 = collectNgrams(nodeCjk, 4);
+    const n3 = collectNgrams(nodeCjk, 3);
+    const n2 = collectNgrams(nodeCjk, 2);
+
+    for (let i = 0; i < N; i += 1) {
+      for (const g of n4) {
+        if (paraG4[i].has(g)) scores[i] += (df4.get(g) === 1 ? 14 : 4);
+      }
+      for (const g of n3) {
+        if (paraG3[i].has(g)) scores[i] += (df3.get(g) === 1 ? 8 : 2);
+      }
+      for (const g of n2) {
+        if (paraG2[i].has(g)) scores[i] += (df2.get(g) === 1 ? 3.5 : 0.6);
+      }
+      // 3. 与已归位的高亮原句重合加分
+      const pHls = hlQuotesByPara.get(i + 1) || [];
+      for (const hq of pHls) {
+        if (hq.length >= 3 && nodeCjk.includes(hq.slice(0, Math.min(6, hq.length)))) {
+          scores[i] += 12;
+        }
+      }
+    }
+
+    return scores;
+  };
+
+  const nodeAnalyses = rawGraph.nodes.map((nd) => {
+    const scores = scoreNodeAgainstParas(nd);
+    let bestIdx = 0;
+    for (let i = 1; i < N; i += 1) {
+      if (scores[i] > scores[bestIdx]) bestIdx = i;
+    }
+    const origRaw = Number(nd.paraIndex);
+    const origValid = Number.isFinite(origRaw) && origRaw >= 1 && origRaw <= N;
+    const claimed = origValid ? Math.round(origRaw) : 1;
+    const bestPara = bestIdx + 1;
+    const bestScore = scores[bestIdx];
+    const claimedScore = scores[claimed - 1] || 0;
+
+    let calibratedPara = claimed;
+    if (!origValid && bestScore >= 3) {
+      calibratedPara = bestPara;
+    } else if (bestPara !== claimed && bestScore >= 6 && bestScore >= claimedScore * 1.4 + 3) {
+      calibratedPara = bestPara;
+    }
+    return { nd, scores, bestPara, bestScore, calibratedPara };
+  });
+
+  // 若 N >= 2 且节点数 >= 2，但第一轮校准后全部节点仍塌缩在 paraIndex === 1，启用角色与顺序兜底
+  const allCollapsedToOne = N >= 2 && nodeAnalyses.length >= 2 && nodeAnalyses.every((a) => a.calibratedPara === 1);
+  if (allCollapsedToOne) {
+    nodeAnalyses.forEach((a, idx) => {
+      if (a.bestScore >= 2) {
+        a.calibratedPara = a.bestPara;
+        return;
+      }
+      const roleTitle = `${a.nd.role || ''} ${a.nd.title || ''}`;
+      if (idx === nodeAnalyses.length - 1 && /归结|警示|收束|总结|借古讽今|对策|讽戒|卒章/.test(roleTitle)) {
+        a.calibratedPara = N;
+      } else if (idx === 0 && /总论点|提出|破谬|开篇|立论/.test(roleTitle)) {
+        a.calibratedPara = 1;
+      } else {
+        a.calibratedPara = Math.min(N, Math.max(1, Math.round((idx / (nodeAnalyses.length - 1)) * (N - 1)) + 1));
+      }
+    });
+  }
+
+  const nextNodes = nodeAnalyses.map(({ nd, calibratedPara }) => {
+    const finalPara = Math.max(1, Math.min(N, calibratedPara));
+    const cleanedRole = String(nd.role || '')
+      .replace(/^第\s*\d+\s*段\s*[·:：\-—]?\s*/, '')
+      .trim();
+    return {
+      ...nd,
+      paraIndex: finalPara,
+      role: cleanedRole || `第${finalPara}段`,
+    };
+  });
+
+  return {
+    ...rawGraph,
+    nodes: nextNodes,
+  };
+}
+
+/**
+ * 全站唯一文言文「结构网图分析」Prompt（录入处 API 与免 API 共用）：
+ * 1. 彻底移除所有实词/虚词/词类活用（points）要求，让 AI 100% 专注论证结构、全段高亮与知识网图；
+ * 2. 物理分段先行 + 显式段标硬锁定 `[第1段]` / `[第2段]` / `[第3段]`，明文要求 `paragraphs` 覆盖 `1..N` 每段、
+ *    `graph.nodes` 严格标注各自所在 `[第X段]` 严禁全填 1，且并列/对比按横向并列分叉（同 row 不同 col + dashed 虚线边）输出；
+ * 3. 多材料自动按材料一/材料二独立拆开，每份各自从 `[第1段]` 重新起算。
+ */
+export function buildClassicalStructurePrompt(passage = '', options = {}) {
+  const isObj = passage && typeof passage === 'object' && !Array.isArray(passage);
+  const rawText = isObj ? String(passage.rawText || passage.text || '').trim() : String(passage || '').trim();
+  const structureType = String(options?.structureType || (isObj ? passage.structureType : '') || '').trim();
+  const explicitPhys = Array.isArray(options?.physicalParagraphs) && options.physicalParagraphs.length
+    ? segmentClassicalPhysicalParagraphs(options.physicalParagraphs)
+    : (isObj && Array.isArray(passage.physicalParagraphs) && passage.physicalParagraphs.length
+      ? segmentClassicalPhysicalParagraphs(passage.physicalParagraphs)
+      : null);
+
+  const mats = explicitPhys ? [] : splitClassicalMaterials(rawText);
+  const isMulti = !explicitPhys && mats.length > 1;
+  const lockedMeta = getClassicalStructureMeta(structureType);
+
+  const structureSpec = CLASSICAL_ARGUMENT_STRUCTURES.map(
+    (s) => `  - ${s.key}（${s.name}）：${s.promptFramework}`
+  ).join('\n');
+
+  const structureDirective = lockedMeta
+    ? `- 【用户已指定论证结构】：本篇议论文已指定为 \`${lockedMeta.key}\`（${lockedMeta.name}），请直接按「${lockedMeta.name}」专属分析框架深析：${lockedMeta.promptFramework}`
+    : '- 【自动判定唯一最优论证结构】：对每份议论文材料，先从下方 5 大论证结构中精准判定唯一最优 `structureType`，再严格按该类型的专属分析框架展开拆解：';
+
+  let materialsSection = '';
+  let paraCountHint = 'N';
+
+  if (explicitPhys && explicitPhys.length) {
+    paraCountHint = String(explicitPhys.length);
+    const labeled = explicitPhys.map((p, i) => `[第${i + 1}段] ${p}`).join('\n');
+    materialsSection = `\n【文言原文（已物理分段，共 ${explicitPhys.length} 段，段号不可更改）】\n${labeled.slice(0, 4200)}`;
+  } else if (isMulti) {
+    const matBlocks = mats.map((m, idx) => {
+      const mParas = segmentClassicalPhysicalParagraphs(m.text);
+      const labeled = mParas.length
+        ? mParas.map((p, pIdx) => `[第${pIdx + 1}段] ${p}`).join('\n')
+        : `[第1段] ${m.text}`;
+      return `\n--- 第 ${idx + 1} 份（${m.label}${m.title && m.title !== m.label ? ` · ${m.title}` : ''}，共 ${Math.max(1, mParas.length)} 段） ---\n${labeled.slice(0, 2200)}`;
+    });
+    materialsSection = [
+      `\n【已自动切分为 ${mats.length} 份独立文言材料（严禁合并分析，必须在 materials[] 中逐篇独立输出；每份材料均已标注不可更改的 [第1段]..[第N段]）】`,
+      ...matBlocks,
+    ].join('\n');
+  } else if (rawText) {
+    const paras = segmentClassicalPhysicalParagraphs(rawText);
+    paraCountHint = String(Math.max(1, paras.length));
+    const labeled = paras.length
+      ? paras.map((p, i) => `[第${i + 1}段] ${p}`).join('\n')
+      : `[第1段] ${rawText}`;
+    materialsSection = `\n【文言原文（已物理分段，共 ${Math.max(1, paras.length)} 段，段号不可更改）】\n${labeled.slice(0, 4200)}`;
+  } else {
+    materialsSection = '\n请结合所附图片先按自然段编号为 [第1段]、[第2段]……再完成论证结构与知识网图拆解（若含多材料，必须按 materials[] 分别输出）。';
+  }
+
+  return [
+    '你是高中语文文言文论证结构与知识网图教研导师。请 100% 专注「论证结构判定、全段原文分色高亮与可视化逻辑网图」三项任务，严格按下方规则只输出合法 JSON 对象（不要 Markdown 围栏、不要表格、不要多余解释；本通道仅做结构网图，无需输出任何字词释义）：',
+    '',
+    '【一、多材料独立诊断 + 仅议论文入精读库（isArgumentative 必填）】',
+    '- 若含多份材料（材料一/材料二、【甲】/【乙】等），必须在 `materials[]` 中**逐份独立返回**，严禁合并！单篇也放入 `materials[]` 唯一元素中。',
+    '- `isArgumentative: true`（议论文：策论、奏疏、史论、政论、家书说理、寓言说理等）→ 完整输出 `structureType`、`paragraphs[]`、`graph`；每份材料的段号必须严格对齐下方 `[第1段]`..`[第N段]`。',
+    '- `isArgumentative: false`（非议论文：纯记事传记、无说理写景杂记）→ `structure` 必须返回 `null`（不入精读库，严禁强行硬凑论证结构）。',
+    '',
+    '【二、5 大论证结构与专属分析框架（统一标准语文分类）】',
+    structureDirective,
+    structureSpec,
+    '',
+    '【三、套话黑名单（严禁在任何字段出现空洞八股）】',
+    `禁止使用：${CLASSICAL_CLICHE_BLACKLIST.join('、')}。`,
+    '每个节点的 title 与 summary 必须用 1~2 句标准语文大白话紧贴原文具体史实与道理。',
+    '',
+    '【四、物理段号硬锁定铁律（根治只亮第 1 段 / 节点全标 1）】',
+    `- 原文共有 ${paraCountHint} 段，已用 \`[第1段]\`、\`[第2段]\`、\`[第3段]\`……显式标定，**绝对不可合并或改动段号**！`,
+    `- \`paragraphs[]\` **必须完整覆盖 \`paraIndex: 1..${paraCountHint}\` 每一段**（第 1 段、第 2 段、第 3 段……每一段都必须提取对应的论点/论据/论证/逻辑词高亮，**严禁遗漏第 2、3 段或把后段原句写进第 1 段**）：`,
+    '  * `quote` 必须是该段原文中一字不差的连续子串（不可包含 `[第X段]` 标记本身）；',
+    '  * `category` 严格 6 选 1：`thesis`（总论点，绿）| `conclusion`（归结警示，绿）| `subThesis`（分论点，琥珀）| `evidence`（论据·史例/事例/引证，沙）| `method`（论证·对比/比喻/假设/道理，紫）| `logicWord`（逻辑词·因果/转折/递进/设问/并列/假设，蓝）；',
+    '  * `badge` 为紧跟高亮句后的极简标准语文小标（如 `总论点`、`分论点一`、`论据·史例`、`论证·对比`、`论证·比喻`、`逻辑词·因果`、`逻辑词·转折`、`归结警示`）。',
+    '- `graph`（右栏全篇结构网图）硬约束：',
+    '  * `layout` 必须等于 `structureType`；',
+    `  * \`nodes[]\` 的每个节点必须严格标注其内容实际所在的 \`[第X段]\`（\`paraIndex\` 在 \`1..${paraCountHint}\` 内精准对应），**严禁全部填 1**！`,
+    '  * **横向并列分叉硬要求**：凡属并列分论、正反对比或破立对照的节点，必须放在**相同 `row`、不同 `col`**（例如 `row: 1, col: 0` 与 `row: 1, col: 1`）实现左右横向分叉，并在两节点间连一条 `style: "dashed"` 的 `并列`、`对比` 或 `破立对照` 横边，**严禁把并列/对比文章画成单列竖条**！',
+    '  * 跨行连线 `edges[]` 标注标准语文逻辑关系（`总分`、`并列`、`对比`、`破立对照`、`转折`、`递进`、`因果推演`、`由事入理`、`借古讽今`），`style` 取 `"solid"` 或 `"dashed"`。',
+    '',
+    '【严格 JSON 输出格式（仅结构与高亮，不含字词考点数组）】',
+    '{',
+    '  "materials": [',
+    '    {',
+    '      "label": "全文（多材料填 材料一 / 材料二）",',
+    '      "title": "真实篇名或文末出处名（如《六国论》《琴说》，禁填教辅书名）",',
+    '      "source": "作者/朝代或出处（如 苏洵 / 欧阳修）",',
+    '      "isArgumentative": true,',
+    `      "structureType": "${lockedMeta ? lockedMeta.key : 'total_parallel | refute_establish | contrast | story_to_reason | progressive'}",`,
+    '      "paragraphs": [',
+    '        {',
+    '          "paraIndex": 1,',
+    '          "highlights": [',
+    '            { "quote": "第1段原文精确连续子串", "category": "thesis", "badge": "总论点" },',
+    '            { "quote": "故曰", "category": "logicWord", "badge": "逻辑词·因果" }',
+    '          ]',
+    '        },',
+    '        {',
+    '          "paraIndex": 2,',
+    '          "highlights": [',
+    '            { "quote": "第2段原文精确连续子串", "category": "subThesis", "badge": "分论点一" },',
+    '            { "quote": "第2段论据或论证原句", "category": "method", "badge": "论证·对比" }',
+    '          ]',
+    '        },',
+    '        {',
+    '          "paraIndex": 3,',
+    '          "highlights": [',
+    '            { "quote": "第3段原文精确连续子串", "category": "conclusion", "badge": "归结警示" }',
+    '          ]',
+    '        }',
+    '      ],',
+    '      "graph": {',
+    `        "layout": "${lockedMeta ? lockedMeta.key : 'total_parallel | refute_establish | contrast | story_to_reason | progressive'}",`,
+    '        "nodes": [',
+    '          { "id": "n1", "paraIndex": 1, "role": "提出总论点", "title": "核心总论点标题", "summary": "1~2句贴合第1段原文的简洁概括。", "tone": "green", "row": 0, "col": 0 },',
+    '          { "id": "n2", "paraIndex": 2, "role": "分论点一", "title": "分论支线一", "summary": "1~2句贴合第2段原文的论证概括。", "tone": "amber", "row": 1, "col": 0 },',
+    '          { "id": "n3", "paraIndex": 3, "role": "分论点二", "title": "分论支线二", "summary": "1~2句贴合第3段原文的论证概括。", "tone": "amber", "row": 1, "col": 1 },',
+    '          { "id": "n4", "paraIndex": 4, "role": "归结警示", "title": "收束升华", "summary": "1~2句贴合末段原文的归结概括。", "tone": "green", "row": 2, "col": 0 }',
+    '        ],',
+    '        "edges": [',
+    '          { "from": "n1", "to": "n2", "relation": "总分", "style": "solid" },',
+    '          { "from": "n1", "to": "n3", "relation": "总分", "style": "solid" },',
+    '          { "from": "n2", "to": "n3", "relation": "并列", "style": "dashed" },',
+    '          { "from": "n2", "to": "n4", "relation": "因果推演", "style": "solid" },',
+    '          { "from": "n3", "to": "n4", "relation": "因果推演", "style": "solid" }',
+    '        ]',
+    '      }',
+    '    }',
+    '  ]',
+    '}',
+    materialsSection,
+  ].join('\n');
+}
+
+/**
+ * 解析文言文「结构网图分析」返回 JSON，并执行双重物理段号校准：
+ * 1. 高亮跨段归位：把 AI 误塞进第 1 段的第 2、3 段原句自动归位到其真实物理段；
+ * 2. 网图节点段号校准：把 AI 误标（如全标 1 或第 3 段标 2）的节点自动校准回真实物理段号；
+ * 3. 本通道严禁附带或覆盖词句考点（points 恒为空数组 []）。
+ */
+export function parseClassicalStructureResponse(rawText, physicalParagraphsInput = [], options = {}) {
+  const res = parseTolerantJson(rawText, { expect: 'object', label: '文言文结构网图 JSON' });
+  if (!res.ok) return { ok: false, error: res.error };
+  const obj = res.data;
+
+  // 解析参考物理分段（支持单篇 string[]、多材料 string[][] 或原始全文字符串）
+  let perMatPhysical = [];
+  let fallbackMats = [];
+  if (Array.isArray(physicalParagraphsInput) && physicalParagraphsInput.length) {
+    if (Array.isArray(physicalParagraphsInput[0])) {
+      perMatPhysical = physicalParagraphsInput.map((arr) => segmentClassicalPhysicalParagraphs(arr));
+      fallbackMats = perMatPhysical.map((arr, idx) => ({
+        label: perMatPhysical.length > 1 ? `材料${idx + 1}` : '全文',
+        title: '',
+        text: arr.join('\n\n'),
+        physicalParagraphs: arr,
+      }));
+    } else {
+      const singlePhys = segmentClassicalPhysicalParagraphs(physicalParagraphsInput);
+      perMatPhysical = [singlePhys];
+      fallbackMats = [{ label: '全文', title: '', text: singlePhys.join('\n\n'), physicalParagraphs: singlePhys }];
+    }
+  } else if (typeof physicalParagraphsInput === 'string' && physicalParagraphsInput.trim()) {
+    const splitMats = splitClassicalMaterials(physicalParagraphsInput);
+    fallbackMats = splitMats.map((m) => {
+      const phys = segmentClassicalPhysicalParagraphs(m.text);
+      return { ...m, text: phys.join('\n\n') || m.text, physicalParagraphs: phys };
+    });
+    perMatPhysical = fallbackMats.map((m) => m.physicalParagraphs);
+  }
+
+  const isMultiPayload = Array.isArray(obj.materials) && obj.materials.length > 0;
+  const rawMaterials = isMultiPayload ? obj.materials : [obj];
+
+  const materials = rawMaterials
+    .filter((m) => m && typeof m === 'object')
+    .map((m, idx) => {
+      const base = normalizeDiagnosisMaterial(m, idx, fallbackMats);
+      const refPhys = perMatPhysical[idx]?.length
+        ? perMatPhysical[idx]
+        : (base.text ? segmentClassicalPhysicalParagraphs(base.text) : (base.paragraphs.map((p) => p.text).filter(Boolean)));
+
+      const structObj = m.structure && typeof m.structure === 'object' ? m.structure : null;
+      const srcStruct = structObj || m;
+      const calibratedParagraphs = base.isArgumentative
+        ? recalibrateParagraphHighlights(srcStruct.paragraphs, refPhys, base.layers)
+        : [];
+      const calibratedGraph = base.isArgumentative && base.graph
+        ? recalibrateGraphNodeParaIndices(base.graph, refPhys, calibratedParagraphs)
+        : base.graph;
+
+      const flowSummary = base.flowSummary || (
+        calibratedGraph?.nodes?.length
+          ? calibratedGraph.nodes.map((n) => `第${n.paraIndex}段·${n.role || n.title}`).join(' → ')
+          : ''
+      );
+
+      const calibratedStructure = base.isArgumentative
+        ? {
+            ...(base.structure || {}),
+            structureType: base.structureType,
+            flowSummary,
+            thread: flowSummary,
+            physicalParagraphs: refPhys,
+            paragraphs: calibratedParagraphs,
+            graph: calibratedGraph,
+          }
+        : null;
+
+      return {
+        ...base,
+        text: refPhys.length ? refPhys.join('\n\n') : base.text,
+        physicalParagraphs: refPhys,
+        paragraphs: calibratedParagraphs,
+        graph: calibratedGraph,
+        flowSummary,
+        thread: flowSummary,
+        structure: calibratedStructure,
+        // 结构通道绝不夹带实词考点
+        points: [],
+      };
+    });
+
+  if (!materials.length) {
+    return { ok: false, error: '未解析到有效的文言文结构分析内容（materials 为空）' };
+  }
+
+  const hasAnyStruct = materials.some(
+    (m) => m.isArgumentative === false || m.graph || m.paragraphs.length || m.layers.length || m.diagram || m.argumentGraph
+  );
+  if (!hasAnyStruct) {
+    return { ok: false, error: '未解析到有效的结构网图（graph）或段落高亮（paragraphs）字段，请检查是否误粘贴了实词 JSON' };
+  }
+
+  const primary = materials.find((m) => m.isArgumentative) || materials[0];
+  const allCliches = [...new Set(materials.flatMap((m) => m.clicheWarnings))];
+
+  return {
+    ok: true,
+    data: {
+      title: String(obj.title || primary.title || options?.defaultTitle || '').trim(),
+      source: String(obj.source || primary.source || '').trim(),
+      structureType: primary.structureType,
+      structureLabel: primary.structureLabel,
+      genre: primary.genre,
+      structureModel: primary.structureModel,
+      structureModelLabel: primary.structureModelLabel,
+      isArgumentative: primary.isArgumentative,
+      summary: primary.summary,
+      flowChain: primary.flowChain,
+      flowSummary: primary.flowSummary,
+      thesis: primary.thesis,
+      thesisQuote: primary.thesisQuote,
+      thesisSummary: primary.thesisSummary,
+      thesisObj: primary.thesisObj,
+      thread: primary.thread,
+      boneProfile: primary.boneProfile,
+      physicalParagraphs: primary.physicalParagraphs,
+      paragraphs: primary.paragraphs,
+      graph: primary.graph,
+      layers: primary.layers,
+      layerTitles: primary.layerTitles,
+      diagram: primary.diagram,
+      argumentGraph: primary.argumentGraph,
+      points: [],
+      clicheWarnings: allCliches,
+      materials,
+      isMultiMaterial: materials.length > 1,
+    },
+  };
+}
+
+/**
+ * 独立极简「核心实词抽取」Prompt（录入处 API 与免 API 共用 · 省 Token）：
+ * - 仅筛选 4~8 个核心实词 / 虚词 / 词类活用 / 特殊句式；
+ * - 继续严禁抽取人名、地名、年号、官职等专有名词单字；
+ * - 绝不附带结构图、段落高亮或论证分析，大幅节省 Token。
+ */
+export function buildClassicalPointsPrompt(passage = '') {
+  const isObj = passage && typeof passage === 'object' && !Array.isArray(passage);
+  const rawText = isObj ? String(passage.rawText || passage.text || '').trim() : String(passage || '').trim();
+  const mats = splitClassicalMaterials(rawText);
+  const isMulti = mats.length > 1;
+
+  const textSection = rawText
+    ? (isMulti
+      ? [
+          `\n【已自动切分为 ${mats.length} 份独立文言材料（请在 materials[] 中逐份输出核心词句卡）】`,
+          ...mats.map((m, idx) => `\n--- 第 ${idx + 1} 份（${m.label}${m.title && m.title !== m.label ? ` · ${m.title}` : ''}） ---\n${m.text.slice(0, 2200)}`),
+        ].join('\n')
+      : `\n【文言原文】\n${rawText.slice(0, 4000)}`)
+    : '\n请结合所附图片直接识别文言原文，并仅抽取核心词句考点。';
+
+  return [
+    '你是高中语文文言文字词考点精筛导师。请**只抽取考场核心词句卡**，绝对不要做文章结构分析、不要输出段落高亮或结构图，只输出合法 JSON 对象（不要 Markdown 围栏与多余解释）：',
+    '',
+    '【核心筛选铁律（极简高质 · 省 Token）】',
+    '1. 每份材料仅筛选 **4~8 个** 考场高频易错点，覆盖四类：核心实词（`shici`）、重点虚词（`xuci`）、词类活用（`huoyong`）、特殊句式（`syntax`）；',
+    '2. **白区禁抽红线**：严禁抽取人名、地名、年号、官职等专有名词中的单字（如太守、刺史、咸阳、建安、齐王、天下、百姓等一律跳过）；',
+    '3. 每条必须给出：**包含该词的原文短句**（`sentence`）、**当前语境义**（`meaning`，非泛泛字典义）与**考场易错点**（`misconception`）。',
+    '',
+    '【严格 JSON 输出格式】',
+    '{',
+    '  "materials": [',
+    '    {',
+    '      "label": "全文（多材料填 材料一 / 材料二）",',
+    '      "title": "篇名或文末出处名（如《琴说》《明史稿·刘实传》）",',
+    '      "source": "作者或出处",',
+    '      "points": [',
+    '        { "term": "字词或句段", "category": "shici|xuci|huoyong|syntax", "sentence": "包含该词的原句", "meaning": "当前语境义", "misconception": "易错点" }',
+    '      ]',
+    '    }',
+    '  ]',
+    '}',
+    textSection,
+  ].join('\n');
+}
+
+/**
+ * 解析文言文「核心实词抽取」独立通道返回 JSON：
+ * - 兼容 `{ materials: [...] }`、`{ title, points: [...] }` 与纯数组 `[{ term, ... }]`；
+ * - 自动执行白区过滤（剔除人名/地名/年号/官职/浅白词，每份最多保留 8 条）；
+ * - 绝不产出任何精读结构（`structure: null`，`isArgumentative: false`，`includeInLibrary: false`）。
+ */
+export function parseClassicalPointsResponse(rawText, fallbackRawProse = '') {
+  const res = parseTolerantJson(rawText, { expect: 'any', label: '文言文核心实词 JSON' });
+  if (!res.ok) return { ok: false, error: res.error };
+  const parsed = res.data;
+
+  const fallbackMats = splitClassicalMaterials(fallbackRawProse);
+  let rawMaterials = [];
+  if (Array.isArray(parsed)) {
+    rawMaterials = [{ label: '全文', title: fallbackMats[0]?.title || '', source: '', points: parsed }];
+  } else if (Array.isArray(parsed?.materials) && parsed.materials.length) {
+    rawMaterials = parsed.materials.filter((m) => m && typeof m === 'object');
+  } else if (parsed && typeof parsed === 'object') {
+    rawMaterials = [parsed];
+  }
+
+  const normalizePointCategory = (raw) => {
+    const s = String(raw || '').trim().toLowerCase();
+    if (s === 'xuci' || s.includes('虚词')) return 'xuci';
+    if (s === 'huoyong' || s.includes('活用') || s.includes('使动') || s.includes('意动')) return 'huoyong';
+    if (s === 'syntax' || s.includes('句式') || s.includes('倒装') || s.includes('被动') || s.includes('省略')) return 'syntax';
+    return 'shici';
+  };
+
+  const materials = rawMaterials.map((m, idx) => {
+    const fb = fallbackMats[idx] || fallbackMats[0] || null;
+    const rawPts = Array.isArray(m.points)
+      ? m.points
+      : Array.isArray(m.corePoints)
+        ? m.corePoints
+        : Array.isArray(m.keyPoints)
+          ? m.keyPoints
+          : [];
+    const normalizedRaw = rawPts
+      .filter((p) => p && typeof p === 'object')
+      .map((p) => ({
+        term: String(p.term || p.word || p.focus || '').trim(),
+        category: normalizePointCategory(p.category || p.type),
+        sentence: String(p.sentence || p.quote || p.context || '').trim(),
+        meaning: String(p.meaning || p.answer || p.explain || '').trim(),
+        misconception: String(p.misconception || p.trap || p.surface || '').trim(),
+      }))
+      .filter((p) => p.term && p.meaning);
+
+    const matText = String(m.text || fb?.text || fallbackRawProse || '').trim();
+    const filtered = filterClassicalWhiteZoneCorePoints(matText, normalizedRaw, { maxCount: 8 });
+    const label = String(m.label || fb?.label || (rawMaterials.length > 1 ? `材料${idx + 1}` : '全文')).trim();
+    const title = String(m.title || fb?.title || (label !== '全文' ? label : '')).trim();
+    const source = String(m.source || '').trim();
+
+    return {
+      label,
+      title,
+      source,
+      text: matText,
+      isArgumentative: false,
+      includeInLibrary: false,
+      structure: null,
+      points: filtered,
+    };
+  });
+
+  const allPoints = materials.flatMap((m) => m.points);
+  if (!allPoints.length) {
+    return { ok: false, error: '未解析到有效的核心实词/虚词/活用/句式考点（points 为空或全为白区专名）' };
+  }
+
+  return {
+    ok: true,
+    data: {
+      title: String((!Array.isArray(parsed) && parsed?.title) || materials[0]?.title || '').trim(),
+      source: String((!Array.isArray(parsed) && parsed?.source) || materials[0]?.source || '').trim(),
+      points: allPoints,
+      materials,
+      isMultiMaterial: materials.length > 1,
+    },
+  };
 }
 
 function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {

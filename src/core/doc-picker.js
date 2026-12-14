@@ -495,11 +495,27 @@ const CN_SOURCE_BOOK_PATTERNS = [
 ];
 const CN_SOURCE_PLAIN_RE = /[（(]?\s*(?:节选|摘编|选)\s*自\s*([^\s，,。；;、）)\n《》]{2,20})/;
 
+const CN_MATERIAL_MARKER_LINE_RE = /^(?:【\s*(?:材料[一二三四五1-5]|甲|乙|丙|丁)\s*】|材料[一二三四五1-5]\s*[:：]?|[甲乙丙丁]\s*[:：]?)$/;
+const CN_STANDALONE_SOURCE_LINE_RE = /^[（(]?\s*(?:节选|摘编|改编|精选|取材|录|引|出|摘|选)\s*自/;
+
+function extractBookTitleFromCitationLine(lineStr, isBad) {
+  const s = String(lineStr || '');
+  for (const re of CN_SOURCE_BOOK_PATTERNS) {
+    const m = s.match(re);
+    if (m && m[1] && !isBad(m[1])) return `《${m[1].trim()}》`;
+  }
+  const pm = s.match(CN_SOURCE_PLAIN_RE);
+  if (pm && pm[1] && !isBad(pm[1])) return `《${pm[1].trim()}》`;
+  return '';
+}
+
 /**
  * 提取语文篇目的真实标题（严格按优先级）：
- * ① 优先取原文自身的文章标题（如 `左镰（节选）`、`《六国论》`）；
- * ② 若原文无独立标题，自动从文末出处标注提取篇名/书名（匹配 `（选自《…》）`、`（节选自《…》）`、`（摘编自《…》）`、`（曾巩《…》）`、`选自…`）；
- * ③ 严禁把整本教辅书名、页码或「基础」当标题。
+ * ① 若本篇为单篇/单材料且文末已有明确出处 `选自……《XXX》`（如 `选自欧阳修《琴说》`），
+ *    同时本篇无独立主标题（或篇首残留了同页上一篇材料的《送杨寘序》/出处），优先取本篇文末《XXX》作标题，绝不串篇；
+ * ② 优先取原文自身的独立文章标题（如 `左镰（节选）`、`《六国论》`）；
+ * ③ 若原文无独立标题，自动从文末出处标注提取篇名/书名（匹配 `（选自/节选自/摘编自/作者《…》）`、`选自…`）；
+ * ④ 严禁把整本教辅书名、页码或「基础」当标题。
  */
 export function extractChinesePassageTitle({ proseLines = [], pureLines = [], startPage = 0, bookName = '' } = {}) {
   const isBad = (t) => {
@@ -508,48 +524,109 @@ export function extractChinesePassageTitle({ proseLines = [], pureLines = [], st
     if (CN_BAD_TITLE_RE.test(s) || CN_BAD_TITLE_PREFIX_RE.test(s)) return true;
     if (bookName && (s === bookName || s.includes(bookName))) return true;
     if (/202\d.*(?:语文|陈焕文|高考)/.test(s)) return true;
-    if (/^（?\s*(?:节选|摘编|改编|选)\s*自/.test(s)) return true;
+    if (/^[（(]?\s*(?:节选|摘编|改编|选|出|摘)\s*自/.test(s)) return true;
     return false;
   };
 
+  const rawPure = (pureLines || []).map((l) => String(l || '').trim()).filter(Boolean);
+  const rawProse = (proseLines || []).filter(Boolean);
+
+  // 判断是否为完整多材料题组（同时含 >=2 个材料标记，如 P155 甲+乙、P156 材料一+材料二）
+  const materialMarkerIndices = [];
+  rawPure.forEach((ln, idx) => {
+    if (CN_MATERIAL_MARKER_LINE_RE.test(ln)) materialMarkerIndices.push(idx);
+  });
+  const isMultiMaterialUnit = materialMarkerIndices.length >= 2;
+
+  // 若为单篇/单材料，剔除篇首残留的上一篇尾标题或上一篇出处行（如单材料前的 `材料二：` 之前行或篇首孤立的 `（选自《送杨寘序》）`）
+  let effPure = rawPure;
+  let effProse = rawProse;
+  if (!isMultiMaterialUnit) {
+    let trimIdx = 0;
+    if (materialMarkerIndices.length === 1 && materialMarkerIndices[0] <= 4) {
+      trimIdx = materialMarkerIndices[0] + 1;
+    }
+    // 检查前 3 行是否存在上一篇残留的出处落款（后面仍有正文）
+    for (let i = trimIdx; i < Math.min(rawPure.length - 1, trimIdx + 3); i++) {
+      if (CN_STANDALONE_SOURCE_LINE_RE.test(rawPure[i])) {
+        trimIdx = i + 1;
+      }
+    }
+    if (trimIdx > 0 && trimIdx < rawPure.length) {
+      effPure = rawPure.slice(trimIdx);
+      const firstKept = effPure[0];
+      const pStart = rawProse.findIndex((it) => !it.isInstruction && String(it.clean || '').trim() === firstKept);
+      if (pStart >= 0) effProse = rawProse.slice(pStart);
+    }
+  }
+
+  // 从本篇文末（倒序扫描最后 4 行）提取明确的 `选自……《XXX》` 出处标题
+  let tailSourceTitle = '';
+  if (!isMultiMaterialUnit && effPure.length) {
+    const tailStart = Math.max(0, effPure.length - 4);
+    for (let i = effPure.length - 1; i >= tailStart; i--) {
+      const hit = extractBookTitleFromCitationLine(effPure[i], isBad);
+      if (hit) {
+        tailSourceTitle = hit;
+        break;
+      }
+    }
+  }
+
   // ① 篇首标题行：先找强标题（含《》或「节选/选段」），再退回普通短标题
-  const heads = (proseLines || [])
+  const heads = effProse
     .slice(0, 8)
     .filter((it) => it && !it.isInstruction && it.isHeading)
     .map((it) => String(it.clean || '').trim())
     .filter((t) => t && !isBad(t) && t.length <= 32 && !CN_SUBSECTION_RE.test(t));
-  const strong = heads.find((t) => /[《》]|（节选）|\(节选\)/.test(t));
+
+  // 若文末已明确有 `选自……《XXX》`，排除篇首残留的异名《YYY》串篇标题（如上一篇《送杨寘序》）
+  const isConflictingLeakedBookTitle = (cand) => {
+    if (!tailSourceTitle) return false;
+    const trimmed = String(cand || '').trim();
+    if (/^《[^》]{2,32}》$/.test(trimmed) && trimmed !== tailSourceTitle) return true;
+    return false;
+  };
+
+  const validHeads = heads.filter((t) => !isConflictingLeakedBookTitle(t));
+  const strong = validHeads.find((t) => /[《》]|（节选）|\(节选\)/.test(t));
   if (strong) return strong;
-  if (heads.length) return heads[0];
+  if (validHeads.length) {
+    // 若仅有普通短标题且它恰好是上一篇异名标题（紧跟文末又有明确的 `选自……《XXX》`），仍优先采信非节选冲突标题检查
+    const h0 = validHeads[0];
+    if (!tailSourceTitle || tailSourceTitle.includes(h0) || h0.includes('节选')) {
+      return h0;
+    }
+    return tailSourceTitle;
+  }
 
   // 无 Markdown heading 时的独立首行文章标题（如纯粘贴的 `左镰（节选）`、`《六国论》`）
-  const firstTwo = (pureLines || []).slice(0, 2).map((l) => String(l || '').trim()).filter(Boolean);
+  const firstTwo = effPure.slice(0, 2).map((l) => String(l || '').trim()).filter(Boolean);
   for (const s of firstTwo) {
     if (isBad(s)) continue;
+    if (isConflictingLeakedBookTitle(s)) continue;
     if (/^《[^》]{2,32}》$/.test(s)) return s;
     const m = s.match(/^([^，。；：！？]{2,24})(?:[（(]节选[）)])$/);
     if (m && !isBad(m[1])) return s;
   }
 
-  // ② 文末/节选出处标注（按顺序匹配明确出处落款，避免被文中普通引书干扰）
-  for (const ln of pureLines || []) {
-    const lineStr = String(ln || '');
-    for (const re of CN_SOURCE_BOOK_PATTERNS) {
-      const m = lineStr.match(re);
-      if (m && m[1] && !isBad(m[1])) return `《${m[1].trim()}》`;
-    }
-    const pm = lineStr.match(CN_SOURCE_PLAIN_RE);
-    if (pm && pm[1] && !isBad(pm[1])) return `《${pm[1].trim()}》`;
+  // ② 本篇文末明确出处标注（`选自欧阳修《琴说》`）优先于全文顺扫，绝不误抓上一篇出处
+  if (tailSourceTitle) return tailSourceTitle;
+
+  // ③ 多材料题组或普通篇目：按顺序扫描出处落款
+  for (const ln of effPure) {
+    const hit = extractBookTitleFromCitationLine(ln, isBad);
+    if (hit) return hit;
   }
-  for (const ln of pureLines || []) {
+  for (const ln of effPure) {
     const s = String(ln || '').trim();
     if (/^《[^》]{2,32}》$/.test(s) && !isBad(s)) return s;
     const m = s.match(/^([^，。；：]{2,24})（节选）$/);
     if (m && !isBad(m[1])) return s;
   }
 
-  // ③ 正文首句兜底（剔除材料标号前缀）
-  const firstBody = (pureLines || []).find((l) => l && !isBad(l) && l.length >= 2) || '';
+  // ④ 正文首句兜底（剔除材料标号前缀）
+  const firstBody = effPure.find((l) => l && !isBad(l) && l.length >= 2) || '';
   const fallback = firstBody.replace(/^(?:材料[一二三四五1-5][：:]\s*)/, '').slice(0, 22).trim();
   return fallback || `第 ${startPage || 1} 页选段`;
 }

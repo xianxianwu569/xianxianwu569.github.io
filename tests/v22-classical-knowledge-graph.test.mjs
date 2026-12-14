@@ -506,7 +506,9 @@ await test('V2.2 JSON 解析落库 → 单屏 50%/50% 渲染 + 双向点击联�
   assert.ok(html.includes('《六国论》 · 苏洵'), '顶栏左侧应显示真实篇名与作者');
   assert.ok(html.includes('data-testid="cn-badge-arg"') && html.includes('议论文'));
   assert.ok(html.includes('data-testid="cn-badge-struct"') && html.includes('总分并列'));
-  assert.ok(html.includes('AI 精读') && html.includes('免 API 助手') && html.includes('删除该篇') && html.includes('退出精读'));
+  assert.ok(html.includes('删除该篇') && html.includes('退出精读'), '顶栏右侧应保留删除该篇与退出精读');
+  assert.equal(html.includes('AI 精读') || html.includes('cn-detail-ai-refine'), false, 'V2.3 文言文精读室顶栏不得包含 AI 精读按钮');
+  assert.equal(html.includes('免 API 助手') || html.includes('cn-detail-noapi-refine'), false, 'V2.3 文言文精读室顶栏不得包含免 API 助手按钮');
 
   // 严禁出现已删除的总纲框、模式切换按钮、生造词
   assert.equal(html.includes('cn-thesis-bar'), false);

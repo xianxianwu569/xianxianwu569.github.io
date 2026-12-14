@@ -1101,3 +1101,44 @@ html, body {
     grid-template-columns: 1fr;
   }
 }
+
+/* V2.3 文言文录入双独立通道 + 双模式免 API 助手 + 录入台内联结构网图预览 */
+.qc-cl-engine-row {
+  gap: 8px;
+}
+.qc-cl-noapi-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed rgba(181, 124, 42, 0.28);
+}
+.qc-cl-noapi-tabs .qc-chip {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+}
+.qc-cl-graph-preview {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 10px);
+  background: var(--surface, #FCFBF9);
+  border: 1px solid rgba(29, 77, 60, 0.16);
+  max-height: 340px;
+  overflow: auto;
+}
+.qc-cl-graph-preview .cn-kg-node {
+  padding: 8px 10px;
+  cursor: default;
+}
+@media (max-width: 640px) {
+  .qc-cl-engine-row .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .qc-cl-noapi-tabs .qc-chip {
+    min-height: 40px;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

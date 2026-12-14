@@ -40,7 +40,7 @@ import {
   findClassicMasterForModel,
   normalizeMasterRichText,
 } from '../../core/master-anatomy.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=29';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=32';
 import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { toast } from '../../components/toast.js';
 import { renderSourceBankView } from './source-bank.js?v=1';

@@ -84,16 +84,28 @@ export function normalizeCategory(raw) {
   return 'shici';
 }
 
-/** 提取材料尾部出处作为标题（如「(节选自《颜氏家训·勉学》)」→「《颜氏家训·勉学》」） */
+/** 提取材料尾部出处作为标题（优先从文末倒序取 `选自……《XXX》`，如 `（选自欧阳修《琴说》，有删改）` → `《琴说》`） */
 function extractMaterialTitleFromText(text, fallback = '') {
   const s = String(text || '').trim();
-  const srcMatch = s.match(/[（(]\s*(?:节?选自|摘自|出自)\s*([^）)\n]{2,40})[）)]/);
-  if (srcMatch && srcMatch[1]) {
-    return srcMatch[1].trim();
+  const lines = s.split('\n').map((l) => l.trim()).filter(Boolean);
+  const tailLines = lines.slice(Math.max(0, lines.length - 4));
+  for (let i = tailLines.length - 1; i >= 0; i--) {
+    const ln = tailLines[i];
+    const citeBook = ln.match(/(?:节选|摘编|改编|精选|摘|选|出)\s*自[^《\n]{0,20}《([^》\n]{2,32})》/);
+    if (citeBook && citeBook[1]) return `《${citeBook[1].trim()}》`;
+    const authorBook = ln.match(/[（(][^）)\n]{0,16}《([^》\n]{2,32})》[^）)\n]{0,16}[）)]/);
+    if (authorBook && authorBook[1]) return `《${authorBook[1].trim()}》`;
   }
-  const bookMatch = s.match(/《([^》\n]{2,28})》/);
-  if (bookMatch && bookMatch[0]) {
-    return bookMatch[0].trim();
+  const srcMatches = [...s.matchAll(/[（(]\s*(?:节?选自|摘编自|摘自|出自)\s*([^）)\n]{2,40})[）)]/g)];
+  if (srcMatches.length) {
+    const last = String(srcMatches[srcMatches.length - 1][1] || '').trim();
+    const innerBook = last.match(/《([^》\n]{2,32})》/);
+    if (innerBook && innerBook[1]) return `《${innerBook[1].trim()}》`;
+    if (last) return last;
+  }
+  const bookMatches = [...s.matchAll(/《([^》\n]{2,28})》/g)];
+  if (bookMatches.length) {
+    return bookMatches[bookMatches.length - 1][0].trim();
   }
   return String(fallback || '').trim();
 }
@@ -1107,6 +1119,11 @@ export async function saveClassicalPassage(parsed, { imageBlobs = [], rawText = 
   const flowSummary = String(parsed.flowSummary || parsed.thread || '').trim() ||
     (flowChain.length ? flowChain.join(' → ') : (graph?.nodes?.length ? graph.nodes.map((n) => n.role || n.title).join(' → ') : ''));
 
+  const physicalParagraphs = Array.isArray(parsed.physicalParagraphs)
+    ? parsed.physicalParagraphs.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+  const finalRawText = String(rawText || '').trim() || physicalParagraphs.join('\n\n');
+
   const passage = {
     id,
     title: parsed.title,
@@ -1122,6 +1139,7 @@ export async function saveClassicalPassage(parsed, { imageBlobs = [], rawText = 
     thread: flowSummary,
     summary: String(parsed.summary || thesisNorm.summary || '').trim(),
     flowChain,
+    physicalParagraphs,
     paragraphs,
     graph,
     layers,
@@ -1131,7 +1149,7 @@ export async function saveClassicalPassage(parsed, { imageBlobs = [], rawText = 
     boneProfile: parsed.boneProfile && typeof parsed.boneProfile === 'object' ? parsed.boneProfile : null,
     whiteZoneNote: parsed.whiteZoneNote || '',
     questionTraps: parsed.questionTraps || [],
-    rawText: String(rawText || '').trim(),
+    rawText: finalRawText,
     imageIds,
     pointIds,
     todayDrilled,
@@ -1241,6 +1259,9 @@ export async function saveClassicalMaterialsBatch(materials = [], { imageBlobs =
           thread: struct.flowSummary || struct.thread || mat.flowSummary || mat.thread || '',
           summary: struct.summary || mat.summary || '',
           flowChain: Array.isArray(struct.flowChain) ? struct.flowChain : (Array.isArray(mat.flowChain) ? mat.flowChain : []),
+          physicalParagraphs: Array.isArray(mat.physicalParagraphs)
+            ? mat.physicalParagraphs
+            : (Array.isArray(struct.physicalParagraphs) ? struct.physicalParagraphs : []),
           paragraphs: Array.isArray(struct.paragraphs) ? struct.paragraphs : (Array.isArray(mat.paragraphs) ? mat.paragraphs : []),
           graph: struct.graph || mat.graph || null,
           layers: Array.isArray(struct.layers) ? struct.layers : (Array.isArray(mat.layers) ? mat.layers : []),
