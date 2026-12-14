@@ -290,7 +290,7 @@ await t('390px 窄屏：左文右骨纵向折叠且零横向溢出', () => {
   assert.ok(css.includes('@media (max-width: 390px)'));
   assert.ok(css.includes('.cn-reading-grid { grid-template-columns: 1fr; }'));
   assert.ok(css.includes('min-width: 0'));
-  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=34'));
+  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=35'));
 });
 await t('红线：不写理科题库 / 相似度 / merge，也不写历史别名字段', () => {
   const core = read('src/core/chinese-study.js');
