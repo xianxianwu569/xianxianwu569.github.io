@@ -253,6 +253,43 @@ t('layout.css 用高权重选择器锁定单框页码宽度（压过 .qc-workben
   assert.ok(css.includes('@media (max-width: 380px)'), '应覆盖 360px 级窄屏');
   assert.ok(css.includes('.qc-doc-qno-select'), '题号下拉应有紧凑样式');
 });
+t('教材页码 + 题号同行行容器可折行且不溢出卡片（flex-wrap / box-sizing / width:100%）', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/layout.css'), 'utf8');
+  const idx = css.indexOf('.qc-doc-inline-row,');
+  assert.ok(idx >= 0, '应存在 .qc-doc-inline-row 行容器规则');
+  const body = css.slice(css.indexOf('{', idx) + 1, css.indexOf('}', idx));
+  assert.ok(/flex-wrap:\s*wrap/.test(body), '行容器应允许自动折行');
+  assert.ok(/box-sizing:\s*border-box/.test(body), '行容器应使用 border-box');
+  assert.ok(/width:\s*100%/.test(body), '行容器应锁定 100% 宽度');
+});
+t('题号标签不竖排挤扁、题号下拉 min-width:88px 且不溢出', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/layout.css'), 'utf8');
+  const labelIdx = css.indexOf('.qc-doc-qno-field > .field-label');
+  assert.ok(labelIdx >= 0, '应为题号标签设置防竖排规则');
+  const labelBody = css.slice(css.indexOf('{', labelIdx) + 1, css.indexOf('}', labelIdx));
+  assert.ok(/white-space:\s*nowrap/.test(labelBody), '题号标签应禁止折行');
+  assert.ok(/flex-shrink:\s*0/.test(labelBody), '题号标签应禁止压缩');
+  const selIdx = css.indexOf('.qc-doc-qno-select {');
+  assert.ok(selIdx >= 0, '应存在题号下拉规则');
+  const selBody = css.slice(css.indexOf('{', selIdx) + 1, css.indexOf('}', selIdx));
+  assert.ok(/min-width:\s*88px/.test(selBody), '题号下拉最小宽度 88px');
+  assert.ok(/max-width:\s*100%/.test(selBody), '题号下拉最大宽度不超过容器');
+});
+t('教材书目下拉长书名省略不撑爆同行；行内字段覆盖 width:100% 防挤扁', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/layout.css'), 'utf8');
+  const bookIdx = css.indexOf('.qc-doc-book-field .select');
+  assert.ok(bookIdx >= 0, '应为教材/书目下拉设置宽度约束');
+  const bookBody = css.slice(css.indexOf('{', bookIdx) + 1, css.indexOf('}', bookIdx));
+  assert.ok(/min-width:\s*0/.test(bookBody), '书目下拉 min-width: 0');
+  assert.ok(/max-width:\s*100%/.test(bookBody), '书目下拉 max-width: 100%');
+  assert.ok(/overflow:\s*hidden/.test(bookBody) && /text-overflow:\s*ellipsis/.test(bookBody), '长书名应溢出省略');
+  const qIdx = css.indexOf('.qc-workbench-modal .qc-doc-inline-row .qc-doc-qno-field');
+  assert.ok(qIdx >= 0, '应覆盖行内题号字段的 width:100%');
+  const qBody = css.slice(css.indexOf('{', qIdx) + 1, css.indexOf('}', qIdx));
+  assert.ok(/width:\s*auto/.test(qBody) && /flex:\s*1 1 160px/.test(qBody), '题号列应弹性分配而非占满整行');
+  const pIdx = css.indexOf('.qc-workbench-modal .qc-doc-inline-row .qc-doc-page-field');
+  assert.ok(pIdx >= 0 && /width:\s*auto/.test(css.slice(css.indexOf('{', pIdx) + 1, css.indexOf('}', pIdx))), '页码列应恢复自适应内容宽度');
+});
 t('quick-capture-modal.js 选书后自动填入并渲染默认页码区间', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src/components/quick-capture-modal.js'), 'utf8');
   assert.ok(src.includes('resolveDefaultPageRange'), '应引入 resolveDefaultPageRange');

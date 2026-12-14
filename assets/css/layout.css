@@ -376,13 +376,16 @@
   border: 1px solid var(--line, rgba(29, 77, 60, 0.11));
 }
 .qc-doc-book-field { gap: 4px; }
-/* 页码（固定紧凑宽度 96px）+ 题号下拉（flex: 1）并排同一行，大幅收紧上下空白 */
+/* 页码（固定紧凑宽度 96px）+ 题号下拉（弹性占满余宽）并排同一行，大幅收紧上下空白；
+   行容器允许折行且锁定 100% 宽度，任何屏幕宽度下都不溢出卡片右边界 */
 .qc-doc-inline-row,
 .qc-doc-range-row {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
 }
 .qc-doc-page-field {
@@ -395,6 +398,35 @@
   min-width: 0;
   margin: 0;
   gap: 4px;
+}
+/* 覆盖 `.qc-workbench-modal .field { width: 100% }`（0,2,0），否则页码列占满整行把题号列挤扁 */
+.qc-workbench-modal .qc-doc-inline-row .qc-doc-page-field {
+  width: auto;
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+.qc-workbench-modal .qc-doc-inline-row .qc-doc-qno-field {
+  width: auto;
+  max-width: 100%;
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+/* 教材 / 书目下拉：长书名不撑爆同行宽度，超长省略 */
+.qc-doc-book-field .select,
+.qc-doc-book-field select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+/* 「页码 / 题号」标签不换行不压缩，防止“题号”二字被挤成竖排两行 */
+.qc-doc-qno-field > .field-label,
+.qc-doc-page-field > .field-label {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .qc-doc-qno-host {
   width: 100%;
@@ -452,6 +484,7 @@
 .qc-doc-stem { font-size: 12px; color: var(--ink-2, #5E6864); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 @media (max-width: 640px) {
   .qc-doc-range-row { gap: 6px; }
+  .qc-workbench-modal .qc-doc-inline-row .qc-doc-qno-field { flex-basis: 140px; min-width: 108px; }
   .qc-workbench-modal .qc-doc-range-row .qc-page-input,
   .qc-doc-range-row .qc-page-input { min-height: 44px; width: 92px; max-width: 100px; flex: 0 0 92px; }
   .qc-doc-row { min-height: 44px; }
@@ -467,12 +500,16 @@
   .qc-workbench-modal .qc-doc-range-row .qc-page-input,
   .qc-doc-range-row .qc-page-input { width: 80px; max-width: 88px; flex: 0 0 80px; padding: 8px 4px; }
 }
-/* 题号下拉：与页码单框并排同一行，flex:1 紧凑填满剩余宽度 */
+/* 题号下拉：与页码单框并排同一行，自适应宽度且不溢出容器 */
 .qc-doc-qno-select {
   width: 100%;
-  min-width: 0;
+  min-width: 88px;
+  max-width: 100%;
   min-height: 40px;
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
 }
 @media (max-width: 640px) {
   .qc-doc-qno-select { min-height: 44px; }

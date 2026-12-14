@@ -160,12 +160,26 @@
 | **V2.3.13 撤回逻辑词纯字色改法 + 改明快珊瑚橘圆角底框** | 逻辑词（`logicWord`）恢复统一圆角框/黑字小标结构并改明快珊瑚橘：原文 `#FFECE3` 底 + `#F7C2AA` 边框 + `padding: 2px 4px` + 默认深黑字；行内小标 `#FFBFA3` 实底 + 深黑字 `#111827`；顶部图例恢复普通结构，圆点 `#E05A2B`；其余 4 类配色、行高 2.15、选中态不变 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.13」 |
 | **V2.3.14 逻辑词彻底无框无底色 + 朱砂红 `#B9382C` 加粗文字** | 逻辑词（`logicWord`）彻底移除边框/背景/阴影：原文 `background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 1px; color: #B9382C; font-weight: 600`；行内小标 `background: transparent !important; border: none !important; padding: 0 2px; color: #B9382C; font-size: 11px; font-weight: 600`；顶部图例圆点 `#B9382C`；其余 4 类配色、行高 2.15、选中态不变 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.14」 |
 | **V2.3.15 逻辑词恢复扁平单层圆角底框 + 五类视觉完整统合（逻辑词莫兰迪柔粉）** | 逻辑词（`logicWord`）与其余四类完全同构（仅纯底色、无边框/阴影/嵌套框）：原文 `#F9EBEE` 底、行内小标 `#ECCCD3` 底 + 深黑字 `#111827`、顶部图例圆点 `#B57884`；五类色值完整统合（绿 `#E8F5EE`/`#BCE3CE`/`#268058`、黄 `#FEF6DC`/`#F8DF96`/`#C98A16`、浅蓝 `#EAF5FF`/`#BEE0FA`/`#3E8BC7`、浅紫 `#F4EFFB`/`#DDD1F3`/`#795BB0`）；行高 2.15 与选中态不变 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.15」 |
+| **V2.3.16 修复录入台页码/教材 + 题号同行「题号竖排挤扁 + 下拉溢出卡片」** | 根因：`.qc-workbench-modal .field{width:100%}`（0,2,0）压过 `.qc-doc-page-field`，页码列占满整行把题号列挤成 0 宽；行容器 `flex-wrap:nowrap` 无法折行。修复：行容器改 `flex-wrap:wrap; box-sizing:border-box; width:100%`；高权重覆盖行内字段 `width:auto` + 题号列 `flex:1 1 160px; min-width:120px`；书目/教材下拉 `min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis`；题号/页码标签 `white-space:nowrap; flex-shrink:0`；题号下拉 `min-width:88px; max-width:100%` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.16」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 02:53] V2.3.16 修复录入台页码/教材 + 题号同行布局（WorkBuddy）
+
+* **根因**：`assets/css/layout.css` 中 `.qc-workbench-modal .field { width: 100% }`（权重 0,2,0）压过 `.qc-doc-page-field { flex: 0 0 auto }`（0,1,0），页码字段被撑满整行；加上行容器 `flex-wrap: nowrap`，题号字段被挤到极窄，导致「题号」标签折成竖排两字、下拉框向右溢出卡片边界。
+* **修复**（`assets/css/layout.css`）：
+  * 行容器 `.qc-doc-inline-row, .qc-doc-range-row`：`flex-wrap: wrap; box-sizing: border-box; width: 100%; min-width: 0`，任何宽度下可自动折行不溢出。
+  * 新增高权重规则 `.qc-workbench-modal .qc-doc-inline-row .qc-doc-page-field { width: auto; max-width: 100%; flex: 0 0 auto }`、`.qc-doc-qno-field { width: auto; max-width: 100%; flex: 1 1 160px; min-width: 120px }`；640px 以下题号列 `flex-basis: 140px; min-width: 108px`。
+  * 教材/书目下拉 `.qc-doc-book-field .select / select`：`width: 100%; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box`，长书名不撑爆同行宽度。
+  * 题号/页码标签 `.qc-doc-qno-field > .field-label, .qc-doc-page-field > .field-label`：`white-space: nowrap; flex-shrink: 0`，杜绝竖排挤扁。
+  * 题号下拉 `.qc-doc-qno-select`：`min-width: 88px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box`。
+* **实测（Chrome headless + 真实 DOM/CSS）**：桌面 1280px（卡片宽 700）题号标签高 25px 单行、题号下拉宽 530px，右边界 949 = 行容器右边界，完全在 picker/卡片内；360px 视口（卡片宽 336）题号下拉宽 196px、标签单行，行/下拉/书目框右边界 321 均 ≤ picker 右边界 333，页面零横向滚动。
+* **测试**：`tests/doc-picker.test.mjs` 新增 3 项布局断言（行容器折行、题号标签防竖排 + 下拉 min-width:88px、书目下拉省略 + 高权重行内字段覆盖）；`node --test tests/*.test.mjs` → **63 套全部通过、0 失败 0 跳过**。
+* **红线与缓存**：`full_md_books.json` SHA256 `CAC2A631…F957D00F` 未变、614 张 `.webp` 原图与 `src/core/merge.js` 零改动；刷新静态缓存 `layout.css?v=26`。
 
 ### [2026-12-15 02:48] V2.3.15 逻辑词恢复扁平单层圆角底框 + 五类视觉完整统合（WorkBuddy）
 
