@@ -164,12 +164,26 @@
 | **V2.3.17 现代文尾部配套习题彻底截断（`stripModernReadingQuestions`）** | 新增通用现代文尾部题目清洗函数：识别 `6. 下列对小说相关内容的理解与分析，不恰当的一项是（）（3分）` + `A/B/C/D` 选项 + `7. …` 连续区块、`【题目】/【阅读训练】/【思考与练习】` 分隔标记、`一、选择题/二、简答题` 分类标题，从正文末尾完整截断；**安全防误杀**：完整保留 `（节选自《……》，有删改）` 出处，不误删正文内部 `1./2.` 叙事小节号。**双层生效**：录入层（`doc-picker.js` 的 `stripChineseExercises` 收尾 + `chinese-study.js` 的 `createModernEssay`）+ 渲染层（`study-room.js` 左栏渲染前兜底），旧篇目刷新页面即去题无需重录 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.17」 |
 | **V2.3.18 现代文连续录入第 2 篇根治 + 多篇并存验收测试** | 现代文阅读只能录入第 1 篇、录入第 2 篇「进不去」的根因排查与根治：① `createModernEssay` 原 ID 仅 `Math.random().toString(36).slice(2,6)` 4 位随机，新增 `generateUniqueModernEssayId`（8 位随机 + 冲突避让循环）；② `saveModernEssays` 原 `catch{}` 静默吞掉写入失败，改为 `console.error` 上报；③ `upsertModernEssay` 返回类型由数组改为 `{ list, ok, id }` 对象并防御空 id；④ `quick-capture-modal.js` 的 `saveModern` 加 `isSubmitting` 防重复提交锁 + try/catch + `res.ok` 检查 + 失败 toast；⑤ `study-room.js` 两处 `upsertModernEssay` 调用改 `.list`、`renderContent` 加 try/catch 容错白屏 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.18」 |
 | **V2.3.19 现代文精读两级结构 + 标题统一书名号 + 删除整篇补全** | ① 现代文精读改为「目录列表 → 点击进入完整精读室」两级结构（`renderModernLibraryView` + `renderModernDetailView`，新增 `modernSubView` 状态），录入保存后默认停留在列表视图，每篇展示干净标题/出处/母题摘要 +「进入精读 →」+「删除」，详情顶栏提供「← 返回列表」+「删除整篇」；② 新增统一 `formatDisplayTitle` 函数（`chinese-study.js`）：加书名号《》不套双层、`（节选）`只包篇名、自动清除 `·材料一`/`（材料一）` 后缀，同时作用于文言文与现代文新旧数据、列表页与精读室顶栏；③ 根除标题残留底色/边框：`cn-lib-title-btn` 无 `.btn` 类继承原生 button 灰底边框，新增 CSS 重置（`background/border/box-shadow` 全清，悬停仅变色/下划线）；④ 删除整篇按钮统一覆盖现代文列表卡片、现代文精读室顶栏、文言文列表卡片、文言文精读室顶栏，删除后 localStorage 同步清空 + 墓碑防云端回弹 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.19」 |
+| **V2.3.20 同结构照骨对比表骨架兜底提取 + 文言文原文默认无底色 hover 亮色** | ① 修复「同结构照骨对比」表 4 行全 `—`：新增 `extractClassicalSkeleton(entry)` 兜底函数，从 `graph.nodes`/`graph.edges`/`paragraphs[].highlights` 提取破题立靶/核心总论点/中段展开套路/结尾落脚点 4 维（优先读 `boneProfile`/`thesis`/`thread`，为空时兜底），旧篇目无需重录即可填满；对比表表头接入 `formatDisplayTitle` 加书名号；② 文言文原文标注改为「默认无底色 + 悬停/网图节点选中才亮色」：`cn-hl-span` 默认 `background-color: transparent`，hover/`.is-active` 时亮 5 类分类底色（`transition 0.18s`），小标 `cn-hl-badge` 保留深一阶浅彩底不变，`syncLinkedSelectionDom` 联动段落内 `cn-hl-span` 的 `.is-active` 态 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.20」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 12:10] V2.3.20 同结构照骨对比表骨架兜底提取 + 文言文原文默认无底色 hover 亮色（WorkBuddy）
+
+* **背景**：① 文言文「同结构照骨对比（剥离古文直看行文骨架）」表 4 行（破题立靶 / 核心总论点 / 中段展开套路 / 结尾落脚点）对旧篇目全部显示 `—`；② 文言文精读室左栏原文标注文字默认带底色，视觉偏重，需改为默认无底色、悬停/联动选中才亮色。
+
+* **根因与修复**：
+  1. **照骨对比表 4 行全 `—`**：`buildClassicalBoneProfile`（`chinese-study.js`）此前只读落盘 `boneProfile`/`thesis`/`thread` 字段，旧篇目没有这些字段就全部留空。新增 `extractClassicalSkeleton(entry)` 兜底函数：① 破题立靶取 `graph.nodes` 首节点（title+summary）；② 核心总论点优先匹配 `category === 'thesis'` 的高亮句，其次角色含「总论点/中心论点/立论」的节点；③ 中段展开套路取中段节点（剔首尾）+ `graph.edges` 关系词（总分/递进/由事入理/并列/对比等）串接 + 论据/论证标注计数；④ 结尾落脚点取 `category === 'conclusion'` 高亮或角色含「归结/警示/结论」节点或末节点。`buildClassicalBoneProfile` 每维改为「优先读原字段、为空时兜底」。
+  2. **表头书名号**：`buildClassicalBoneProfile` 返回的 `title` 由 `cleanClassicalDisplayTitle` 改为 `formatDisplayTitle(cleanClassicalDisplayTitle(...))`，对比表表头统一显示 `《客说春申君》`。
+  3. **原文默认无底色 + hover/active 亮色**：`chinese-study.css` 的 `.cn-hl-span` 默认 `background-color: transparent; border: none; cursor: pointer; transition: background-color 0.18s ease`，`.cn-hl-span:hover` / `.cn-hl-span.<color>.is-active` 才亮 5 类分类底色（绿 #E8F5EE / 黄 #FEF6DC / 浅蓝 #EAF5FF / 浅紫 #F4EFFB / 粉 #F9EBEE）；小标 `.cn-hl-badge` 保留深一阶浅彩底 + 深黑字 #111827 不变，加 `cursor: pointer`。`study-room.js` 的 `syncLinkedSelectionDom` 新增联动：段落内 `cn-hl-span` 随 `activeParaIndex` 切换 `.is-active`（右侧网图节点点击选中时原文亮起）。
+
+* **测试**：新增 `tests/classical-bone-skeleton-and-hl.test.mjs`（14 项断言），更新 `tests/v25-classical-morandi-palette.test.mjs`（原文高亮断言由「默认带底色」改为「默认透明 + hover/active 亮色」）。`node --test tests/*.test.mjs` → 67 套全绿。
+
+* **红线**：`full_md_books.json` SHA256 未变、614 张原图与 `merge.js` 零改动。缓存版本号：`study-room.js?v=36→37`、`chinese-study.css?v=42→43`。
 
 ### [2026-12-15 11:35] V2.3.19 现代文精读两级结构 + 标题统一书名号 + 删除整篇补全（WorkBuddy）
 

@@ -1107,7 +1107,12 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       const paraBlocks = content.querySelectorAll('[data-testid="cn-para-block"]');
       paraBlocks.forEach((blkEl) => {
         const pNo = Number(blkEl.dataset.paraIndex);
-        blkEl.classList.toggle('is-selected', activeParaIndex > 0 && pNo === activeParaIndex);
+        const on = activeParaIndex > 0 && pNo === activeParaIndex;
+        blkEl.classList.toggle('is-selected', on);
+        // 段落内所有标注原文文字跟随选中态亮起（右侧网图节点点击联动）
+        blkEl.querySelectorAll?.('[data-testid="cn-hl-span"]').forEach((hlEl) => {
+          hlEl.classList.toggle('is-active', on);
+        });
       });
       const graphNodes = content.querySelectorAll('[data-testid="cn-graph-node"], [data-testid="cn-dag-node"]');
       graphNodes.forEach((ndEl) => {

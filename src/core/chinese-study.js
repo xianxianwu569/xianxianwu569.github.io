@@ -1880,23 +1880,108 @@ export function formatDisplayTitle(rawTitle, { clean = true, fallback = '未命�
 }
 
 /**
+ * 从篇目的结构化数据（`graph.nodes` / `graph.edges` / `paragraphs[].highlights`）中
+ * 兜底提取「同结构照骨对比」4 维骨架，确保无需重录旧篇目也能填满对比表。
+ * 仅当 `boneProfile` / `thesis` / `thread` 等原始落盘字段缺失时才启用本兜底；
+ * 每维独立兜底，绝不伪造截首尾句硬拼。
+ */
+export function extractClassicalSkeleton(passage = {}) {
+  const graph = normalizeClassicalGraphV22(
+    passage?.graph || passage?.diagram,
+    inferClassicalStructureModel(passage)?.key || ''
+  );
+  const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
+  const edges = Array.isArray(graph?.edges) ? graph.edges : [];
+
+  // 收集段落级高亮标注（V2.2 paragraphs[].highlights，向下兼容 passage.highlights）
+  const highlights = [];
+  const rawParas = Array.isArray(passage?.paragraphs) ? passage.paragraphs : [];
+  for (const p of rawParas) {
+    if (p && Array.isArray(p.highlights)) {
+      for (const hl of p.highlights) {
+        if (hl && String(hl.quote || '').trim()) highlights.push(hl);
+      }
+    }
+  }
+  if (!highlights.length && Array.isArray(passage?.highlights)) {
+    highlights.push(...passage.highlights.filter((hl) => hl && String(hl.quote || '').trim()));
+  }
+
+  const catOf = (hl) => normalizeClassicalHighlightCategory(hl?.category || hl?.role);
+  const textOf = (hl) => String(hl?.quote || hl?.text || '').trim();
+  const firstHighlightByCat = (cats) => {
+    const hit = highlights.find((hl) => cats.includes(catOf(hl)));
+    return hit ? textOf(hit) : '';
+  };
+
+  // 节点按 paraIndex 升序排序（首节点 / 末节点判定用）
+  const ordered = [...nodes].sort((a, b) => (Number(a.paraIndex) || 0) - (Number(b.paraIndex) || 0));
+  const firstNode = ordered[0];
+  const lastNode = ordered[ordered.length - 1];
+  const nodeText = (n) =>
+    [String(n?.title || '').trim(), String(n?.summary || '').trim()].filter(Boolean).join('：');
+
+  // 4-2 核心总论点：匹配 category === 'thesis' 的高亮句，或角色含「总论点/中心论点/立论」的节点
+  let thesis = firstHighlightByCat(['thesis']);
+  if (!thesis) {
+    const thesisNode = nodes.find((n) => /总论点|中心论点|立论|论点/.test(String(n?.role || '')));
+    if (thesisNode) thesis = nodeText(thesisNode);
+  }
+  if (!thesis && firstNode) thesis = nodeText(firstNode);
+
+  // 4-4 结尾落脚点：category === 'conclusion' 的高亮，或角色含「归结/警示/回应/结论」的节点，或末节点
+  let ending = firstHighlightByCat(['conclusion']);
+  if (!ending) {
+    const endingNode = nodes.find((n) => /归结|警示|回应|结论|讽今/.test(String(n?.role || '')));
+    if (endingNode) ending = nodeText(endingNode);
+  }
+  if (!ending && lastNode && lastNode !== firstNode) ending = nodeText(lastNode);
+
+  // 4-1 破题立靶：首节点（或第 1 段起兴/破题/叙事节点）标题与简述
+  let opening = '';
+  if (firstNode) {
+    opening = nodeText(firstNode);
+  }
+
+  // 4-3 中段展开套路：剔除首尾节点后，结合 edges 关系词 + 论据/论证方法标签串接展开路径
+  let middlePattern = '';
+  const middleNodes = ordered.filter((n) => n !== firstNode && n !== lastNode);
+  const relationWords = edges
+    .map((e) => String(e?.relation || '').trim())
+    .filter((r) => r && /由事入理|总分|并列|对比|递进|因果|破立|层进|推演|分论点/.test(r));
+  const relationHint = relationWords.length ? [...new Set(relationWords)].join(' → ') : '';
+  const evidenceOrMethod = highlights.filter((hl) => ['evidence', 'method', 'subThesis'].includes(catOf(hl))).length;
+  const middleParts = [];
+  if (middleNodes.length) {
+    middleParts.push(middleNodes.map(nodeText).filter(Boolean).join(' → '));
+  }
+  if (relationHint) middleParts.push(`关系：${relationHint}`);
+  if (evidenceOrMethod > 0) middleParts.push(`${evidenceOrMethod} 处论据/论证标注`);
+  middlePattern = middleParts.join('；');
+
+  return { opening, thesis, middlePattern, ending };
+}
+
+/**
  * 读取文言篇目「同结构照骨对比」4 维骨架（破题立靶 / 核心总论点 / 中段展开套路 / 结尾落脚点）：
- * 严格仅读取 AI/免 API/用户已落盘的 `boneProfile` / `thesis` / `thread`，
- * 彻底废除截首尾句硬拼骨架的本地造假逻辑；缺失时诚实留空并标记 `hasData: false`。
+ * 优先读取 AI/免 API/用户已落盘的 `boneProfile` / `thesis` / `thread`；
+ * 缺失时回退到 `extractClassicalSkeleton` 从 `graph` / `highlights` 兜底提取，
+ * 确保旧篇目无需重录也能填满对比表 4 行。
  */
 export function buildClassicalBoneProfile(passage = {}) {
   const model = inferClassicalStructureModel(passage);
   const saved = passage?.boneProfile && typeof passage.boneProfile === 'object' ? passage.boneProfile : {};
-  const opening = String(saved.opening || '').trim();
-  const thesis = String(saved.thesis || passage?.thesis || '').trim();
-  const middlePattern = String(saved.middlePattern || '').trim();
-  const ending = String(saved.ending || '').trim();
+  const fallback = extractClassicalSkeleton(passage);
+  const opening = String(saved.opening || fallback.opening || '').trim();
+  const thesis = String(saved.thesis || passage?.thesis || fallback.thesis || '').trim();
+  const middlePattern = String(saved.middlePattern || fallback.middlePattern || '').trim();
+  const ending = String(saved.ending || fallback.ending || '').trim();
   const thread = String(passage?.thread || passage?.summary || '').trim();
   const hasData = Boolean(opening || thesis || middlePattern || ending);
 
   return {
     passageId: passage.id || '',
-    title: cleanClassicalDisplayTitle(passage.title || '未命名篇目'),
+    title: formatDisplayTitle(cleanClassicalDisplayTitle(passage.title || '未命名篇目')),
     model,
     hasData,
     opening,

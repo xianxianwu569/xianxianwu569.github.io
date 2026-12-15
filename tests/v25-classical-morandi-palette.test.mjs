@@ -49,7 +49,7 @@ function lacks(sel, decl) {
   assert.ok(!body.includes(decl), `${sel} 不应包含 ${decl}`);
 }
 
-// ── [1] 五类高亮底色（V2.3.15 五类完整统合：逻辑词 = 莫兰迪柔粉）+ 无边框 ──
+// ── [1] 五类高亮默认透明、hover/active 才亮色（V2.3.15 五类完整统合：逻辑词 = 莫兰迪柔粉）+ 无边框 ──
 const LOGIC_BG = '#F9EBEE';
 const LOGIC_BADGE_BG = '#ECCCD3';
 const LOGIC_DOT = '#B57884';
@@ -61,14 +61,22 @@ const SPAN_COLORS = {
   '.cn-hl-span.cn-hl-blue': LOGIC_BG, // 莫兰迪柔粉 · 逻辑词
 };
 
+test('原文标注默认透明无底色（background-color: transparent）', () => {
+  has('.cn-hl-span', 'background-color: transparent');
+});
+
 for (const [sel, bg] of Object.entries(SPAN_COLORS)) {
-  test(`原文高亮 ${sel} 底色为 ${bg}`, () => has(sel, `background: ${bg}`));
+  test(`原文高亮 ${sel} hover/active 亮起 ${bg}`, () => has(sel, `background-color: ${bg}`));
 }
 
-test('逻辑词原文高亮为扁平单层纯底色（无边框/阴影/加粗/字色覆盖，与其他四类同构）', () => {
-  const body = blockOf('.cn-hl-span.cn-hl-blue');
-  const decls = body.split(';').map((s) => s.trim()).filter(Boolean);
-  assert.deepEqual(decls, ['background: #F9EBEE'], `逻辑词高亮应仅声明底色（实际：${decls.join('; ')}）`);
+test('原文高亮 hover/active 平滑亮起（transition background-color 0.18s）', () => {
+  has('.cn-hl-span', 'transition: background-color 0.18s ease');
+  assert.ok(css.includes('.cn-hl-span:hover'), '缺少 .cn-hl-span:hover 亮色钩子');
+  assert.ok(css.includes('.cn-hl-span.is-active'), '缺少 .cn-hl-span.is-active 亮色钩子');
+});
+
+test('原文标注悬停为可点击指针（cursor: pointer）', () => {
+  has('.cn-hl-span', 'cursor: pointer');
 });
 
 test('五类原文高亮一律无硬边框（border: none）', () => {
@@ -207,8 +215,8 @@ test('选中态由 activeParaIndex 驱动（双向聚焦未被删除）', () => 
 });
 
 // ── 缓存版本号 ──
-test('index.html 引用 chinese-study.css?v=42', () => {
-  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=42'));
+test('index.html 引用 chinese-study.css?v=43', () => {
+  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=43'));
 });
 
 // ── 红线 ──
