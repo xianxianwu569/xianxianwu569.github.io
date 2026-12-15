@@ -17,7 +17,7 @@
     "examOrigin"
   ],
   "_meta": {
-    "generatedAt": "2026-12-15T12:22:56.905Z",
+    "generatedAt": "2026-12-15T12:52:58.904Z",
     "dictionaryVersion": "v2.0",
     "upgradedCount": 687
   },
@@ -1422,7 +1422,7 @@
       ],
       "pitfalls": [
         "把物块速度减为零误当成与小车相对静止",
-        "求物块对地位移时直接用小车轮位移",
+        "求物块对地位移时直接用相对位移或小车位移",
         "忽略小车受恒力F导致系统动量不守恒"
       ],
       "triggerSignals": [
@@ -2017,7 +2017,7 @@
       "topicDomain": "动量与能量过程",
       "leadModel": "单摆",
       "supportModels": [
-        "关联速度",
+        "相对运动",
         "临界条件",
         "功能关系"
       ],
@@ -2136,12 +2136,12 @@
         "求压缩量与返回过程摩擦力做功时漏乘两段路程"
       ],
       "triggerSignals": [
-        "滑块A滑行l1后与弹簧相连的等质量B碰撞粘连",
+        "滑块A滑行l1后与弹簧相连的等质量B碰撞后紧贴但不粘连",
         "弹簧最大形变l2且最后A恰好返回P停止",
         "两滑块与导轨间动摩擦因数均为μ"
       ],
       "difficulty": 4,
-      "skeleton": "滑块A从P以初速v滑行l1后与等质量B碰撞粘连，压缩弹簧最大l2后返回且A恰好回到P停止，求初速度v。"
+      "skeleton": "滑块A从P以初速v滑行l1后与等质量B碰撞后紧贴共速但不粘连，压缩弹簧最大l2后在原长处分离，A恰好回到P停止，求初速度v。"
     },
     "PHY-phy_jingdian_mingti-Q175": {
       "topicDomain": "动量与能量过程",
@@ -4279,8 +4279,8 @@
       "skeleton": "取t内过风车空气柱m=ρvSt，由P=½ρSv³·20%代入d=10m得发电功率约5e4W。"
     },
     "PHY-phy_jingdian_mingti-Q248": {
-      "topicDomain": "热学与几何光学",
-      "leadModel": "气体与热学",
+      "topicDomain": "抛体与圆周运动",
+      "leadModel": "天体与卫星",
       "supportModels": [
         "功能关系"
       ],
@@ -4306,7 +4306,7 @@
         "导出散失能量E'公式并算出数值"
       ],
       "difficulty": 4,
-      "skeleton": "由近圆轨道Ek=½Mg(R+h)加势能Mgh得初机械能，扣除销毁、残片升温动能等项后求散失能E'。"
+      "skeleton": "由近圆轨道动能½MgR²/(R+h)加引力势能MgRh/(R+h)得初机械能，扣除销毁、残片升温动能等项后求散失能E'。"
     },
     "PHY-phy_jingdian_mingti-Q249": {
       "topicDomain": "静电场与电路",
@@ -4889,8 +4889,8 @@
       "skeleton": "匀速油滴由qU/d=m1g得q=m1gd/U；加速油滴由d=½at²及m2g±QU/d=m2a求电荷量。"
     },
     "PHY-phy_jingdian_mingti-Q273": {
-      "topicDomain": "带电粒子与场",
-      "leadModel": "带电粒子在电场偏转",
+      "topicDomain": "静电场与电路",
+      "leadModel": "静电场与电势",
       "supportModels": [
         "功能关系",
         "临界条件"
@@ -13346,7 +13346,7 @@
         "求改拔销钉M瞬间可能的加速度"
       ],
       "difficulty": 4,
-      "skeleton": "初态两弹簧与重力平衡；拔N与拔M两式相加得a1+a2=g，由|a1|=12得a2=−2或22m/s²，选BC。"
+      "skeleton": "初态两弹簧与重力平衡；取向下为正，拔N与拔M两式相加得a1+a2=g，由|a1|=12得a2=−2或22m/s²，选BC。"
     },
     "PHY-phy_jingdian_mingti-Q051": {
       "topicDomain": "抛体与圆周运动",
@@ -15002,7 +15002,7 @@
     },
     "MATH-math_sxyl_daoshu-P010-T1-Q03-011": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "数形结合",
         "放缩尺度控制"
@@ -15060,14 +15060,15 @@
     },
     "MATH-math_sxyl_daoshu-P011-T1-Q05-013": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "换元与构造",
         "放缩尺度控制"
       ],
       "tools": [
         "求导求切线",
-        "积分比较"
+        "二阶导判增减",
+        "作差构造函数"
       ],
       "knowledgePoints": [
         "f(0)=0，f′(x)=eˣ[ln(1+x)+1/(1+x)]，f′(0)=1得切线y=x",
@@ -15085,18 +15086,19 @@
         "证明s,t>0时f(s+t)>f(s)+f(t)"
       ],
       "difficulty": 4,
-      "skeleton": "f(0)=0、f′(0)=1得y=x；g=f′且g′>0故f′增；由∫ₛ^{s+t}f′>∫₀ᵗf′得f(s+t)−f(s)>f(t)。"
+      "skeleton": "f(0)=0、f′(0)=1得切线y=x；g=f′且g′>0故f′递增；固定t构造F(s)=f(s+t)−f(s)−f(t)，由F′>0得F(s)>F(0)=0。"
     },
     "MATH-math_sxyl_daoshu-P012-T1-Q06-014": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "换元与构造",
         "放缩尺度控制"
       ],
       "tools": [
         "极值条件",
-        "积分比较"
+        "二阶导判增减",
+        "作差构造函数"
       ],
       "knowledgePoints": [
         "f′(x)=a[ln(ax+1)+1]，极值点满足ln(ax₀+1)=−1",
@@ -15111,10 +15113,10 @@
       "triggerSignals": [
         "f(x)=(ax+1)ln(ax+1)在x=(1−c)/c取极值",
         "a≠0，证明m,n>0时f(m+n)>f(m)+f(n)",
-        "含复合对数函数的超可加证明"
+        "双变量函数值不等式f(m+n)>f(m)+f(n)固定一变元构造"
       ],
       "difficulty": 4,
-      "skeleton": "由极值点得ln(ax₀+1)=−1，f′单调递增；比较∫ₘ^{m+n}f′>∫₀ⁿf′，得f(m+n)−f(m)>f(n)。"
+      "skeleton": "由极值点得ln(ax₀+1)=−1，f′在(0,+∞)单调递增；固定n构造F(m)=f(m+n)−f(m)−f(n)，由F′>0得F(m)>F(0)=0。"
     },
     "MATH-math_sxyl_daoshu-P012-T2-Q01-015": {
       "topicDomain": "导数与不等式",
@@ -15147,7 +15149,7 @@
     },
     "MATH-math_sxyl_daoshu-P013-T2-Q01-016": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数含参分类讨论",
       "supportModels": [
         "分类讨论",
         "换元与构造"
@@ -15176,7 +15178,7 @@
     },
     "MATH-math_sxyl_daoshu-P013-T2-Q02-017": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "换元与构造",
         "放缩尺度控制"
@@ -15205,7 +15207,7 @@
     },
     "MATH-math_sxyl_daoshu-P014-T2-Q03-018": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数含参分类讨论",
       "supportModels": [
         "放缩尺度控制",
         "分类讨论"
@@ -15234,7 +15236,7 @@
     },
     "MATH-math_sxyl_daoshu-P015-T2-Q04-019": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "分类讨论",
         "换元与构造"
@@ -15251,7 +15253,7 @@
       "pitfalls": [
         "倾斜角为钝角等价于斜率小于零",
         "f′(1/m)计算漏掉m与1/x项",
-        "第三问超可加性直接套数值特例"
+        "第三问证明f(x₁+x₂)>f(x₁)+f(x₂)时直接代特殊值代替一般证明"
       ],
       "triggerSignals": [
         "f(x)=me^{mx−1}−lnx且m>0",
@@ -15379,7 +15381,7 @@
     },
     "MATH-math_sxyl_daoshu-P019-T1-Q05-024": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "分类讨论",
         "放缩尺度控制"
@@ -15455,7 +15457,7 @@
       "pitfalls": [
         "切线过点公式符号写成f(1/2)+½f′",
         "忽略b≥a这一前提",
-        "分离后把上确界当成最小值"
+        "分离后x→0⁺时右式仅无限趋近−2而取不到，误当成可取到的最大值"
       ],
       "triggerSignals": [
         "f(x)=e²ˣ+ax²+bx，x=1/2处切线过(0,1/2)",
@@ -15463,7 +15465,7 @@
         "x≥0时f(x)≥2x³+1求b范围"
       ],
       "difficulty": 4,
-      "skeleton": "f(½)−½f′(½)=½得a=−2；b≥−2，f′最小b+2≥0，f递增；分离b≥[2x³+2x²+1−e²ˣ]/x，上确界−2。"
+      "skeleton": "f(½)−½f′(½)=½得a=−2；b≥−2时f′最小b+2≥0，f递增；分离b≥[2x³+2x²+1−e²ˣ]/x，x→0⁺时右式趋近−2，故b≥−2。"
     },
     "MATH-math_sxyl_daoshu-P023-T1-Q01-027": {
       "topicDomain": "函数基本性质",
@@ -15643,7 +15645,7 @@
     },
     "MATH-math_sxyl_daoshu-P027-T2-Q01-033": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "恒成立转化",
         "换元与构造"
@@ -15902,7 +15904,7 @@
         "x>0时f(x)<−1求a范围"
       ],
       "difficulty": 4,
-      "skeleton": "a=1时f=(x−1)eˣ，f′=xeˣ，减(−∞,0)增(0,∞)；分离a<ln[(eˣ−1)/x]/x，x→0⁺极限½为下确界，a≤½。"
+      "skeleton": "a=1时f=(x−1)eˣ，f′=xeˣ，减(−∞,0)增(0,∞)；分离a<ln[(eˣ−1)/x]/x，x→0⁺时右式趋近½，故a≤½。"
     },
     "MATH-math_sxyl_daoshu-P035-T2-Q05-042": {
       "topicDomain": "导数与不等式",
@@ -15992,7 +15994,7 @@
         "f(x)≥xcosx求a范围"
       ],
       "difficulty": 4,
-      "skeleton": "增需a≤−2；1≤a≤√3时M=√(4−a²)−aarccos(a/2)，代端点求范围；a≤2sinx/x−cosx，下确界1。"
+      "skeleton": "增需a≤−2；1≤a≤√3时M=√(4−a²)−aarccos(a/2)，代端点求范围；分离a≤2sinx/x−cosx，x→0⁺时右式趋近1，故a≤1。"
     },
     "MATH-math_sxyl_daoshu-P038-T2-Q08-045": {
       "topicDomain": "函数基本性质",
@@ -16003,7 +16005,7 @@
       ],
       "tools": [
         "导数判单调",
-        "泰勒一次项比较"
+        "端点求导比较一次项"
       ],
       "knowledgePoints": [
         "f′(x)=x−sinx，x<0为负、x>0为正，最小值f(0)=1",
@@ -16072,7 +16074,7 @@
       "pitfalls": [
         "切线过点公式符号写成f(1/2)+½f′",
         "忽略b≥a这一前提",
-        "分离后把上确界当成最小值"
+        "分离后x→0⁺时右式仅无限趋近−2而取不到，误当成可取到的最大值"
       ],
       "triggerSignals": [
         "f(x)=e²ˣ+ax²+bx，x=1/2处切线过(0,1/2)",
@@ -16080,7 +16082,7 @@
         "x≥0时f(x)≥2x³+1求b范围"
       ],
       "difficulty": 4,
-      "skeleton": "f(½)−½f′(½)=½得a=−2；b≥−2，f′最小b+2≥0，f递增；分离b≥[2x³+2x²+1−e²ˣ]/x，上确界−2。"
+      "skeleton": "f(½)−½f′(½)=½得a=−2；b≥−2时f′最小b+2≥0，f递增；分离b≥[2x³+2x²+1−e²ˣ]/x，x→0⁺时右式趋近−2，故b≥−2。"
     },
     "MATH-math_sxyl_daoshu-P041-T2-Q11-048": {
       "topicDomain": "导数与不等式",
@@ -16237,7 +16239,7 @@
         "放缩尺度控制"
       ],
       "tools": [
-        "端点心去必要条件",
+        "端点先求必要条件",
         "切线放缩验证"
       ],
       "knowledgePoints": [
@@ -16402,7 +16404,7 @@
         "求λ范围，选项含1/e、1/(2e)、2e、e"
       ],
       "difficulty": 4,
-      "skeleton": "同构令v=2λ，原式化为ve^{veʷ}≥w；w≤0成立，w>0时由eᵗ≥t+1放缩需v≥1/e，w=1取等，故λ≥1/(2e)，选B。"
+      "skeleton": "同构变形为2λx·e^{2λx}≥xlnx=e^{lnx}lnx，单调性得2λx≥lnx，即2λ≥lnx/x（最大1/e），故λ≥1/(2e)，选B。"
     },
     "MATH-math_sxyl_daoshu-P050-T2-Q02-060": {
       "topicDomain": "函数基本性质",
@@ -16551,7 +16553,7 @@
         "选项含1/e、1/e²"
       ],
       "difficulty": 4,
-      "skeleton": "由x₂eˣ¹=t与y lny=t（y=1/x₂）同构得x₂=e^{−x₁}，比值化为t/eᵗ，在t=1取最大1/e。"
+      "skeleton": "由x₁eˣ¹=t与y lny=t（y=1/x₂）同构得x₂=e^{−x₁}，比值化为t/eᵗ，在t=1取最大1/e。"
     },
     "MATH-math_sxyl_daoshu-P052-T2-Q07-065": {
       "topicDomain": "导数与不等式",
@@ -18051,7 +18053,7 @@
     },
     "MATH-math_sxyl_daoshu-P084-T3-Q02-119": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "分类讨论",
         "韦达定理与判别式"
@@ -18081,7 +18083,7 @@
     },
     "MATH-math_sxyl_daoshu-P084-T3-Q03-120": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "分类讨论",
         "换元与构造"
@@ -18111,7 +18113,7 @@
     },
     "MATH-math_sxyl_daoshu-P085-T3-Q04-121": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "分类讨论",
         "换元与构造"
@@ -18141,7 +18143,7 @@
     },
     "MATH-math_sxyl_daoshu-P086-T3-Q05-122": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "分类讨论",
         "换元与构造"
@@ -18429,7 +18431,7 @@
     },
     "MATH-math_sxyl_daoshu-P089-T3-Q01-137": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "韦达定理与判别式",
         "换元与构造"
@@ -18460,7 +18462,7 @@
     },
     "MATH-math_sxyl_daoshu-P090-T3-Q02-138": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "参数分离",
         "韦达定理与判别式"
@@ -18491,7 +18493,7 @@
     },
     "MATH-math_sxyl_daoshu-P091-T3-Q03-139": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -18521,7 +18523,7 @@
     },
     "MATH-math_sxyl_daoshu-P092-T3-Q04-140": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "分类讨论",
         "参数分离"
@@ -18699,8 +18701,8 @@
       "skeleton": "a=e+1时f′(1)=0且f″>0，减(1/2,1)增(1,∞)；存在性分离得a≥e+1；两零点由2x₁≤x₂比值换元求倒数和范围。"
     },
     "MATH-math_sxyl_daoshu-P100-T4-Q04-146": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -18729,8 +18731,8 @@
       "skeleton": "a≤0递增，a>0时x=ln(a/2)取最小，两零点需a>2e；g′=eˣ−a/2−2x两根x₁<x₂，证e^{x₁}+e^{x₂}>4。"
     },
     "MATH-math_sxyl_daoshu-P101-T4-Q05-147": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -18756,7 +18758,7 @@
         "两零点证3e^{x₁}+e^{x₂}>3a"
       ],
       "difficulty": 4,
-      "skeleton": "a=−1时f(0)=−2、f′(0)=2；分离a≤(eˣ−x²/2−1)/x下确界1得a≤1；两零点证3e^{x₁}+e^{x₂}>3a。"
+      "skeleton": "a=−1时f(0)=−2、f′(0)=2；分离a≤(eˣ−x²/2−1)/x，当x→0⁺时右式趋近1，得a≤1；两零点证3e^{x₁}+e^{x₂}>3a。"
     },
     "MATH-math_sxyl_daoshu-P104-T5-Q01-151": {
       "topicDomain": "函数基本性质",
@@ -18907,8 +18909,8 @@
       "skeleton": "把左右两侧已证的单侧边界不等式同向相加，附属常数抵消后合成目标式。"
     },
     "MATH-math_sxyl_daoshu-P106-T5-Q01-155": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -18938,10 +18940,10 @@
       "skeleton": "g=2xlnx−3x−m，m=0时切线y=x−2e；两极值点需m>−2√e；借单侧边界证明x₂−x₁<m+2e。"
     },
     "MATH-math_sxyl_daoshu-P107-T5-Q02-156": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
-        "数形结合",
+        "放缩尺度控制",
         "换元与构造"
       ],
       "tools": [
@@ -18969,8 +18971,8 @@
       "skeleton": "l₁:y=e(x−1)/(e−1)，l₂:y=3x−e²；证−x−1/e²≤xlnx≤−x(0<x≤1/e)；相加得x₂−x₁>a+1。"
     },
     "MATH-math_sxyl_daoshu-P108-T5-Q03-157": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -18999,8 +19001,8 @@
       "skeleton": "f′=(x−a)/x；g=x+eˣ/x−lnx−2a，g′=(x−1)(x+eˣ)/x²，两零点需a>(1+e)/2，放缩证差上界。"
     },
     "MATH-math_sxyl_daoshu-P109-T5-Q04-158": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -19029,11 +19031,11 @@
       "skeleton": "f′=[a−(a+1)x]/eˣ；f≤1在x=0取等得a=0；g=eˣ−x²−(a+1)x−1，g′零点x₁<x₂，证x₂−x₁<2a+1。"
     },
     "MATH-math_sxyl_daoshu-P110-T5-Q05-159": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
-        "数形结合",
-        "换元与构造"
+        "放缩尺度控制",
+        "数形结合"
       ],
       "tools": [
         "切线方程",
@@ -19048,7 +19050,7 @@
       "pitfalls": [
         "x^{3/2}在x=1/4处取值算成1/4",
         "切线斜率符号漏负号",
-        "两根x₁<x₂与f单调减增区间关系弄反"
+        "两根x₁<x₂与f先减后增的区间对应关系弄反"
       ],
       "triggerSignals": [
         "浙江丽水f=eˣ/√x",
@@ -19056,11 +19058,11 @@
         "f(x₁)=f(x₂)=k证|x₁−x₂|≤(e^{−1/4}/2+2/e)k−9/4"
       ],
       "difficulty": 5,
-      "skeleton": "f′=eˣ(x−1/2)/x^{3/2}；f在x=1/2取最小√(2e)；由f(x)≥(e/2)x+e/2与单侧边界证|x₁−x₂|上界。"
+      "skeleton": "f′=eˣ(x−1/2)/x^{3/2}在x=1/2取最小√(2e)；用切线与端点线性下界夹逼两根，证得|x₁−x₂|上界。"
     },
     "MATH-math_sxyl_daoshu-P111-T5-Q06-160": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "数形结合",
         "分类讨论"
@@ -19349,7 +19351,7 @@
       ],
       "triggerSignals": [
         "第一问证f≥0用cosx≥1−x²/2放缩为二次式(a−1/2)x²",
-        "第二问逐项把cos(1/k)放大成1−1/(2k²)再相加",
+        "第二问逐项把cos(1/k)缩小成1−1/(2k²)再相加",
         "后面Σ1/k²这一截要放大成2/3，才能凑出常数−4/3"
       ],
       "difficulty": 4,
@@ -19357,10 +19359,10 @@
     },
     "MATH-math_sxyl_daoshu-P122-T1-Q06-170": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
-        "参数分离",
-        "放缩尺度控制"
+        "放缩尺度控制",
+        "参数分离"
       ],
       "tools": [
         "切线条件",
@@ -20070,8 +20072,8 @@
       "skeleton": "设切点由a x₁^{a−1}=e^{x₂}及截距相等消元得lnx₁−x₁/a=(lna−1)/(1−a)，两解需a<1或a>e，选A。"
     },
     "MATH-math_sxyl_daoshu-P137-T1-Q01-195": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "换元与构造",
         "数形结合"
@@ -20100,8 +20102,8 @@
       "skeleton": "eˣ=ax，令t=x₂/x₁∈(1,2]，x₁=lnt/(t−1)，x₁+2x₂=(1+2t)lnt/(t−1)在t=2取最大5ln2。"
     },
     "MATH-math_sxyl_daoshu-P138-T1-Q02-198": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "参数分离",
         "数形结合"
@@ -20250,8 +20252,8 @@
       "skeleton": "同除lnx₁lnx₂得F=f(x)−x/lnx递减且F(e)=0；将qf(e^{a/2})>2e^{a/2}用F单调性解a范围。"
     },
     "MATH-math_sxyl_daoshu-P140-T1-Q05-203": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数同构与指对放缩",
       "supportModels": [
         "换元与构造",
         "放缩尺度控制"
@@ -20370,7 +20372,7 @@
     },
     "MATH-math_sxyl_daoshu-P141-T1-Q09-207": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数同构与指对放缩",
       "supportModels": [
         "换元与构造",
         "数形结合"
@@ -20549,8 +20551,8 @@
       "skeleton": "恒成立临界相切取b=eᵗ(1−t)、a=eᵗ；(b−2)/a=1−t−2e^{−t}求导得t=ln2取最大−ln2。"
     },
     "MATH-math_sxyl_daoshu-P143-T1-Q06-213": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "参数分离",
         "恒成立转化"
@@ -20579,8 +20581,8 @@
       "skeleton": "lnx≥(a−e)x+2b需a>e，2b≤−ln(a−e)−1；2b/a≤−[ln(a−e)+1]/a，u=a−e求导u=e，极值−1/e。"
     },
     "MATH-math_sxyl_daoshu-P144-T1-Q07-214": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -20609,8 +20611,8 @@
       "skeleton": "f≤0需a>e，h最大−ln(a−e)−1得2b≥该值；b/a≥[−ln(a−e)−1]/(2a)，令u=a−e，u=e最小−1/(2e)。"
     },
     "MATH-math_sxyl_daoshu-P144-T1-Q08-215": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -20639,8 +20641,8 @@
       "skeleton": "x+1−n≥(m+3)lnx，k=m+3>0；φ=x−klnx在x=k最小，得(n−3)/k≤1−lnk−2/k，k=2最大−ln2，选B。"
     },
     "MATH-math_sxyl_daoshu-P144-T1-Q10-216": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "参数分离",
         "换元与构造"
