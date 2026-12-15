@@ -2571,6 +2571,7 @@ export function openQuickCaptureModal({
     let annotations = [];
     let parsedTheme = null;
     let parsedEmotionSpectrum = null;
+    let isSubmitting = false; // 防双击/重复提交锁：保存完成前拦截二次点击
 
     const titleInput = h('input', {
       type: 'text',
@@ -2740,24 +2741,34 @@ export function openQuickCaptureModal({
     });
 
     const saveModern = () => {
+      if (isSubmitting) return; // 防重复提交
       const text = rawTextarea.value.trim();
       if (!text) {
         toast('请先粘贴或选取现代文正文', 'err');
         return;
       }
-      const essay = createModernEssay({
-        title: titleInput.value.trim(),
-        source: sourceInput.value.trim(),
-        rawText: text,
-        annotations,
-        theme: parsedTheme,
-        emotionSpectrum: parsedEmotionSpectrum,
-      });
-      upsertModernEssay(essay);
-      bus.emit('ledger:changed');
-      toast(`已存入现代文《${essay.title}》（保留 ${essay.paragraphs.length} 段）`, 'ok');
-      close();
-      location.hash = `#/read/study?layer=modern&essayId=${encodeURIComponent(essay.id)}`;
+      isSubmitting = true;
+      try {
+        const essay = createModernEssay({
+          title: titleInput.value.trim(),
+          source: sourceInput.value.trim(),
+          rawText: text,
+          annotations,
+          theme: parsedTheme,
+          emotionSpectrum: parsedEmotionSpectrum,
+        });
+        const res = upsertModernEssay(essay);
+        if (!res.ok) {
+          throw new Error('本地存储写入失败（可能超出浏览器配额），请清理后重试');
+        }
+        bus.emit('ledger:changed');
+        toast(`已存入现代文《${essay.title}》（保留 ${essay.paragraphs.length} 段）`, 'ok');
+        close();
+        location.hash = `#/read/study?layer=modern&essayId=${encodeURIComponent(essay.id)}`;
+      } catch (err) {
+        toast(`保存失败：${err?.message || err}`, 'err', 4200);
+        isSubmitting = false; // 保存失败放开锁，允许用户修正后重试
+      }
     };
 
     const sourceTabs = createSourceTabs(() => renderSourceArea());

@@ -65,7 +65,7 @@ import {
   parseModernScreenJson,
   stripModernReadingQuestions,
 } from '../../core/chinese-study.js';
-import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=35';
+import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=36';
 import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
@@ -1395,7 +1395,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
               source: `${bk.bookName} 第${(res.printedPages || []).join('-')}页`,
               rawText: res.text,
             });
-            modernEssays = upsertModernEssay(created);
+            modernEssays = upsertModernEssay(created).list;
             selectedEssayId = created.id;
             close();
             toast(`已载入《${created.title}》（${created.paragraphs.length} 段）`, 'ok');
@@ -1461,7 +1461,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     }
 
     const saveEssayAndRender = (nextEssay) => {
-      modernEssays = upsertModernEssay({ ...nextEssay, updatedAt: Date.now() });
+      modernEssays = upsertModernEssay({ ...nextEssay, updatedAt: Date.now() }).list;
       renderModernView();
     };
 
@@ -2278,14 +2278,20 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
 
   async function renderContent() {
     if (disposed) return;
-    if (layer === 'modern') {
-      renderModernView();
-    } else if (layer === 'compare') {
-      await renderClassicalCompareView();
-    } else if (classicalSubView === 'detail') {
-      await renderClassicalDetailView();
-    } else {
-      await renderClassicalLibraryView();
+    try {
+      if (layer === 'modern') {
+        renderModernView();
+      } else if (layer === 'compare') {
+        await renderClassicalCompareView();
+      } else if (classicalSubView === 'detail') {
+        await renderClassicalDetailView();
+      } else {
+        await renderClassicalLibraryView();
+      }
+    } catch (err) {
+      // 进入精读/列表渲染异常时给出明确提示而非静默白屏
+      console.error('[study-room render]', err);
+      toast(`精读室渲染出错：${err?.message || err}`, 'err', 5000);
     }
   }
 

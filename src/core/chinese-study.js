@@ -1244,6 +1244,24 @@ export function loadModernEssays(storage) {
   }
 }
 
+/**
+ * 生成全局唯一现代文篇目 ID（严禁多篇共用同一 ID 导致互相覆盖）。
+ * - 时间戳 base36 + 8 位随机 base36 串（比 `dom.js: uid()` 的 5 位熵更高）；
+ * - 随机串若因 Math.random 返回极小值而偏短，用 `padEnd` 补齐，杜绝空串；
+ * - 兜底：若传入 `now` 与现有篇目冲突（测试/快速连续录入同毫秒），追加递增计数器直至不冲突。
+ */
+export function generateUniqueModernEssayId(now = Date.now(), existing = null) {
+  const list = existing || loadModernEssays();
+  const existingIds = new Set((Array.isArray(list) ? list : []).map((e) => e && e.id).filter(Boolean));
+  let seq = 0;
+  for (;;) {
+    const rand = Math.random().toString(36).slice(2, 14).padEnd(8, '0');
+    const id = `modern-${now.toString(36)}-${seq > 0 ? `${seq.toString(36)}${rand}` : rand}`;
+    if (!existingIds.has(id)) return id;
+    seq += 1;
+  }
+}
+
 export function saveModernEssays(essays, storage, { silent = false } = {}) {
   const store = resolveStorage(storage);
   if (!store) return false;
@@ -1254,7 +1272,9 @@ export function saveModernEssays(essays, storage, { silent = false } = {}) {
       bus.emit('db:changed', { storeName: 'modernEssays' });
     }
     return true;
-  } catch {
+  } catch (err) {
+    // 配额/序列化失败必须显式上报，严禁静默吞掉导致「第 2 篇存不进去却无提示」
+    console.error('[modernEssays] 保存失败', err);
     return false;
   }
 }
@@ -1393,7 +1413,7 @@ export function createModernEssay(
     });
 
   return {
-    id: `modern-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    id: generateUniqueModernEssayId(now),
     title: cleanTitle,
     source: String(source || '').trim() || '现代文精读',
     rawText: paragraphs.join('\n\n'),
@@ -1479,11 +1499,12 @@ export function summarizeModernReadingFaults(essays = []) {
 }
 
 export function upsertModernEssay(essay, storage) {
+  if (!essay || !essay.id) return loadModernEssays(storage);
   const list = loadModernEssays(storage);
   const idx = list.findIndex((e) => e.id === essay.id);
   const next = idx >= 0 ? list.map((e, i) => (i === idx ? essay : e)) : [essay, ...list];
-  saveModernEssays(next, storage);
-  return next;
+  const ok = saveModernEssays(next, storage);
+  return { list: next, ok, id: essay.id };
 }
 
 /**

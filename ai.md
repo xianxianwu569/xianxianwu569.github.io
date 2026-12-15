@@ -162,12 +162,30 @@
 | **V2.3.15 逻辑词恢复扁平单层圆角底框 + 五类视觉完整统合（逻辑词莫兰迪柔粉）** | 逻辑词（`logicWord`）与其余四类完全同构（仅纯底色、无边框/阴影/嵌套框）：原文 `#F9EBEE` 底、行内小标 `#ECCCD3` 底 + 深黑字 `#111827`、顶部图例圆点 `#B57884`；五类色值完整统合（绿 `#E8F5EE`/`#BCE3CE`/`#268058`、黄 `#FEF6DC`/`#F8DF96`/`#C98A16`、浅蓝 `#EAF5FF`/`#BEE0FA`/`#3E8BC7`、浅紫 `#F4EFFB`/`#DDD1F3`/`#795BB0`）；行高 2.15 与选中态不变 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.15」 |
 | **V2.3.16 修复录入台页码/教材 + 题号同行「题号竖排挤扁 + 下拉溢出卡片」** | 根因：`.qc-workbench-modal .field{width:100%}`（0,2,0）压过 `.qc-doc-page-field`，页码列占满整行把题号列挤成 0 宽；行容器 `flex-wrap:nowrap` 无法折行。修复：行容器改 `flex-wrap:wrap; box-sizing:border-box; width:100%`；高权重覆盖行内字段 `width:auto` + 题号列 `flex:1 1 160px; min-width:120px`；书目/教材下拉 `min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis`；题号/页码标签 `white-space:nowrap; flex-shrink:0`；题号下拉 `min-width:88px; max-width:100%` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.16」 |
 | **V2.3.17 现代文尾部配套习题彻底截断（`stripModernReadingQuestions`）** | 新增通用现代文尾部题目清洗函数：识别 `6. 下列对小说相关内容的理解与分析，不恰当的一项是（）（3分）` + `A/B/C/D` 选项 + `7. …` 连续区块、`【题目】/【阅读训练】/【思考与练习】` 分隔标记、`一、选择题/二、简答题` 分类标题，从正文末尾完整截断；**安全防误杀**：完整保留 `（节选自《……》，有删改）` 出处，不误删正文内部 `1./2.` 叙事小节号。**双层生效**：录入层（`doc-picker.js` 的 `stripChineseExercises` 收尾 + `chinese-study.js` 的 `createModernEssay`）+ 渲染层（`study-room.js` 左栏渲染前兜底），旧篇目刷新页面即去题无需重录 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.17」 |
+| **V2.3.18 现代文连续录入第 2 篇根治 + 多篇并存验收测试** | 现代文阅读只能录入第 1 篇、录入第 2 篇「进不去」的根因排查与根治：① `createModernEssay` 原 ID 仅 `Math.random().toString(36).slice(2,6)` 4 位随机，新增 `generateUniqueModernEssayId`（8 位随机 + 冲突避让循环）；② `saveModernEssays` 原 `catch{}` 静默吞掉写入失败，改为 `console.error` 上报；③ `upsertModernEssay` 返回类型由数组改为 `{ list, ok, id }` 对象并防御空 id；④ `quick-capture-modal.js` 的 `saveModern` 加 `isSubmitting` 防重复提交锁 + try/catch + `res.ok` 检查 + 失败 toast；⑤ `study-room.js` 两处 `upsertModernEssay` 调用改 `.list`、`renderContent` 加 try/catch 容错白屏 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.18」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 03:20] V2.3.18 现代文连续录入第 2 篇根治 + 多篇并存验收测试（WorkBuddy）
+
+* **背景**：用户反馈现代文阅读只能录入第 1 篇，录入第 2 篇时「进不去」（点「+ 录入」无响应 / 提交后列表不新增或覆盖第 1 篇 / 点第 2 篇「进入精读」报错）。
+* **根因定位（文件名 + 出错逻辑）**：
+  * ① **ID 熵不足**（`src/core/chinese-study.js` `createModernEssay`）：原 `Math.random().toString(36).slice(2,6)` 仅 4 位随机、极小随机数还会产出短串，两篇同毫秒或撞串时 ID 冲突导致第 2 篇覆盖第 1 篇。
+  * ② **写入失败静默吞掉**（`src/core/chinese-study.js` `saveModernEssays`）：原 `catch {}` 直接返回 `false`，上层 `upsertModernEssay` 不检查返回值，第 2 篇存不进去却无任何提示。
+  * ③ **返回类型语义不明**（`upsertModernEssay`）：原返回数组，调用方无法感知写入成败。
+  * ④ **入口无防重复提交锁**（`src/components/quick-capture-modal.js` `saveModern`）：双击「存入」可能重复提交或静默失败，且无 try/catch，异常时弹窗卡死。
+  * ⑤ **精读室渲染无容错**（`src/views/read/study-room.js` `renderContent`）：渲染异常直接白屏，用户误判为「进不去」。
+* **修复**：
+  * ① `chinese-study.js` 新增 `generateUniqueModernEssayId(now, existing)`：`Math.random().toString(36).slice(2,14).padEnd(8,'0')` 保证 8 位随机 + 冲突避让循环，同毫秒也绝不重复。
+  * ② `saveModernEssays` 失败时 `console.error` 上报，不再静默；`upsertModernEssay` 改为返回 `{ list, ok, id }` 对象并防御空 id。
+  * ③ `quick-capture-modal.js` `saveModern`：新增 `isSubmitting` 锁，save 前拦截、`try/catch` 包裹、检查 `res.ok`、失败 toast 明确错误并复位锁，成功后 `bus.emit('ledger:changed')` + 跳转精读室。
+  * ④ `study-room.js`：两处 `upsertModernEssay` 调用改为 `.list`；`renderContent` 加 try/catch，渲染异常 toast 提示而非白屏。
+* **验收测试**：新增 `tests/modern-multi-essay.test.mjs`（9 项断言：同毫秒 ID 唯一性、碰撞避让、连续 upsert 两篇独立保存、保存成功/失败返回、两篇均无报错进入精读室、空值容错、0→2 篇列表渲染与入口按钮、红线核验）；`node --test tests/*.test.mjs` → **65 套全部通过、0 失败 0 跳过**。
+* **红线与缓存**：`full_md_books.json` SHA256 未变、614 张 `.webp` 原图与 `src/core/merge.js` 零改动；刷新静态缓存 `main.js`（`study-room.js?v=34→35`）、`quick-capture-modal.js?v=35→36`（topbar.js/train-index.js/cards.js/study-room.js/model-bank.js 五处）。
 
 ### [2026-12-15 03:05] V2.3.17 现代文尾部配套习题彻底截断（WorkBuddy）
 

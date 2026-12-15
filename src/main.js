@@ -21,7 +21,7 @@ import { renderProblemDetailView } from './views/library/detail.js?v=24';
 import { renderMasterAnatomyView } from './views/library/master-anatomy.js?v=5';
 import { renderRetestView } from './views/library/retest.js?v=6';
 import { renderReadView } from './views/read/index.js?v=13';
-import { renderChineseStudyRoomView } from './views/read/study-room.js?v=34';
+import { renderChineseStudyRoomView } from './views/read/study-room.js?v=35';
 
 async function boot() {
   const { fallbackMode } = await db.init();
