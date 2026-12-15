@@ -44,6 +44,9 @@ import {
   buildGeminiEndpoint,
   resolveApiConfig,
   postJsonWithOptionalProxy,
+  resolveProxyUrl,
+  normalizeGeminiDevKey,
+  DEFAULT_MODEL,
 } from '../scripts/upgrade-bank-tags.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -757,6 +760,27 @@ await t('postJsonWithOptionalProxy 配置 HTTPS_PROXY 时通过 CONNECT 隧道�
   } finally {
     server.close();
   }
+});
+
+console.log('\n[7] Gemini 4 Hydrogen 默认模型、混合密钥归一化与代理环境变量兜底');
+await t('默认模型同步前端 gemini-4-hydrogen，且支持 AIzaSyAQ. 混合密钥与 HTTPS_PROXY 环境变量', async () => {
+  assert.equal(DEFAULT_MODEL, 'gemini-4-hydrogen');
+  assert.equal(
+    resolveApiConfig({ rootDir: path.join(os.tmpdir(), 'siyan-no-env-'), env: {} }).model,
+    'gemini-4-hydrogen'
+  );
+  assert.equal(
+    buildGeminiEndpoint({ apiKey: 'AQ.Demo', model: 'gemini-4-neon' }).url,
+    'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-4-neon:generateContent?key=AQ.Demo'
+  );
+  assert.equal(normalizeGeminiDevKey('AIzaSyAQ.Demo'), 'AQ.Demo');
+  assert.equal(normalizeGeminiDevKey('AIzaSyDemo'), 'AIzaSyDemo');
+  assert.equal(
+    buildGeminiEndpoint({ apiKey: 'AIzaSyAQ.Demo', model: DEFAULT_MODEL }).headers['x-goog-api-key'],
+    'AQ.Demo'
+  );
+  assert.equal(resolveProxyUrl('', { HTTPS_PROXY: 'http://127.0.0.1:65532' }), 'http://127.0.0.1:65532');
+  assert.equal(resolveProxyUrl('http://127.0.0.1:1', { HTTPS_PROXY: 'http://127.0.0.1:65532' }), 'http://127.0.0.1:1');
 });
 
 console.log(`\n通过 ${pass} 项断言`);

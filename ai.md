@@ -173,12 +173,26 @@
 | **V2.3.23 照骨对比彻底极简骨架提炼风 + 手机端表格列宽截断修复** | ① 新增 `inferEndingLabel` 动态结尾 4 字动作标签（借古讽今/借史劝谏/赠文励学/亮明立场/由艺悟道/余韵抒怀/收束明理/呼应点题，兜底「归结收束」，**严禁写死「归结警示」**）；② 重构 `extractClassicalSkeleton` 为极简骨架风：破题立靶仅 1 句无圆点 ≤28 字（禁 title+summary 两条）、核心总论点取 thesis 原文句 ≤36 字、中段改「短主干（括号关键词）」≤32 字废除双重冒号套娃、结尾移除写死「归结警示：」改用动态标签；③ `buildClassicalBoneProfile` 优先读 `skeleton` 字段（opening/thesis/development/ending.label+text 无损渲染，无 skeleton 才兜底）；④ 手机端对比表列宽：维度列 88~96px 字号 13px 允许两行折行、对比列 min-width 210/max-width 260 + `white-space: normal`/`word-break: break-word`、外层容器 `overscroll-behavior-x: contain` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.23」 |
 | **V2.3.24 外置只读覆盖层 10 字段扩容 + 687 题批量标签升级脚本** | ① `taxonomy-dictionary.js` 将 `BANK_OVERLAY_FIELDS` 由 7 项扩为 10 项（新增 `pitfalls`/`triggerSignals`/`examOrigin`）并同步 `createEmptyOverlayEntry()`；② `reserve-bank.js` 升级 `applyTaxonomyOverlay()` 支持 10 字段类型归一化、空值兜底、不以空值覆盖原库非空值、100% 兼容旧 7 字段覆盖层与平铺/entries 双形态，并修复 `buildStemIndex`/`normalizeReserveItem` 数学 `页:题` 精确题干命中；沿用既有约定路径 `assets/bank/bank_taxonomy_overlay.json`（文件不存在时 `fetchTaxonomyOverlay` 静默跳过不报错）；③ 新增纯 Node.js ESM 脚本 `scripts/upgrade-bank-tags.mjs`（动态 import 封闭词典与禁词表、支持 `--subject`/`--limit`/`--batch-size`/`--only-weak`/`--dry-run`、越界标签自动重试纠偏 1 次仍不合规则保留原值记 `_warnings`、`data/tag-upgrade/progress.jsonl` 断点续传去重、双份导出 `assets/bank/bank_taxonomy_overlay.json` + UTF-8 BOM `data/tag-upgrade/upgrade_audit.csv`）；④ 新增 `tests/bank-overlay-and-upgrade.test.mjs`（8 项全链路单测，验证 `similarity.js` 35 分坑点/信号权重生效），**69 套测试 100% 全绿**，`--dry-run` 0 费用体检通过 | `[x]` | Antigravity（2026-12-15） | 详见下方交接日志「V2.3.24」 |
 | **V2.3.25 批跑脚本支持 `AQ.` Vertex AI Express 密钥与 `HTTPS_PROXY` 代理** | `scripts/upgrade-bank-tags.mjs` 新增 `isVertexExpressKey`、`buildGeminiEndpoint` 与 `postJsonWithOptionalProxy`：自动识别 `AQ.` 开头密钥走 `aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key=...`，保持对 `AIzaSy`（`v1beta` + `x-goog-api-key`）与自定义 `GEMINI_BASE_URL` 兼容，支持从 `.env.local` 或命令行环境变量读取 `GEMINI_API_KEY` 与 `HTTPS_PROXY`（Node 原生 `CONNECT` 隧道）；补充 3 项单测，**69 套测试 100% 全绿** | `[x]` | Antigravity（2026-12-15） | 详见下方交接日志「V2.3.25」 |
+| **V2.3.26 默认模型同步 Gemini 4 Hydrogen + 代理请求改走 curl.exe/undici 根治 `AggregateError`** | ① 查 `src/core/settings.js` 的 `MODEL_PRESETS` 确认前端真实模型 ID 为 `gemini-4-hydrogen`（快速日常·性价比高）与 `gemini-4-neon`（复杂综合题），批跑脚本默认模型由 `gemini-2.5-flash` 改为 `gemini-4-hydrogen`，`--model gemini-4-neon` 可手动切换；② `postJsonWithOptionalProxy` 重写：`resolveProxyUrl()` 显式参数外自动兜底读取 `HTTPS_PROXY`/`HTTP_PROXY` 环境变量，有代理时优先已安装的 `undici` `ProxyAgent`，未安装则调用系统 `curl.exe` 发 HTTPS POST（与手工验证的 `-x` 命令一致），最后才回退手工 `CONNECT` 隧道，彻底消除 Node 22 原生 fetch 直连引发的 `AggregateError`；③ 兼容 `.env.local` 中 `AIzaSyAQ.` 混合前缀密钥（发请求前自动去掉 `AIzaSy`），以 `v1beta` + `x-goog-api-key` 正常鉴权；④ `HTTPS_PROXY=http://127.0.0.1:65532` 实测 `--limit 5 --batch-size 5` 成功拿到合法 JSON（5 题、0 告警），`upgrade_audit.csv` 写入 5 行；新增 `[7]` 组单测，**69 套测试 100% 全绿** | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.26」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 18:05] V2.3.26 默认模型同步 Gemini 4 Hydrogen + 代理请求根治 `AggregateError`（WorkBuddy）
+
+* **需求与核查**：前端 `src/core/settings.js` 的 `MODEL_PRESETS` 中，`Gemini 4 Hydrogen` 映射真实模型 ID `gemini-4-hydrogen`、`Gemini 4 Neon` 映射 `gemini-4-neon`；原批跑脚本仍默认 `gemini-2.5-flash`。同时此前 Node 22 原生 `fetch` 未正确使用本地代理，出现 `AggregateError`，而 `curl.exe -x http://127.0.0.1:65532 https://aiplatform.googleapis.com` 已验证连通。
+* **改动**：
+  * `scripts/upgrade-bank-tags.mjs`：新增 `DEFAULT_MODEL = 'gemini-4-hydrogen'` 并替换全部旧默认值；`--model` 仍可手动切到 `gemini-4-neon`；帮助文本同步。
+  * 代理链路重构：`resolveProxyUrl()` 在显式参数之外读取 `HTTPS_PROXY`/`https_proxy`/`HTTP_PROXY`/`http_proxy`；有代理时先尝试已安装 `undici` 的 `ProxyAgent`（`fetch` dispatcher），未安装则 `spawn` 系统 `curl.exe`（`-x` + `--data-binary @-` + `-w` 状态码标记，行为与手工验证命令一致），二者都不可用时才回退原手工 `CONNECT` + `tls` 隧道；无代理时保持原生 `fetch`。curl 报错统一映射为「代理隧道建立失败 / 代理连接失败 / AI 请求超时 / AI 网络请求失败」，不再泄漏底层 `AggregateError`。
+  * 新增 `normalizeGeminiDevKey()`：本地 `env.local.txt` / `.env.local` 的密钥为 `AIzaSyAQ.` 混合前缀，实测原样发送返回 `API_KEY_INVALID`，去掉 `AIzaSy` 后走 `v1beta` + `x-goog-api-key` 可正常返回 JSON；标准 `AIzaSy` 与纯 `AQ.` 密钥行为不变。
+  * `.gitignore` 增加 `.env` / `.env.local` / `env.local.txt`，防止本地密钥误提交；试跑生成的 `data/tag-upgrade/` 与覆盖层更新留在本地，不作为本次提交内容。
+  * `tests/bank-overlay-and-upgrade.test.mjs`：新增 `[7]` 组单测，覆盖默认模型、Neon 路由、混合密钥归一化与 `HTTPS_PROXY` 环境变量兜底（共 12 项）。
+* **连通性实测**：`HTTPS_PROXY=http://127.0.0.1:65532 node scripts/upgrade-bank-tags.mjs --limit 5 --batch-size 5` → 接口模式 Gemini Developer API / 模型 `gemini-4-hydrogen`，1 批 5 题全部成功，0 告警；`data/tag-upgrade/upgrade_audit.csv` 写入表头 + 5 条合法记录，`assets/bank/bank_taxonomy_overlay.json` 同步 5 条覆盖层条目，无 `AggregateError`。
+* **验收与红线**：`node --test tests/*.test.mjs` → **69 套 / 0 失败 100% 全绿**；`full_md_books.json`、614 张 `.webp` 原图与 `src/core/merge.js` 零改动。
+* **全量运行命令**：`HTTPS_PROXY=http://127.0.0.1:65532 node scripts/upgrade-bank-tags.mjs --subject all --batch-size 8`（断点续传自动跳过已完成的 5 题）。
 
 ### [2026-12-15 17:45] V2.3.25 批跑脚本支持 `AQ.` Vertex AI Express 密钥与 `HTTPS_PROXY` 代理（Antigravity）
 

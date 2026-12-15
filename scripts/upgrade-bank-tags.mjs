@@ -17,6 +17,7 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import tls from 'node:tls';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -58,6 +59,9 @@ export const DEFAULT_OVERLAY_PATH = path.join(
 );
 export const DEFAULT_PROGRESS_PATH = path.join(REPO_ROOT, 'data/tag-upgrade/progress.jsonl');
 export const DEFAULT_CSV_PATH = path.join(REPO_ROOT, 'data/tag-upgrade/upgrade_audit.csv');
+
+/** 与前端 MODEL_PRESETS 同步：默认 Gemini 4 Hydrogen（快速日常 · 性价比高），可用 --model gemini-4-neon 切换。 */
+export const DEFAULT_MODEL = 'gemini-4-hydrogen';
 
 export const AUDIT_CSV_HEADERS = Object.freeze([
   'id',
@@ -201,14 +205,14 @@ function printHelp() {
   --batch-size <N>              每批打包发送给 AI 的题数（默认 8）
   --only-weak                   仅处理缺失 knowledgePoints/pitfalls/triggerSignals 或骨架退化的条目
   --dry-run                     0 费用只读扫描 687 题缺漏体检，不调用 AI
-  --model <modelId>             指定 Gemini 模型（默认读取 GEMINI_MODEL 或 gemini-2.5-flash）
+  --model <modelId>             指定 Gemini 模型（默认读取 GEMINI_MODEL 或 ${DEFAULT_MODEL}；可传 gemini-4-neon）
   --help, -h                    打印帮助信息
 
 环境变量 / 本地配置（非 --dry-run 时读取，支持 .env / .env.local / 环境变量）：
   GEMINI_API_KEY（自动识别 AQ. 开头 Vertex AI Express 密钥与 AIzaSy 密钥）
-  HTTPS_PROXY（可选 HTTP/HTTPS 代理，如 http://127.0.0.1:7890）
+  HTTPS_PROXY / HTTP_PROXY（检测到代理时优先 undici ProxyAgent，未安装则调用系统 curl.exe；无代理走原生 fetch）
   GEMINI_BASE_URL（可选自定义网关，未设置时 AQ. 默认 ${VERTEX_EXPRESS_BASE_URL}，其余默认 ${DEFAULT_BASE_URL}）
-  GEMINI_MODEL（默认 gemini-2.5-flash）
+  GEMINI_MODEL（默认 ${DEFAULT_MODEL}，前端 Gemini 4 Hydrogen）
 `.trim());
 }
 
@@ -240,14 +244,24 @@ export function isVertexExpressKey(apiKey) {
 }
 
 /**
+ * 兼容本地 .env.local / env.local.txt 中「AIzaSyAQ.」混合前缀密钥：
+ * 这类密钥实际以 AQ. 开头，前面多带了 AIzaSy 前缀，网关只认去掉前缀后的值。
+ * 标准 AIzaSy 密钥不受影响。
+ */
+export function normalizeGeminiDevKey(apiKey) {
+  const key = String(apiKey || '').trim();
+  return /^AIzaSyAQ\./.test(key) ? key.slice('AIzaSy'.length) : key;
+}
+
+/**
  * 根据 API Key 类型与 Base URL 构造实际请求地址与请求头：
  * - `AQ.` 开头（Google Vertex AI Express 密钥）：默认走 `https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key=...`
  * - `AIzaSy...` 等标准 Gemini Developer API 密钥：走 `{baseUrl}/v1beta/models/{model}:generateContent` + `x-goog-api-key` 请求头
  * - 若显式配置了自定义 `GEMINI_BASE_URL`（非默认 `generativelanguage.googleapis.com`），保留自定义代理前缀
  */
-export function buildGeminiEndpoint({ apiKey, baseUrl = '', model = 'gemini-2.5-flash' } = {}) {
+export function buildGeminiEndpoint({ apiKey, baseUrl = '', model = DEFAULT_MODEL } = {}) {
   const key = String(apiKey || '').trim();
-  const mdl = String(model || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+  const mdl = String(model || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
   const rawBase = String(baseUrl || '').trim().replace(/\/+$/, '');
 
   if (isVertexExpressKey(key)) {
@@ -271,7 +285,7 @@ export function buildGeminiEndpoint({ apiKey, baseUrl = '', model = 'gemini-2.5-
     url,
     headers: {
       'Content-Type': 'application/json',
-      'x-goog-api-key': key,
+      'x-goog-api-key': normalizeGeminiDevKey(key),
     },
   };
 }
@@ -318,7 +332,7 @@ export function resolveApiConfig({ model = null, rootDir = REPO_ROOT, env = proc
     mergedEnv.GEMINI_MODEL ||
     mergedEnv.AI_MODEL ||
     localJson.model ||
-    'gemini-2.5-flash'
+    DEFAULT_MODEL
   ).trim();
   const httpsProxy = String(
     mergedEnv.HTTPS_PROXY ||
@@ -772,7 +786,182 @@ export function validateAndSanitizeResult(item, aiObj) {
 /* AI 通信与单批 1 次自动纠偏重试                                               */
 /* -------------------------------------------------------------------------- */
 
-export async function postJsonWithOptionalProxy(targetUrl, { headers = {}, bodyText = '', timeoutMs = 120000, httpsProxy = '' } = {}) {
+/**
+ * 代理地址解析：显式参数优先，其次读取进程环境变量。
+ * Node 22 原生 fetch 不会自动使用 HTTPS_PROXY / HTTP_PROXY，这里显式接管，
+ * 避免底层 undici 直连触发 AggregateError。
+ */
+export function resolveProxyUrl(explicit = '', env = process.env) {
+  return String(
+    explicit ||
+    env.HTTPS_PROXY || env.https_proxy ||
+    env.HTTP_PROXY || env.http_proxy ||
+    ''
+  ).trim();
+}
+
+let undiciAgentPromise = null;
+async function getUndiciProxyAgent() {
+  if (undiciAgentPromise === null) {
+    undiciAgentPromise = (async () => {
+      try {
+        const mod = await import('undici');
+        const ProxyAgent = mod.ProxyAgent || mod.default?.ProxyAgent;
+        return typeof ProxyAgent === 'function' ? ProxyAgent : null;
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return undiciAgentPromise;
+}
+
+let curlBinaryPromise = null;
+async function getCurlBinary() {
+  if (curlBinaryPromise === null) {
+    curlBinaryPromise = (async () => {
+      const candidates = process.platform === 'win32' ? ['curl.exe', 'curl'] : ['curl'];
+      for (const bin of candidates) {
+        const ok = await new Promise((resolve) => {
+          let settled = false;
+          const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+          try {
+            const probe = spawn(bin, ['--version'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+            probe.once('error', () => done(false));
+            probe.once('close', (code) => done(code === 0));
+          } catch {
+            done(false);
+          }
+        });
+        if (ok) return bin;
+      }
+      return null;
+    })();
+  }
+  return curlBinaryPromise;
+}
+
+const CURL_STATUS_MARKER = '\n__UPGRADE_HTTP_STATUS__:';
+
+/** 通过系统 curl.exe 发送 POST，代理行为与手工验证过的 curl.exe 命令完全一致。 */
+async function postJsonViaCurl(targetUrl, { headers = {}, bodyText = '', timeoutMs = 120000, httpsProxy = '' } = {}) {
+  const curlBin = await getCurlBinary();
+  if (!curlBin) return null;
+
+  const args = ['-sS', '-x', httpsProxy, '--noproxy', '', '-X', 'POST'];
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (v !== undefined && v !== null) args.push('-H', `${k}: ${v}`);
+  }
+  args.push(
+    '--data-binary', '@-',
+    '--max-time', String(Math.max(1, Math.ceil(timeoutMs / 1000))),
+    '-w', `${CURL_STATUS_MARKER}%{http_code}`,
+    targetUrl
+  );
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(curlBin, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const stdout = [];
+    const stderr = [];
+    let settled = false;
+    const finishErr = (err) => { if (!settled) { settled = true; reject(err); } };
+    child.stdout.on('data', (c) => stdout.push(c));
+    child.stderr.on('data', (c) => stderr.push(c));
+    child.on('error', (err) => finishErr(new Error(`AI 网络请求失败（curl 启动失败）：${err?.message || err}`)));
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      const out = Buffer.concat(stdout).toString('utf8');
+      const errText = Buffer.concat(stderr).toString('utf8').trim();
+      const idx = out.lastIndexOf(CURL_STATUS_MARKER);
+      const status = idx >= 0 ? Number(out.slice(idx + CURL_STATUS_MARKER.length).trim()) || 0 : 0;
+      const rawBody = idx >= 0 ? out.slice(0, idx) : out;
+      if (code !== 0) {
+        const tunnel =
+          errText.match(/CONNECT tunnel failed, response (\d+)/i) ||
+          errText.match(/Received HTTP code (\d+) from proxy after CONNECT/i);
+        if (tunnel) return reject(new Error(`代理隧道建立失败（HTTP ${tunnel[1]}）`));
+        if (/timed out|Operation timed out/i.test(errText)) {
+          return reject(new Error(`AI 请求超时（>${Math.round(timeoutMs / 1000)}s）`));
+        }
+        if (/Could not connect|Failed to connect|Could not resolve proxy|Failed to resolve/i.test(errText)) {
+          return reject(new Error(`代理连接失败（${httpsProxy}）：${errText || `curl 退出码 ${code}`}`));
+        }
+        return reject(new Error(`AI 网络请求失败：${errText || `curl 退出码 ${code}`}`));
+      }
+      resolve({ ok: status >= 200 && status < 300, status, rawBody });
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(bodyText, 'utf8');
+  });
+}
+
+/** 若环境已安装 undici，优先用其 ProxyAgent（Node 内置 fetch 兼容 dispatcher）。 */
+async function postJsonViaUndiciProxy(targetUrl, { headers = {}, bodyText = '', timeoutMs = 120000, httpsProxy = '' } = {}) {
+  const ProxyAgent = await getUndiciProxyAgent();
+  if (!ProxyAgent) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let dispatcher = null;
+  try {
+    dispatcher = new ProxyAgent(httpsProxy);
+    const resp = await fetch(targetUrl, {
+      method: 'POST',
+      signal: controller.signal,
+      headers,
+      body: bodyText,
+      dispatcher,
+    });
+    const rawBody = await resp.text().catch(() => '');
+    return { ok: resp.ok, status: resp.status, rawBody };
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error(`AI 请求超时（>${Math.round(timeoutMs / 1000)}s）`);
+    }
+    throw new Error(`AI 网络请求失败（undici ProxyAgent）：${err?.message || err}`);
+  } finally {
+    clearTimeout(timer);
+    dispatcher?.close?.();
+  }
+}
+
+/**
+ * 统一 POST 入口：无代理时走原生 fetch；有代理时优先 undici ProxyAgent，
+ * 未安装 undici 则调用系统 curl.exe，最后才回退手工 CONNECT 隧道。
+ */
+export async function postJsonWithOptionalProxy(targetUrl, opts = {}) {
+  const { headers = {}, bodyText = '', timeoutMs = 120000, httpsProxy = '' } = opts;
+  const proxyStr = resolveProxyUrl(httpsProxy);
+  if (!proxyStr) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(targetUrl, {
+        method: 'POST',
+        signal: controller.signal,
+        headers,
+        body: bodyText,
+      });
+      const rawBody = await resp.text().catch(() => '');
+      return { ok: resp.ok, status: resp.status, rawBody };
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new Error(`AI 请求超时（>${Math.round(timeoutMs / 1000)}s）`);
+      }
+      throw new Error(`AI 网络请求失败：${err?.message || err}`);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const viaUndici = await postJsonViaUndiciProxy(targetUrl, { ...opts, httpsProxy: proxyStr });
+  if (viaUndici) return viaUndici;
+  const viaCurl = await postJsonViaCurl(targetUrl, { ...opts, httpsProxy: proxyStr });
+  if (viaCurl) return viaCurl;
+  return postJsonViaConnectTunnel(targetUrl, { ...opts, httpsProxy: proxyStr });
+}
+
+async function postJsonViaConnectTunnel(targetUrl, { headers = {}, bodyText = '', timeoutMs = 120000, httpsProxy = '' } = {}) {
   const proxyStr = String(httpsProxy || '').trim();
   if (!proxyStr) {
     const controller = new AbortController();
@@ -887,7 +1076,7 @@ export async function postJsonWithOptionalProxy(targetUrl, { headers = {}, bodyT
 
 export async function callGeminiBatchApi(
   promptText,
-  { apiKey, baseUrl = '', model = 'gemini-2.5-flash', httpsProxy = '', timeoutMs = 120000 } = {}
+  { apiKey, baseUrl = '', model = DEFAULT_MODEL, httpsProxy = '', timeoutMs = 120000 } = {}
 ) {
   if (!apiKey) {
     throw new Error(
