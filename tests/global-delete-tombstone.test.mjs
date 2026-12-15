@@ -316,8 +316,8 @@ await t('4 类视图均接入统一二次确认弹窗与 preserveScroll，样式
   assert.ok(studySrc.includes('cn-delete-passage-btn') && studySrc.includes('cn-detail-delete-passage'));
   assert.ok(studySrc.includes('deleteLinkedPoints'));
 
-  // 3. 现代文篇目与细读卡（列表 + 顶栏 + 批注移除写墓碑）
-  assert.ok(studySrc.includes('cn-mod-row-delete-btn') && studySrc.includes('cn-mod-delete-essay-btn') && studySrc.includes('cn-mod-remove-ann'));
+  // 3. 现代文篇目与细读卡（列表 + 详情顶栏 + 批注移除写墓碑）
+  assert.ok(studySrc.includes('cn-mod-row-delete-btn') && studySrc.includes('cn-mod-detail-delete-btn') && studySrc.includes('cn-mod-remove-ann'));
   assert.ok(studySrc.includes('deleteModernEssay') && studySrc.includes('deleteModernAnnotation'));
 
   // 4. 知识点卡与文言考点卡（认知自测本 / 当天快刷 / 4 轮复习）

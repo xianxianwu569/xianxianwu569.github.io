@@ -207,8 +207,8 @@ test('选中态由 activeParaIndex 驱动（双向聚焦未被删除）', () => 
 });
 
 // ── 缓存版本号 ──
-test('index.html 引用 chinese-study.css?v=41', () => {
-  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=41'));
+test('index.html 引用 chinese-study.css?v=42', () => {
+  assert.ok(read('index.html').includes('assets/css/chinese-study.css?v=42'));
 });
 
 // ── 红线 ──

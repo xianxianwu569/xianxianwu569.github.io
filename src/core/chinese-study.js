@@ -1832,6 +1832,54 @@ export function cleanClassicalDisplaySource(rawSource) {
 }
 
 /**
+ * 统一篇目标题展示格式化（同时作用于文言文与现代文的新旧数据、列表页与精读室顶栏）。
+ *
+ * 【书名号规则】
+ * - 统一加中文书名号《》：已有《》不重复套双层；带（节选）时书名号只包篇名，如《送杨寘序》（节选）。
+ * - 自动清除标题末尾可能残留的「·材料一」「·材料二」「（材料一）」「材料一」等后缀。
+ * - 先做基础清洗（去 HTML 注释 / Markdown 标题号 / 前后分隔符与空白）。
+ *
+ * @param {string} rawTitle 原始篇名（可能来自旧存档或未清洗数据）
+ * @param {{ clean?: boolean, fallback?: string }} [opts]
+ * @returns {string} 规范化的带书名号篇名
+ */
+export function formatDisplayTitle(rawTitle, { clean = true, fallback = '未命名篇目' } = {}) {
+  let s = String(rawTitle ?? '');
+  if (clean) {
+    s = s
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^#{1,6}\s*/, '')
+      .replace(/[\u00a0\u3000\s]+/g, ' ')
+      .trim();
+  }
+  if (!s) return fallback;
+
+  // 1. 清除尾部「材料一 / 材料二 / （材料一）/ ·材料一」等冗余后缀（书名号内/外均处理）
+  s = s
+    .replace(/[·•・\s]*[（(]\s*材料\s*[一二三四五六七八九十\d]+\s*[）)]\s*$/g, '')
+    .replace(/[·•・\s]+材料\s*[一二三四五六七八九十\d]+\s*$/g, '')
+    .replace(/[·•・\s]+$/g, '')
+    .trim();
+
+  // 2. 分离尾部「（节选）」「(节选)」「（节选/有删改）」等说明性后缀，书名号只包篇名主体
+  let suffix = '';
+  const suffixMatch = s.match(/[（(](?:节选|选段|有删改|节选自[^）)]*|选自[^）)]*)[）)]\s*$/);
+  if (suffixMatch) {
+    suffix = suffixMatch[0];
+    s = s.slice(0, suffixMatch.index).trim();
+  }
+
+  // 3. 若篇名主体内已有《》（含整段已加书名号），剥离后统一重新包裹，避免双层
+  s = s.replace(/^《/, '').replace(/》$/, '').trim();
+
+  // 4. 统一加书名号（仅包篇名主体，后缀放在书名号外）
+  if (s) s = `《${s}》`;
+  if (suffix) s = `${s}${suffix.trim()}`;
+
+  return s || fallback;
+}
+
+/**
  * 读取文言篇目「同结构照骨对比」4 维骨架（破题立靶 / 核心总论点 / 中段展开套路 / 结尾落脚点）：
  * 严格仅读取 AI/免 API/用户已落盘的 `boneProfile` / `thesis` / `thread`，
  * 彻底废除截首尾句硬拼骨架的本地造假逻辑；缺失时诚实留空并标记 `hasData: false`。

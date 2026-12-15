@@ -163,12 +163,31 @@
 | **V2.3.16 修复录入台页码/教材 + 题号同行「题号竖排挤扁 + 下拉溢出卡片」** | 根因：`.qc-workbench-modal .field{width:100%}`（0,2,0）压过 `.qc-doc-page-field`，页码列占满整行把题号列挤成 0 宽；行容器 `flex-wrap:nowrap` 无法折行。修复：行容器改 `flex-wrap:wrap; box-sizing:border-box; width:100%`；高权重覆盖行内字段 `width:auto` + 题号列 `flex:1 1 160px; min-width:120px`；书目/教材下拉 `min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis`；题号/页码标签 `white-space:nowrap; flex-shrink:0`；题号下拉 `min-width:88px; max-width:100%` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.16」 |
 | **V2.3.17 现代文尾部配套习题彻底截断（`stripModernReadingQuestions`）** | 新增通用现代文尾部题目清洗函数：识别 `6. 下列对小说相关内容的理解与分析，不恰当的一项是（）（3分）` + `A/B/C/D` 选项 + `7. …` 连续区块、`【题目】/【阅读训练】/【思考与练习】` 分隔标记、`一、选择题/二、简答题` 分类标题，从正文末尾完整截断；**安全防误杀**：完整保留 `（节选自《……》，有删改）` 出处，不误删正文内部 `1./2.` 叙事小节号。**双层生效**：录入层（`doc-picker.js` 的 `stripChineseExercises` 收尾 + `chinese-study.js` 的 `createModernEssay`）+ 渲染层（`study-room.js` 左栏渲染前兜底），旧篇目刷新页面即去题无需重录 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.17」 |
 | **V2.3.18 现代文连续录入第 2 篇根治 + 多篇并存验收测试** | 现代文阅读只能录入第 1 篇、录入第 2 篇「进不去」的根因排查与根治：① `createModernEssay` 原 ID 仅 `Math.random().toString(36).slice(2,6)` 4 位随机，新增 `generateUniqueModernEssayId`（8 位随机 + 冲突避让循环）；② `saveModernEssays` 原 `catch{}` 静默吞掉写入失败，改为 `console.error` 上报；③ `upsertModernEssay` 返回类型由数组改为 `{ list, ok, id }` 对象并防御空 id；④ `quick-capture-modal.js` 的 `saveModern` 加 `isSubmitting` 防重复提交锁 + try/catch + `res.ok` 检查 + 失败 toast；⑤ `study-room.js` 两处 `upsertModernEssay` 调用改 `.list`、`renderContent` 加 try/catch 容错白屏 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.18」 |
+| **V2.3.19 现代文精读两级结构 + 标题统一书名号 + 删除整篇补全** | ① 现代文精读改为「目录列表 → 点击进入完整精读室」两级结构（`renderModernLibraryView` + `renderModernDetailView`，新增 `modernSubView` 状态），录入保存后默认停留在列表视图，每篇展示干净标题/出处/母题摘要 +「进入精读 →」+「删除」，详情顶栏提供「← 返回列表」+「删除整篇」；② 新增统一 `formatDisplayTitle` 函数（`chinese-study.js`）：加书名号《》不套双层、`（节选）`只包篇名、自动清除 `·材料一`/`（材料一）` 后缀，同时作用于文言文与现代文新旧数据、列表页与精读室顶栏；③ 根除标题残留底色/边框：`cn-lib-title-btn` 无 `.btn` 类继承原生 button 灰底边框，新增 CSS 重置（`background/border/box-shadow` 全清，悬停仅变色/下划线）；④ 删除整篇按钮统一覆盖现代文列表卡片、现代文精读室顶栏、文言文列表卡片、文言文精读室顶栏，删除后 localStorage 同步清空 + 墓碑防云端回弹 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.19」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 11:35] V2.3.19 现代文精读两级结构 + 标题统一书名号 + 删除整篇补全（WorkBuddy）
+
+* **背景**：① 现代文精读此前是「列表条 + 完整精读室」单屏混合，与文言文的「目录列表 → 详情」两级结构不对齐；② 文言文标题仍残留底色/边框；③ 现代文/文言文删除整篇按钮分布不统一。
+
+* **标题残留底色的 CSS/DOM 根因（明确答复）**：
+  * 文言文列表卡片标题用的是 `<button class="cn-lib-title-btn">`，**该 class 在 `chinese-study.css` 中无任何样式定义**，且**不带 `.btn` 基类**，因此 `base.css` 的 `.btn` 重置（`background: transparent; border: 1px solid transparent`）不会命中它，最终继承**浏览器原生 button 的 UA 默认样式（灰底 + 圆角边框 + 内边距）**——这就是残留底色的直接来源。
+  * 修复：在 `chinese-study.css` 新增 `.cn-lib-title-btn` 完整重置（`border:0; background:transparent; box-shadow:none; padding:0; -webkit-appearance:none`），悬停仅 `color` 变松绿 + `text-decoration: underline`，绝不加框加底。
+
+* **统一书名号格式化**：`chinese-study.js` 新增 `formatDisplayTitle(rawTitle)`，规则：统一加《》不套双层；`（节选）` 只包篇名（`《送杨寘序》（节选）`）；自动清除尾部 `·材料一`/`（材料一）`/`材料二` 等后缀。同时作用于文言文与现代文新旧数据、列表页（`cn-lib-title-btn`）与精读室顶栏（`cn-ed-title`），旧有 `formatClassicalHeadTitle` 改走该函数，删除确认框的 `targetName` 与 toast 同步去掉手写 `《》` 避免双层。
+
+* **现代文两级结构**：`study-room.js` 新增 `modernSubView`（`library` | `detail`），拆分 `renderModernView` 为 `renderModernLibraryView`（目录列表：干净标题 + 出处/正文段数/细读卡数摘要 + 「进入精读 →」+「删除」）+ `renderModernDetailView`（完整精读室，顶栏「← 返回列表」+「删除整篇」+ 篇目下拉切换）。录入保存（`quick-capture-modal.js` 仍跳 `?layer=modern&essayId=...`）默认进入详情；无 essayId 时默认列表。
+
+* **删除整篇补全**：现代文列表卡片（`cn-mod-row-delete-btn`）、现代文详情顶栏（`cn-mod-detail-delete-btn`）、文言文列表卡片（`cn-delete-passage-btn`）、文言文详情顶栏（`cn-detail-delete-passage`）均已统一二次确认删除；删除后 `loadModernEssays` / `loadClassicalData` 即时同步，列表刷新移除、详情删除自动切回列表，墓碑 `db.addTombstone` 防云端回弹。
+
+* **测试**：新增 `tests/modern-two-level-and-title.test.mjs`（11 项断言：formatDisplayTitle 书名号/材料后缀/节选、两级切换、删除后存储同步清空）；同步更新 `tests/modern-multi-essay.test.mjs`（详情视图不再内嵌列表条）与 `tests/global-delete-tombstone.test.mjs`（testid 变更）。`node --test tests/*.test.mjs` → **66 套全部通过、0 失败 0 跳过**。
+
+* **红线与缓存**：`full_md_books.json` SHA256 未变、614 张 `.webp` 原图与 `src/core/merge.js` 零改动；刷新缓存 `study-room.js?v=35→36`、`chinese-study.css?v=41→42`。
 
 ### [2026-12-15 03:20] V2.3.18 现代文连续录入第 2 篇根治 + 多篇并存验收测试（WorkBuddy）
 

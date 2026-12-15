@@ -35,6 +35,7 @@ import {
   matchHighlightSpans,
   cleanClassicalDisplayTitle,
   cleanClassicalDisplaySource,
+  formatDisplayTitle,
   inferClassicalStructureModel,
   buildClassicalBoneProfile,
   buildBoneComparisonMatrix,
@@ -102,7 +103,9 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
 
   // 现代文全文精读状态
   let modernEssays = ensureDefaultModernEssay();
-  let selectedEssayId = query.essayId || routeParams?.essayId || modernEssays[0]?.id || '';
+  let selectedEssayId = query.essayId || routeParams?.essayId || '';
+  // 现代文两级结构：有 essayId（或已选中）→ detail；否则 → library（目录列表）
+  let modernSubView = selectedEssayId ? 'detail' : 'library'; // 'library' | 'detail'
   let modernBlindMode = false;
   let blindRevealedAnnIds = new Set();
   let activeAnnId = '';
@@ -200,7 +203,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
 
   function formatClassicalHeadTitle(passage) {
     const rawTitle = cleanClassicalDisplayTitle(passage?.title || '文言文精读');
-    const wrapped = rawTitle.startsWith('《') ? rawTitle : `《${rawTitle}》`;
+    const wrapped = formatDisplayTitle(rawTitle, { fallback: '文言文精读' });
     const cleanSrc = cleanClassicalDisplaySource(passage?.source || '');
     const authorPart = cleanSrc ? cleanSrc.split(/[·・\s/]/).map((s) => s.trim()).filter(Boolean)[0] || '' : '';
     if (authorPart && authorPart.length <= 6 && !wrapped.includes(authorPart)) {
@@ -215,20 +218,23 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     const essay = currentEssay();
 
     const isClassicalDetail = layer === 'classical' && classicalSubView === 'detail' && Boolean(passage);
+    const isModernDetail = layer === 'modern' && modernSubView === 'detail' && Boolean(essay);
     const titleText =
       layer === 'modern'
-        ? (essay?.title || '现代文精读')
+        ? isModernDetail
+          ? formatDisplayTitle(essay?.title, { fallback: '现代文精读' })
+          : '现代文精读'
         : layer === 'compare'
           ? '结构对比阅读'
           : isClassicalDetail
             ? formatClassicalHeadTitle(passage)
             : '文言文精读';
 
-    // 轻量篇名右侧下拉箭头：替代原页面超大重复篇名下拉框
+    // 轻量篇名右侧下拉箭头：仅在精读室（详情）内展示，目录列表页无需切换
     let titleSwitcher = null;
-    if (layer === 'modern' && modernEssays.length > 0) {
+    if (isModernDetail && modernEssays.length > 1) {
       titleSwitcher = buildLightweightTitleSwitcher(
-        modernEssays.map((e) => ({ id: e.id, label: e.title || '未命名现代文' })),
+        modernEssays.map((e) => ({ id: e.id, label: formatDisplayTitle(e.title, { fallback: '未命名现代文' }) })),
         essay?.id || '',
         (nextId) => {
           selectedEssayId = nextId;
@@ -236,7 +242,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           activeAnnId = '';
           editingAnnId = '';
           pendingSelectionQuote = '';
-          renderModernView();
+          renderModernDetailView();
         },
         '切换已存现代文篇目'
       );
@@ -267,11 +273,11 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
 
     const promptDeleteClassicalPassage = (targetPassage, { fromDetail = false } = {}) => {
       if (!targetPassage) return;
-      const dispName = cleanClassicalDisplayTitle(targetPassage.title || '文言文篇目');
+      const dispName = formatDisplayTitle(cleanClassicalDisplayTitle(targetPassage.title || '文言文篇目'), { fallback: '文言文篇目' });
       const linkedPtsCount = points.filter((pt) => pt.passageId === targetPassage.id).length;
       openDeleteConfirmModal({
         title: '删除这篇文言文？',
-        targetName: `《${dispName}》`,
+        targetName: dispName,
         message: '删除后将移出文言文精读库并写入云端同步墓碑（多端同步后不会回弹）。',
         checkboxLabel: linkedPtsCount > 0 ? `同时删除该篇派生的 ${linkedPtsCount} 张核心考点卡（当天快刷 / 4 轮复习 / 认知自测本）` : '',
         checkboxDefault: true,
@@ -287,7 +293,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             selectedPassageId = passages[0]?.id || '';
           }
           const ptHint = res?.deletedPointsCount ? `，并联动清理 ${res.deletedPointsCount} 张关联考点卡` : '';
-          toast(`已删除《${dispName}》${ptHint}（已写墓碑防回弹）`, 'ok', 3600);
+          toast(`已删除${dispName}${ptHint}（已写墓碑防回弹）`, 'ok', 3600);
           if (fromDetail) {
             classicalSubView = 'library';
             linkedReadingIds = [];
@@ -299,29 +305,87 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       });
     };
 
-    const promptDeleteModernEssay = (targetEssay) => {
+    const promptDeleteModernEssay = (targetEssay, { fromDetail = false } = {}) => {
       if (!targetEssay) return;
-      const dispName = targetEssay.title || '现代文篇目';
+      const dispName = formatDisplayTitle(targetEssay.title, { fallback: '现代文篇目' });
       const annCount = Array.isArray(targetEssay.annotations) ? targetEssay.annotations.length : 0;
       openDeleteConfirmModal({
         title: '删除这篇现代文？',
-        targetName: `《${dispName}》`,
+        targetName: dispName,
         message: `将移除正文与全部 ${annCount} 条细读批注，并写入云端同步墓碑（多端同步后不会回弹）。此操作不可恢复。`,
         confirmLabel: '确认删除该篇',
         onConfirm: async () => {
           const res = await deleteModernEssay(targetEssay.id, { confirmed: true });
           modernEssays = res.remaining || ensureDefaultModernEssay();
           if (selectedEssayId === targetEssay.id) {
-            selectedEssayId = modernEssays[0]?.id || '';
+            selectedEssayId = '';
             activeAnnId = '';
             editingAnnId = '';
             blindRevealedAnnIds = new Set();
+            pendingSelectionQuote = '';
           }
-          toast(`已删除现代文《${dispName}》（已写墓碑防回弹）`, 'ok', 3600);
-          preserveScroll(() => renderModernView());
+          toast(`已删除现代文${dispName}（已写墓碑防回弹）`, 'ok', 3600);
+          if (fromDetail) {
+            modernSubView = 'library';
+            renderContent();
+          } else {
+            preserveScroll(() => renderModernLibraryView());
+          }
         },
       });
     };
+
+    if (isModernDetail && essay) {
+      topHeaderHost.appendChild(
+        h(
+          'header',
+          { className: 'cn-editorial-head cn-detail-top-bar', 'data-testid': 'cn-editorial-head' },
+          h(
+            'div',
+            { className: 'cn-ed-left cn-detail-left' },
+            h(
+              'div',
+              { className: 'cn-ed-title-box' },
+              h('h1', { className: 'cn-ed-title' }, titleText),
+              titleSwitcher
+            )
+          ),
+          h(
+            'div',
+            { className: 'cn-ed-right-row cn-detail-actions' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-ghost btn-sm cn-del-passage-btn',
+                'data-testid': 'cn-mod-detail-delete-btn',
+                onClick: () => promptDeleteModernEssay(essay, { fromDetail: true }),
+              },
+              '删除整篇'
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-soft btn-sm',
+                'data-testid': 'cn-mod-back-to-list',
+                onClick: () => {
+                  modernSubView = 'library';
+                  selectedEssayId = '';
+                  blindRevealedAnnIds = new Set();
+                  activeAnnId = '';
+                  editingAnnId = '';
+                  pendingSelectionQuote = '';
+                  renderContent();
+                },
+              },
+              '← 返回列表'
+            )
+          )
+        )
+      );
+      return;
+    }
 
     if (isClassicalDetail && passage) {
       topHeaderHost.appendChild(
@@ -373,18 +437,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     }
 
     let deleteCurrentBtn = null;
-    if (layer === 'modern' && essay) {
-      deleteCurrentBtn = h(
-        'button',
-        {
-          type: 'button',
-          className: 'btn btn-ghost btn-sm cn-del-passage-btn',
-          'data-testid': 'cn-mod-delete-essay-btn',
-          onClick: () => promptDeleteModernEssay(essay),
-        },
-        '删除该篇'
-      );
-    }
+    // 现代文详情已在独立 header 分支中提供「删除整篇」；此处仅保留非详情场景的兜底
 
     const entryBtn = layer === 'classical' || layer === 'modern'
       ? h(
@@ -471,6 +524,8 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                   if (layer === 'modern') return;
                   cleanupQuiz();
                   layer = 'modern';
+                  modernSubView = 'library';
+                  selectedEssayId = '';
                   renderContent();
                 },
               },
@@ -596,7 +651,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         passage: p,
         profile,
         model: profile.model,
-        displayTitle: cleanClassicalDisplayTitle(p.title),
+        displayTitle: formatDisplayTitle(cleanClassicalDisplayTitle(p.title), { fallback: '未命名篇目' }),
         displaySource: cleanClassicalDisplaySource(p.source),
       };
     });
@@ -684,7 +739,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                         const linkedPtsCount = (ptsByPassage.get(p.id) || []).length;
                         openDeleteConfirmModal({
                           title: '删除这篇文言文？',
-                          targetName: `《${displayTitle}》`,
+                          targetName: displayTitle,
                           message: '删除后将移出文言文精读库并写入云端同步墓碑（多端同步后不会回弹）。',
                           checkboxLabel: linkedPtsCount > 0 ? `同时删除该篇派生的 ${linkedPtsCount} 张核心考点卡（当天快刷 / 4 轮复习 / 认知自测本）` : '',
                           checkboxDefault: true,
@@ -698,7 +753,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                             await loadClassicalData();
                             if (selectedPassageId === p.id) selectedPassageId = passages[0]?.id || '';
                             const ptHint = res?.deletedPointsCount ? `，并联动清理 ${res.deletedPointsCount} 张关联考点卡` : '';
-                            toast(`已删除《${displayTitle}》${ptHint}（已写墓碑防回弹）`, 'ok', 3600);
+                            toast(`已删除${displayTitle}${ptHint}（已写墓碑防回弹）`, 'ok', 3600);
                             preserveScroll(() => renderClassicalLibraryView());
                           },
                         });
@@ -739,7 +794,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         passage: p,
         profile,
         model: profile.model,
-        displayTitle: cleanClassicalDisplayTitle(p.title),
+        displayTitle: formatDisplayTitle(cleanClassicalDisplayTitle(p.title), { fallback: '未命名篇目' }),
         displaySource: cleanClassicalDisplaySource(p.source),
       };
     });
@@ -1397,9 +1452,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             });
             modernEssays = upsertModernEssay(created).list;
             selectedEssayId = created.id;
+            modernSubView = 'detail';
             close();
             toast(`已载入《${created.title}》（${created.paragraphs.length} 段）`, 'ok');
-            renderModernView();
+            renderModernDetailView();
           },
         },
         '导入到现代文精读室'
@@ -1436,19 +1492,20 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     return out.length ? out : [{ kind: 'text', text }];
   }
 
-  function renderModernView() {
+  /**
+   * 现代文精读 · 目录列表视图（两级结构第一级）。
+   * 每篇仅展示干净的篇目标题、作者/出处/母题等精简摘要，以及「进入精读 →」与「删除」操作；
+   * 点击篇目标题或「进入精读 →」才进入完整精读室。
+   */
+  function renderModernLibraryView() {
     clear(content);
     clear(exercisesHost);
     clear(stickyBarHost);
     modernEssays = ensureDefaultModernEssay();
-    if (!modernEssays.some((e) => e.id === selectedEssayId)) {
-      selectedEssayId = modernEssays[0]?.id || '';
-    }
+    modernSubView = 'library';
     renderStudyTopHeader();
 
-    const essay = currentEssay();
-    if (!essay) {
-      // 现代文零记录空态：清爽引导，不报错、无 NaN / undefined
+    if (!modernEssays.length) {
       content.appendChild(
         h(
           'div',
@@ -1460,9 +1517,146 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       return;
     }
 
+    const actionBar = h(
+      'div',
+      { className: 'cn-entry-toolbar row-between', 'data-testid': 'cn-mod-action-bar' },
+      h('span', { className: 'muted', style: { fontSize: '12.5px' } }, `已收录 ${modernEssays.length} 篇 · 点击任一篇目进入全文精读与反常批注`)
+    );
+
+    const openDetail = (essayId) => {
+      selectedEssayId = essayId;
+      modernSubView = 'detail';
+      blindRevealedAnnIds = new Set();
+      activeAnnId = '';
+      editingAnnId = '';
+      pendingSelectionQuote = '';
+      renderContent();
+    };
+
+    const listHost = h('div', { className: 'cn-lib-groups stack', 'data-testid': 'cn-mod-library-list' });
+    listHost.appendChild(
+      h(
+        'section',
+        { className: 'card cn-lib-group-card' },
+        h(
+          'div',
+          { className: 'cn-lib-rows' },
+          ...modernEssays.map((item) => {
+            const annCnt = Array.isArray(item.annotations) ? item.annotations.length : 0;
+            const themeName = item.theme?.name || '';
+            const sourceText = String(item.source || '').trim();
+            return h(
+              'article',
+              { className: 'cn-lib-row', 'data-testid': 'cn-mod-essay-row' },
+              h(
+                'div',
+                { className: 'cn-lib-row-main' },
+                h(
+                  'div',
+                  { className: 'cn-lib-row-top' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'cn-lib-title-btn cn-mod-lib-title',
+                      'data-testid': 'cn-mod-lib-title',
+                      onClick: () => openDetail(item.id),
+                    },
+                    formatDisplayTitle(item.title, { fallback: '未命名现代文' })
+                  ),
+                  themeName ? h('span', { className: 'qc-meta-pill is-green' }, themeName) : null
+                ),
+                h(
+                  'div',
+                  { className: 'cn-lib-row-meta' },
+                  [
+                    sourceText ? `出处：${sourceText}` : '',
+                    `正文 ${Array.isArray(item.paragraphs) ? item.paragraphs.length : 0} 段`,
+                    annCnt ? `${annCnt} 条细读卡` : '暂无细读卡',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                )
+              ),
+              h(
+                'div',
+                { className: 'cn-lib-row-actions' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'btn btn-outline btn-sm',
+                    'data-testid': 'cn-mod-open-detail',
+                    onClick: () => openDetail(item.id),
+                  },
+                  '进入精读 →'
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'btn btn-ghost btn-sm cn-del-passage-btn',
+                    'data-testid': 'cn-mod-row-delete-btn',
+                    'aria-label': `删除现代文篇目 ${item.title || ''}`,
+                    onClick: (e) => {
+                      e.stopPropagation();
+                      const dispName = formatDisplayTitle(item.title, { fallback: '现代文篇目' });
+                      const delAnnCnt = Array.isArray(item.annotations) ? item.annotations.length : 0;
+                      openDeleteConfirmModal({
+                        title: '删除这篇现代文？',
+                        targetName: dispName,
+                        message: `将移除正文与全部 ${delAnnCnt} 条细读批注，并写入云端同步墓碑（多端同步后不会回弹）。此操作不可恢复。`,
+                        confirmLabel: '确认删除该篇',
+                        onConfirm: async () => {
+                          const res = await deleteModernEssay(item.id, { confirmed: true });
+                          modernEssays = res.remaining || ensureDefaultModernEssay();
+                          if (selectedEssayId === item.id) {
+                            selectedEssayId = '';
+                            activeAnnId = '';
+                            editingAnnId = '';
+                            blindRevealedAnnIds = new Set();
+                            pendingSelectionQuote = '';
+                          }
+                          toast(`已删除现代文${dispName}（已写墓碑防回弹）`, 'ok', 3600);
+                          preserveScroll(() => renderModernLibraryView());
+                        },
+                      });
+                    },
+                  },
+                  '删除'
+                )
+              )
+            );
+          })
+        )
+      )
+    );
+
+    content.appendChild(actionBar);
+    content.appendChild(listHost);
+  }
+
+  function renderModernDetailView() {
+    clear(content);
+    clear(exercisesHost);
+    clear(stickyBarHost);
+    modernEssays = ensureDefaultModernEssay();
+    if (!modernEssays.some((e) => e.id === selectedEssayId)) {
+      selectedEssayId = modernEssays[0]?.id || '';
+    }
+    renderStudyTopHeader();
+
+    const essay = currentEssay();
+    if (!essay) {
+      // 现代文无选中篇目：回退到目录列表
+      modernSubView = 'library';
+      renderModernLibraryView();
+      return;
+    }
+
     const saveEssayAndRender = (nextEssay) => {
       modernEssays = upsertModernEssay({ ...nextEssay, updatedAt: Date.now() }).list;
-      renderModernView();
+      renderModernDetailView();
     };
 
     const addAnnotationFromSelection = (quote, kind) => {
@@ -1657,8 +1851,8 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       h(
         'div',
         { className: 'cn-mode-seg', role: 'tablist', 'data-testid': 'cn-mod-blind-switch' },
-        h('button', { type: 'button', role: 'tab', className: `cn-mode-btn${!modernBlindMode ? ' is-on' : ''}`, 'aria-selected': String(!modernBlindMode), onClick: () => { modernBlindMode = false; blindRevealedAnnIds = new Set(); activeAnnId = ''; renderModernView(); } }, '全显注解'),
-        h('button', { type: 'button', role: 'tab', className: `cn-mode-btn${modernBlindMode ? ' is-on' : ''}`, 'aria-selected': String(modernBlindMode), onClick: () => { modernBlindMode = true; blindRevealedAnnIds = new Set(); activeAnnId = ''; editingAnnId = ''; renderModernView(); } }, '盲读找句')
+        h('button', { type: 'button', role: 'tab', className: `cn-mode-btn${!modernBlindMode ? ' is-on' : ''}`, 'aria-selected': String(!modernBlindMode), onClick: () => { modernBlindMode = false; blindRevealedAnnIds = new Set(); activeAnnId = ''; renderModernDetailView(); } }, '全显注解'),
+        h('button', { type: 'button', role: 'tab', className: `cn-mode-btn${modernBlindMode ? ' is-on' : ''}`, 'aria-selected': String(modernBlindMode), onClick: () => { modernBlindMode = true; blindRevealedAnnIds = new Set(); activeAnnId = ''; editingAnnId = ''; renderModernDetailView(); } }, '盲读找句')
       )
     );
 
@@ -1805,7 +1999,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
               e.stopPropagation();
               blindRevealedAnnIds.add(ann.id);
               activeAnnId = ann.id;
-              renderModernView();
+              renderModernDetailView();
             },
             onKeydown: (e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -1852,7 +2046,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
           h(
             'div',
             { className: 'row', style: { justifyContent: 'flex-end', gap: '6px' } },
-            h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => { editingAnnId = ''; renderModernView(); } }, '取消'),
+            h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => { editingAnnId = ''; renderModernDetailView(); } }, '取消'),
             h(
               'button',
               {
@@ -1923,7 +2117,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             if (isEdit) return;
             activeAnnId = ann.id;
             preserveScroll(() => {
-              renderModernView();
+              renderModernDetailView();
               const markEl = content.querySelector(`[data-testid="cn-mod-mark"][data-ann-id="${ann.id}"]`);
               markEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
             });
@@ -1947,13 +2141,13 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                       e.stopPropagation();
                       blindRevealedAnnIds.delete(ann.id);
                       activeAnnId = '';
-                      renderModernView();
+                      renderModernDetailView();
                     },
                   },
                   '重新遮盖'
                 )
               : null,
-            h('button', { type: 'button', className: 'cn-mini-action', onClick: (e) => { e.stopPropagation(); editingAnnId = isEdit ? '' : ann.id; renderModernView(); } }, isEdit ? '收起' : '编辑'),
+            h('button', { type: 'button', className: 'cn-mini-action', onClick: (e) => { e.stopPropagation(); editingAnnId = isEdit ? '' : ann.id; renderModernDetailView(); } }, isEdit ? '收起' : '编辑'),
             h(
               'button',
               {
@@ -1966,7 +2160,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                   if (res.ok) {
                     modernEssays = res.remaining;
                     toast('已移除该条批注（已写墓碑防云端回弹）', 'info');
-                    preserveScroll(() => renderModernView());
+                    preserveScroll(() => renderModernDetailView());
                   }
                 },
               },
@@ -2029,7 +2223,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                     if (modernBlindMode) return;
                     activeAnnId = tok.ann.id;
                     preserveScroll(() => {
-                      renderModernView();
+                      renderModernDetailView();
                       const cardEl = content.querySelector(`[data-testid="cn-mod-ann-card"][data-ann-id="${tok.ann.id}"]`);
                       cardEl?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
                     });
@@ -2074,7 +2268,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                   onClick: () => {
                     blindRevealedAnnIds = new Set((essay.annotations || []).map((a) => a.id));
                     activeAnnId = '';
-                    renderModernView();
+                    renderModernDetailView();
                   },
                 },
                 '全部揭晓'
@@ -2089,7 +2283,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                   onClick: () => {
                     blindRevealedAnnIds.clear();
                     activeAnnId = '';
-                    renderModernView();
+                    renderModernDetailView();
                   },
                 },
                 '全部遮盖'
@@ -2195,80 +2389,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         : null
     );
 
-    // 现代文已收录篇目清单条（每篇卡片右侧带「删除该篇」，支持一键切换与删除）
-    const modernEssayListBar = h(
-      'section',
-      { className: 'cn-mod-essay-list card', 'data-testid': 'cn-mod-essay-list' },
-      h(
-        'div',
-        { className: 'cn-mod-essay-list-head' },
-        h('span', { className: 'muted', style: { fontSize: '12.5px' } }, `已收录现代文（${modernEssays.length} 篇）`)
-      ),
-      h(
-        'div',
-        { className: 'cn-mod-essay-rows' },
-        ...modernEssays.map((item) => {
-          const isCur = item.id === essay.id;
-          const annCnt = Array.isArray(item.annotations) ? item.annotations.length : 0;
-          return h(
-            'div',
-            { className: `cn-mod-essay-row${isCur ? ' is-active' : ''}`, 'data-testid': 'cn-mod-essay-row' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'cn-mod-essay-pick',
-                onClick: () => {
-                  if (isCur) return;
-                  selectedEssayId = item.id;
-                  blindRevealedAnnIds = new Set();
-                  activeAnnId = '';
-                  editingAnnId = '';
-                  pendingSelectionQuote = '';
-                  renderModernView();
-                },
-              },
-              h('strong', { className: 'cn-mod-essay-title' }, item.title || '未命名现代文'),
-              h('span', { className: 'muted', style: { fontSize: '12px' } }, `${annCnt} 条细读卡`)
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'btn btn-ghost btn-sm cn-del-passage-btn',
-                'data-testid': 'cn-mod-row-delete-btn',
-                'aria-label': `删除现代文篇目 ${item.title || ''}`,
-                onClick: (e) => {
-                  e.stopPropagation();
-                  const dispName = item.title || '现代文篇目';
-                  openDeleteConfirmModal({
-                    title: '删除这篇现代文？',
-                    targetName: `《${dispName}》`,
-                    message: `将移除正文与全部 ${annCnt} 条细读批注，并写入云端同步墓碑（多端同步后不会回弹）。此操作不可恢复。`,
-                    confirmLabel: '确认删除该篇',
-                    onConfirm: async () => {
-                      const res = await deleteModernEssay(item.id, { confirmed: true });
-                      modernEssays = res.remaining || ensureDefaultModernEssay();
-                      if (selectedEssayId === item.id) {
-                        selectedEssayId = modernEssays[0]?.id || '';
-                        activeAnnId = '';
-                        editingAnnId = '';
-                        blindRevealedAnnIds = new Set();
-                      }
-                      toast(`已删除现代文《${dispName}》（已写墓碑防回弹）`, 'ok', 3600);
-                      preserveScroll(() => renderModernView());
-                    },
-                  });
-                },
-              },
-              '删除该篇'
-            )
-          );
-        })
-      )
-    );
-
-    content.appendChild(modernEssayListBar);
+    // 现代文篇目列表已独立为两级结构第一级（renderModernLibraryView），详情页不再内嵌列表条
     content.appendChild(modTopBar);
     content.appendChild(themeEmotionBanner);
     content.appendChild(coverageBar);
@@ -2280,7 +2401,8 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     if (disposed) return;
     try {
       if (layer === 'modern') {
-        renderModernView();
+        if (modernSubView === 'detail') renderModernDetailView();
+        else renderModernLibraryView();
       } else if (layer === 'compare') {
         await renderClassicalCompareView();
       } else if (classicalSubView === 'detail') {

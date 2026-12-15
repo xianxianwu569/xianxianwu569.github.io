@@ -238,30 +238,35 @@ await t('保存失败（非法对象/超配额）显式返回 false 而非静默
 /* ==================== [3] 进入精读室路由与空值容错 ==================== */
 console.log('\n[3] 进入精读室路由与空值容错');
 
-await t('第 1 篇与第 2 篇均可无报错进入现代文精读室，且列表正确显示 2 篇', async () => {
+await t('第 1 篇与第 2 篇均可无报错进入现代文精读室（详情视图），且目录列表显示 2 篇', async () => {
   saveModernEssays([], null, { silent: true });
   const e1 = createModernEssay({ title: '精读篇·甲', rawText: '甲篇第一段。\n\n甲篇第二段。' });
   const e2 = createModernEssay({ title: '精读篇·乙', rawText: '乙篇第一段。\n\n乙篇第二段。', annotations: [] });
   upsertModernEssay(e1);
   upsertModernEssay(e2);
 
-  // 进入第 1 篇
+  // 进入第 1 篇详情（两级结构第二级）
   const host1 = new FakeElement('div');
   const c1 = await renderChineseStudyRoomView(host1, { layer: 'modern', essayId: e1.id });
   const html1 = host1.toHtml();
   assert.ok(html1.length > 300, '第 1 篇精读室渲染不得为空');
   assert.ok(html1.includes('精读篇·甲'), '第 1 篇标题应展示');
-  assert.equal(host1.querySelectorAll('[data-testid="cn-mod-essay-row"]').length, 2, '列表应显示 2 篇');
+  assert.ok(host1.querySelectorAll('[data-testid="cn-mod-prose"]').length >= 1, '详情视图应渲染完整原文');
   c1?.();
 
-  // 进入第 2 篇
+  // 进入第 2 篇详情
   const host2 = new FakeElement('div');
   const c2 = await renderChineseStudyRoomView(host2, { layer: 'modern', essayId: e2.id });
   const html2 = host2.toHtml();
   assert.ok(html2.length > 300, '第 2 篇精读室渲染不得为空');
   assert.ok(html2.includes('精读篇·乙'), '第 2 篇标题应展示');
-  assert.equal(host2.querySelectorAll('[data-testid="cn-mod-essay-row"]').length, 2, '列表应显示 2 篇');
   c2?.();
+
+  // 目录列表视图（两级结构第一级）应显示 2 篇
+  const hostList = new FakeElement('div');
+  const c3 = await renderChineseStudyRoomView(hostList, { layer: 'modern' });
+  assert.equal(hostList.querySelectorAll('[data-testid="cn-mod-essay-row"]').length, 2, '目录列表应显示 2 篇');
+  c3?.();
 });
 
 await t('空值容错：缺失 annotations/paragraphs/theme/emotionSpectrum 的旧篇目也不抛错', async () => {
@@ -301,9 +306,9 @@ await t('从 0 篇 → 2 篇后，录入入口按钮仍在、列表 2 行且可�
   upsertModernEssay(e2);
 
   const host = new FakeElement('div');
-  const cleanup = await renderChineseStudyRoomView(host, { layer: 'modern', essayId: e1.id });
+  const cleanup = await renderChineseStudyRoomView(host, { layer: 'modern' });
   const rows = host.querySelectorAll('[data-testid="cn-mod-essay-row"]');
-  assert.equal(rows.length, 2, '列表应渲染 2 行');
+  assert.equal(rows.length, 2, '目录列表应渲染 2 行');
   // 录入入口按钮始终存在（0 篇与 ≥1 篇均不丢失）
   assert.ok(host.querySelectorAll('[data-testid="cn-mod-entry-btn"]').length >= 1, '录入篇目按钮应存在');
   cleanup?.();
