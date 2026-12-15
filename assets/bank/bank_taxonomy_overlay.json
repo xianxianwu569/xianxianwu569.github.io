@@ -17,7 +17,7 @@
     "examOrigin"
   ],
   "_meta": {
-    "generatedAt": "2026-12-15T12:52:58.904Z",
+    "generatedAt": "2026-12-15T13:00:14.953Z",
     "dictionaryVersion": "v2.0",
     "upgradedCount": 687
   },
@@ -2468,8 +2468,7 @@
       "topicDomain": "动量与能量过程",
       "leadModel": "弹簧与振动",
       "supportModels": [
-        "受力分析",
-        "弹簧与振动"
+        "受力分析"
       ],
       "tools": [
         "整体法求加速度",
@@ -2913,6 +2912,9 @@
     "PHY-phy_jingdian_mingti-Q200": {
       "topicDomain": "抛体与圆周运动",
       "leadModel": "天体与卫星",
+      "supportModels": [
+        "弹簧与振动"
+      ],
       "tools": [
         "单摆周期公式",
         "万有引力与重力加速度关系",
@@ -2940,6 +2942,9 @@
     "PHY-phy_jingdian_mingti-Q201": {
       "topicDomain": "抛体与圆周运动",
       "leadModel": "天体与卫星",
+      "supportModels": [
+        "弹簧与振动"
+      ],
       "tools": [
         "万有引力求表面重力加速度",
         "单摆周期公式",
@@ -2967,6 +2972,9 @@
     "PHY-phy_jingdian_mingti-Q202": {
       "topicDomain": "抛体与圆周运动",
       "leadModel": "天体与卫星",
+      "supportModels": [
+        "弹簧与振动"
+      ],
       "tools": [
         "单摆周期公式",
         "万有引力等于重力",
@@ -4859,8 +4867,8 @@
       "skeleton": "A、B整体电场力抵消判OA竖直，烧断OB后由两绳悬挂新平衡求位置角，算重力势能与电势能总变化。"
     },
     "PHY-phy_jingdian_mingti-Q272": {
-      "topicDomain": "带电粒子与场",
-      "leadModel": "带电粒子在电场偏转",
+      "topicDomain": "静电场与电路",
+      "leadModel": "静电场与电势",
       "supportModels": [
         "受力分析"
       ],
@@ -5379,8 +5387,8 @@
       "skeleton": "电解液中正负离子反向移动电流同向叠加，t内总电荷(n1+n2)e，按I=q/t得电流方向A到B、大小(n1+n2)e/t。"
     },
     "PHY-phy_jingdian_mingti-Q289": {
-      "topicDomain": "带电粒子与场",
-      "leadModel": "带电粒子在电场偏转",
+      "topicDomain": "静电场与电路",
+      "leadModel": "静电场与电势",
       "tools": [
         "I=ne/t求粒子数",
         "电流微观式I=nev/l",
@@ -9252,7 +9260,7 @@
       "tools": [
         "e=BLv=BLv0 sinωt写成正弦式",
         "有效值ε=6/√2V求外电路电压",
-        "R1=0时R2与自身?并联外阻最小求最大热",
+        "滑片移至最上端时两支路并联外阻最小求最大热",
         "Q=U²/R2·t求一段时间热量"
       ],
       "knowledgePoints": [
@@ -10336,7 +10344,7 @@
       "pitfalls": [
         "把物移动速度2m/s直接当像速度4m/s",
         "忘记像与物垂直镜面距离变化是物位移的2倍",
-        "相对速度漏乘cos30°或sin30°",
+        "相对速度把sin60°误用成cos60°",
         "把镜像运动方向判成垂直OS向下"
       ],
       "triggerSignals": [
@@ -10346,7 +10354,7 @@
         "选项含4m/s、2m/s、2√3m/s等"
       ],
       "difficulty": 3,
-      "skeleton": "像S'沿S'O直线以2m/s运动；物像垂直镜面间距变化Δx=2v0cos30°t=2√3t，像相对S靠近速度2√3m/s，选D。"
+      "skeleton": "像S'沿S'O直线以2m/s运动；物像垂直镜面间距变化Δx=2v0sin60°t=2√3t，像相对S靠近速度2√3m/s，选D。"
     },
     "PHY-phy_jingdian_mingti-Q448": {
       "topicDomain": "热学与几何光学",
@@ -12208,8 +12216,8 @@
       "skeleton": "隔离结点C：FBcos60°=FAcos30°得FB=√3FA，BC先达100N；竖直平衡得Gmax=200√3/3N。"
     },
     "PHY-phy_jingdian_mingti-Q011": {
-      "topicDomain": "力学对象与连接体",
-      "leadModel": "斜面滑块",
+      "topicDomain": "原子物理与无模型专项",
+      "leadModel": "无模型题",
       "supportModels": [
         "受力分析",
         "临界条件"
@@ -12266,8 +12274,8 @@
       "skeleton": "B平衡T=mBg；对A列上滑临界f向下、下滑临界f向上均取μmgcosθ，得m(sinθ−μcosθ)≤mB≤m(sinθ+μcosθ)。"
     },
     "PHY-phy_jingdian_mingti-Q013": {
-      "topicDomain": "力学对象与连接体",
-      "leadModel": "板块相对滑动",
+      "topicDomain": "原子物理与无模型专项",
+      "leadModel": "无模型题",
       "supportModels": [
         "受力分析"
       ],
@@ -12863,8 +12871,8 @@
       "skeleton": "v0=10m/s，停t0=v0/a=2.5s<3s，3s内位移=12.5m；滑s/2时vB²=v0²−2a(s/2)，得vB=5√2m/s。"
     },
     "PHY-phy_jingdian_mingti-Q034": {
-      "topicDomain": "动量与能量过程",
-      "leadModel": "碰撞",
+      "topicDomain": "原子物理与无模型专项",
+      "leadModel": "无模型题",
       "supportModels": [
         "临界条件",
         "相对运动"
@@ -13293,7 +13301,7 @@
     },
     "PHY-phy_jingdian_mingti-Q049": {
       "topicDomain": "力学对象与连接体",
-      "leadModel": "板块相对滑动",
+      "leadModel": "斜面滑块",
       "supportModels": [
         "受力分析"
       ],
@@ -13377,10 +13385,11 @@
       "skeleton": "设AP与竖直直径PQ夹角θ，a=gcosθ、s=2Rcosθ；由s=½at²得t=2√(R/g)与θ无关，故t1=t2=t3，选C。"
     },
     "PHY-phy_jingdian_mingti-Q052": {
-      "topicDomain": "力学对象与连接体",
-      "leadModel": "斜面滑块",
+      "topicDomain": "原子物理与无模型专项",
+      "leadModel": "无模型题",
       "supportModels": [
-        "受力分析"
+        "受力分析",
+        "正交分解"
       ],
       "tools": [
         "牛顿第二定律",
@@ -15586,8 +15595,8 @@
       "skeleton": "闭区间端点或开区间极限处必须保持F≥0，否则连续函数在边界邻域会违背不等号；代端点或求极限建立参数约束。"
     },
     "MATH-math_sxyl_daoshu-P026-T2-Q02-031": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "恒成立转化",
         "数形结合"
@@ -16407,8 +16416,8 @@
       "skeleton": "同构变形为2λx·e^{2λx}≥xlnx=e^{lnx}lnx，单调性得2λx≥lnx，即2λ≥lnx/x（最大1/e），故λ≥1/(2e)，选B。"
     },
     "MATH-math_sxyl_daoshu-P050-T2-Q02-060": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数同构与指对放缩",
       "supportModels": [
         "换元与构造",
         "数形结合"
@@ -16433,7 +16442,7 @@
         "选项为1、2、3、4"
       ],
       "difficulty": 3,
-      "skeleton": "设x₀为零点，将x₀²e^{x₀}与e²lnx₀重组为同构式，令t=x₀+lnx₀，代入方程化简得t=2，选B。"
+      "skeleton": "由x₀²e^{x₀}+e²lnx₀−2e²=0变形得x₀e^{x₀}=(2−lnx₀)e^{2−lnx₀}，利用teᵗ在(0,+∞)单调递增得x₀=2−lnx₀，故x₀+lnx₀=2，选B。"
     },
     "MATH-math_sxyl_daoshu-P050-T2-Q03-061": {
       "topicDomain": "导数与不等式",
@@ -18820,8 +18829,8 @@
       "skeleton": "把零点x₁、x₂代入不等式后不拆原函数，直接将f(xᵢ)整体替换为题目设定的参数k、m或a。"
     },
     "MATH-math_sxyl_daoshu-P104-T5-Q03-150": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "数形结合",
         "换元与构造"
@@ -18850,8 +18859,8 @@
       "skeleton": "整体替换后化为一次不等式，移项解出x₁、x₂单侧边界同向作差；无提示时把含参分式拆开配给x₂上界、x₁下界，用f(x)代回消参。"
     },
     "MATH-math_sxyl_daoshu-P105-T5-Q03-153": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "数形结合",
         "放缩尺度控制"
@@ -19239,7 +19248,7 @@
     },
     "MATH-math_sxyl_daoshu-P118-T1-Q02-166": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数同构与指对放缩",
       "supportModels": [
         "换元与构造",
         "放缩尺度控制"
@@ -19269,7 +19278,7 @@
     },
     "MATH-math_sxyl_daoshu-P119-T1-Q03-167": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数同构与指对放缩",
       "supportModels": [
         "参数分离",
         "放缩尺度控制"
@@ -19286,7 +19295,7 @@
       ],
       "pitfalls": [
         "f(0)=lna=0推出a=1漏写",
-        "求(ln(x+1)−x)/x²上确界时误取−1/2",
+        "求(ln(x+1)−x)/x²范围时只算x→0趋近−1/2而忽略x→+∞趋近0",
         "分式在x>0与−1<x<0两侧求导符号分析错"
       ],
       "triggerSignals": [
@@ -19295,7 +19304,7 @@
         "连乘(k+1)^{2^{-(k+1)}}<e"
       ],
       "difficulty": 3,
-      "skeleton": "切线y=x得a=1,b=0；f≤mx²+x分离m≥(ln(x+1)−x)/x²上确界0；取对数用ln(1+1/k)≤1/k证连乘<e。"
+      "skeleton": "切线y=x得a=1,b=0；f≤mx²+x分离m≥(ln(x+1)−x)/x²，当x→+∞时右式趋近0，故m≥0；取对数用ln(1+1/k)≤1/k证连乘<e。"
     },
     "MATH-math_sxyl_daoshu-P120-T1-Q04-168": {
       "topicDomain": "导数与不等式",
@@ -19321,7 +19330,7 @@
       ],
       "triggerSignals": [
         "2026德州f=sin(1−x)+lnx",
-        "π+求和sin(1/2²)+…+sin(1/n²)<ln2",
+        "求和sin(1/2²)+…+sin(1/n²)<ln2",
         "最值f(1)=0"
       ],
       "difficulty": 3,
@@ -19804,8 +19813,8 @@
       "skeleton": "奇函数得a=1,b=0，f=x³−x；设切点t代入P得4t³+3t²+1=(t+1)(4t²−t+1)=0仅t=−1一解，1条切线。"
     },
     "MATH-math_sxyl_daoshu-P133-T1-Q02-187": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数切线与公切线",
       "supportModels": [
         "换元与构造",
         "数形结合"
@@ -20312,8 +20321,8 @@
       "skeleton": "f′=(x+1)(a eˣ−1/x)，递增需a≥1/(x eˣ)恒成立；h在[1,∞)最大1/e，故a≥1/e为充要条件，选C。"
     },
     "MATH-math_sxyl_daoshu-P140-T1-Q07-205": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数同构与指对放缩",
       "supportModels": [
         "换元与构造",
         "放缩尺度控制"
@@ -20401,8 +20410,8 @@
       "skeleton": "令u=lnx，两方程同构为eᵘ=tu；设两根r₁<r₂，则a=r₁,b=e^{r₁},c=r₂,d=e^{r₂}，由比值相等得ad=bc。"
     },
     "MATH-math_sxyl_daoshu-P142-T1-Q01-208": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "参数分离",
         "数形结合"
@@ -20521,8 +20530,8 @@
       "skeleton": "m=1+e^{−t}、n=−(1+t)e^{−t}，m+n=1−t e^{−t}；求导得t=1取最小1−1/e，选C。"
     },
     "MATH-math_sxyl_daoshu-P143-T1-Q05-212": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "数形结合",
         "换元与构造"
