@@ -60,16 +60,19 @@
 *(严格对齐 `APP_SPEC.md` 既有字段，避免字段分裂)*
 
 ```json
-// 1. 现有储备题与外置覆盖层字段（assets/bank/bank_taxonomy_overlay.json）
-// 通过 src/core/reserve-bank.js -> applyStaticOverlay() 只读叠加进内存，不改原库
+// 1. 现有储备题与外置覆盖层字段（assets/bank/bank_taxonomy_overlay.json，10 项白名单）
+// 通过 src/core/reserve-bank.js -> applyTaxonomyOverlay() 只读叠加进内存，不改原库
 "overlayEntry": {
-  "topicDomain": "动力学多过程",          // 表面伪装大专题（用于抓异法干扰题）
-  "leadModel": "传送带模型",              // 封闭词典标准主角模型
-  "supportModels": ["传送带接口", "摩擦力方向与突变"], // 封闭词典标准配角接口
+  "topicDomain": "力学对象与连接体",     // 表面伪装大专题（用于抓异法干扰题）
+  "leadModel": "传送带",                 // 封闭词典标准主角模型
+  "supportModels": ["传送带", "相对运动"], // 封闭词典标准配角接口
   "tools": ["相对运动", "动能定理"],
   "knowledgePoints": ["滑动摩擦力突变"],
+  "pitfalls": ["共速瞬间摩擦力方向突变易漏判"], // 参与 similarity.js 35 分坑点/信号权重
+  "triggerSignals": ["物体轻放于匀速传送带"],  // 参与 similarity.js 35 分坑点/信号权重
   "difficulty": 3,                       // 按结构拼装复杂度校准后的 1-5 星
-  "skeleton": "去壳后的核心物理骨架..."    // 修复物理 476 条退化页码骨架
+  "skeleton": "去壳后的核心物理骨架...",    // 修复物理 476 条退化页码骨架
+  "examOrigin": "2024 福建优质大联考 19"   // 高考/模拟题出处字符串
 }
 
 // 2. 题库双状态复用池（替代旧版单态 siyan_ladder_cleared_v1，merge.js 按纯并集合并）
@@ -168,12 +171,33 @@
 | **V2.3.21 书本题库后台静默化 + 同模型变式推送** | ① 「原题与答案库」默认只渲染「个人自录」，移除「全部来源」几百道原书题平铺（`source-bank.js` 视图 `sourceFilter` 默认 `personal`、来源筛选仅保留「个人自录/书本题库」两档）；书本题库作为后台静默弹药库，仅当输入书名/印刷页码/题号时才按需检索直达（`bookNeedsQuery` 无检索词不整本平铺，命中保留高清原图 + 折叠原书解析 + 「收进个人错题」）；② 新增纯函数 `recommendReserveVariants`（`source-bank.js`）：按 `leadModel`/`subPattern`（章节）匹配 reserve pool、参考难度等级（相近 Δ≤1 优先、高一阶次之）、自动排除已收录进个人自录的同页同号题；③ 「错题攻克（按模型）」新增「同模型变式巩固（原书题库）」推荐区（`model-bank.js` `renderVariantZone`）：展示 2~3 道精选变式 + 「换一批」轮换 + 「做错收录进个人错题」（`savePastPaperToWrongBank` 入库 1/7/30 复习轨） | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.21」 |
 | **V2.3.22 照骨对比表分点式升级 + 文言文原文标注收口 4 色系** | ① 「同结构照骨对比」表升级为分点式横向对照：`extractClassicalSkeleton` 4 维改返回 `string[]`（每条独立要点，核心句/展开N/归结警示带加粗前缀），`buildClassicalBoneProfile` 新增 `author`/`structureShort`（结构类型小标），`buildBoneComparisonMatrix` cells 改 `points[]` 数组；视图表头分两行（`《篇名》·作者` + 结构小标如「借事寓理」），单元格渲染 `<ul class="compare-bullet-list">` 分点列表（柔和圆点 + 呼吸行距 + 冒号前小标题加粗），维度列浅暖灰底 `#F7F6F2`、单元格 `padding 14px 16px`/`border 1px #E6E4DE`；`inferClassicalStructureModel` 补读 `graph.layout`（V2.2 旧数据无需重录即可显示结构小标）；② 文言文原文标注收口 4 色系：`resolveHighlightColorClass` 将 `subThesis` 并入 green（总/分论点统一绿）、`method` 改 `purple`、`evidence` 改 `amber`；原文标注改造为 `classical-anno-unit`（带 `data-color-group`）+ `classical-anno-text`（默认透明、hover/is-active 亮色 0.16s）+ `classical-anno-badge`（深色字 + 浅色底 + 柔和细框，绝不用纯黑字），图例同步 4 项 `总/分论点/论据/论证方法/逻辑词` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.22」 |
 | **V2.3.23 照骨对比彻底极简骨架提炼风 + 手机端表格列宽截断修复** | ① 新增 `inferEndingLabel` 动态结尾 4 字动作标签（借古讽今/借史劝谏/赠文励学/亮明立场/由艺悟道/余韵抒怀/收束明理/呼应点题，兜底「归结收束」，**严禁写死「归结警示」**）；② 重构 `extractClassicalSkeleton` 为极简骨架风：破题立靶仅 1 句无圆点 ≤28 字（禁 title+summary 两条）、核心总论点取 thesis 原文句 ≤36 字、中段改「短主干（括号关键词）」≤32 字废除双重冒号套娃、结尾移除写死「归结警示：」改用动态标签；③ `buildClassicalBoneProfile` 优先读 `skeleton` 字段（opening/thesis/development/ending.label+text 无损渲染，无 skeleton 才兜底）；④ 手机端对比表列宽：维度列 88~96px 字号 13px 允许两行折行、对比列 min-width 210/max-width 260 + `white-space: normal`/`word-break: break-word`、外层容器 `overscroll-behavior-x: contain` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.23」 |
+| **V2.3.24 外置只读覆盖层 10 字段扩容 + 687 题批量标签升级脚本** | ① `taxonomy-dictionary.js` 将 `BANK_OVERLAY_FIELDS` 由 7 项扩为 10 项（新增 `pitfalls`/`triggerSignals`/`examOrigin`）并同步 `createEmptyOverlayEntry()`；② `reserve-bank.js` 升级 `applyTaxonomyOverlay()` 支持 10 字段类型归一化、空值兜底、不以空值覆盖原库非空值、100% 兼容旧 7 字段覆盖层与平铺/entries 双形态，并修复 `buildStemIndex`/`normalizeReserveItem` 数学 `页:题` 精确题干命中；沿用既有约定路径 `assets/bank/bank_taxonomy_overlay.json`（文件不存在时 `fetchTaxonomyOverlay` 静默跳过不报错）；③ 新增纯 Node.js ESM 脚本 `scripts/upgrade-bank-tags.mjs`（动态 import 封闭词典与禁词表、支持 `--subject`/`--limit`/`--batch-size`/`--only-weak`/`--dry-run`、越界标签自动重试纠偏 1 次仍不合规则保留原值记 `_warnings`、`data/tag-upgrade/progress.jsonl` 断点续传去重、双份导出 `assets/bank/bank_taxonomy_overlay.json` + UTF-8 BOM `data/tag-upgrade/upgrade_audit.csv`）；④ 新增 `tests/bank-overlay-and-upgrade.test.mjs`（8 项全链路单测，验证 `similarity.js` 35 分坑点/信号权重生效），**69 套测试 100% 全绿**，`--dry-run` 0 费用体检通过 | `[x]` | Antigravity（2026-12-15） | 详见下方交接日志「V2.3.24」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 17:15] V2.3.24 外置只读覆盖层 10 字段扩容 + 687 题批量标签升级脚本（Antigravity）
+
+* **背景**：现有 687 题后台题库（`assets/bank/full_md_books.json`，物理 485 + 数学 202）存在全量缺失 `knowledgePoints`/`examOrigin`、物理 476 条退化页码骨架、235 条物理 `triggerSignals` 仅为章节名、251 条 `leadModel` 与 26 条 `supportModels` 为旧称/越界、星级集中于 2~4 档等问题；且外置只读覆盖层白名单此前仅 7 项，尚未放行参与 `similarity.js` 35 分核心权重的 `pitfalls`/`triggerSignals` 与 `examOrigin`。
+* **完成内容**：
+  1. **扩容外置只读覆盖层白名单**（`src/core/taxonomy-dictionary.js`、`src/core/reserve-bank.js`、`assets/bank/bank_taxonomy_overlay.json`）：
+     * `BANK_OVERLAY_FIELDS` 扩容为 10 项，新增 `pitfalls`、`triggerSignals`、`examOrigin`，`createEmptyOverlayEntry()` 同步补齐。
+     * `applyTaxonomyOverlay()` 新增数组/字符串归一化与安全空值兜底，严格保证覆盖层空值（`[]`/`""`/`null`）不覆盖原库已有非空值，同时支持 `id` 与 `bookId::qKey` 双键查找及旧 7 字段覆盖层 100% 向后兼容；`fetchTaxonomyOverlay()` 沿用既有路径 `assets/bank/bank_taxonomy_overlay.json`，文件不存在或离线时静默返回 `{}` 不报错。
+     * 顺手修复 `buildStemIndex()` / `normalizeReserveItem()` 对数学 `页:题` 键的精确题干索引，避免同题号跨页串题影响 AI 打标与展示。
+  2. **编写纯 Node.js ESM 批量升级脚本**（`scripts/upgrade-bank-tags.mjs`）：
+     * 零重型第三方依赖，直接动态 `import` `taxonomy-dictionary.js`（`DIFFICULTY_SCALE`、`PHYSICS`/`MATH`、`isClosedTag`、`BANNED_FAULT_WORDS`、`PHYSICS_BANNED_VAGUE_FIRST_BLADES`、`MATH_BANNED_HINDSIGHT_WORDS`）、`reserve-bank.js`（`isDegenerateSkeleton`、`buildStemIndex`、`normalizeReserveItem`）与 `safe-json.js`（`parseTolerantJson`）。
+     * 支持 `--subject <physics|math|all>`、`--limit <N>`、`--batch-size <N>`（默认 8）、`--only-weak`、`--dry-run`；复用 `GEMINI_API_KEY` / `GEMINI_BASE_URL` / `GEMINI_MODEL` 及本地 `.env.local` / `data/tag-upgrade/api-config.json`。
+     * 硬校验闭环：严校验 `leadModel`/`supportModels` 封闭词典、`DIFFICULTY_SCALE` 1~5 夹取、`isDegenerateSkeleton` 去壳骨架与三大禁词表；越界/违规题自动打包附合法枚举提示重试纠偏 1 次，仍不合规绝不静默写入非法标签（保留原值并记录 `_warnings`）。
+     * 断点续传与双份导出：每批实时追加 `data/tag-upgrade/progress.jsonl`（重启自动去重跳过已完成 `id`）；汇总导出对接 `reserve-bank.js` 的 `assets/bank/bank_taxonomy_overlay.json`（含 `_meta` 与按 `id` 映射的 10 字段）及带 UTF-8 BOM `\uFEFF` 的 18 列审校对照表 `data/tag-upgrade/upgrade_audit.csv`。
+  3. **0 费用只读体检结果**（`node scripts/upgrade-bank-tags.mjs --dry-run`）：
+     * 总计 687 题（物理 485 + 数学 202）：缺失 `knowledgePoints` **687 题**（485/202）；缺失 `pitfalls` **0 题**；缺失 `triggerSignals` **0 题**（其中物理 **235 题** 仅为「第X章…」浅层章节名信号）；退化骨架 `isDegenerateSkeleton=true` **476 题**（物理 476 / 数学 0）；缺失 `examOrigin` **687 题**；非封闭 `leadModel` **251 题**（物理 49 / 数学 202）；非封闭 `supportModels` **26 题**（物理 16 / 数学 10）。
+* **验收与红线核对**：
+  * 新增 `tests/bank-overlay-and-upgrade.test.mjs`（8 项单测：10 字段白名单、归一化与防空值误覆盖、旧 7 字段兼容与 404 静默、`similarity.js` 35 分坑点/信号权重实测生效、封闭词典与三大禁词拦截及 1 次纠偏重试、断点续传去重、Overlay JSON 与 UTF-8 BOM 18 列 CSV 导出、红线哈希守卫）。
+  * 运行 `node --test tests/*.test.mjs` → **69 套 / 0 失败 100% 全绿**。
+  * 红线核验：`assets/bank/full_md_books.json` SHA256 严格保持 `CAC2A631CFCFB1B41DB6B9292CEAF54493740FE150C7F80ED4579F2FB957D00F`、614 张 `.webp` 原图零改动、`src/core/merge.js` SHA256 严格保持 `F7A3F211CD99A3DD4921DBB2D8E8FE8AB1DC0FD5B173827704E42DC978B23567`。
 
 ### [2026-12-15 13:45] V2.3.23 照骨对比彻底极简骨架提炼风 + 手机端表格列宽截断修复（WorkBuddy）
 

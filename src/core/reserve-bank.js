@@ -52,8 +52,37 @@ export const TAXONOMY_OVERLAY_URLS = Object.freeze([
   'assets/bank/bank_taxonomy_overlay.json',
 ]);
 
+const OVERLAY_META_KEYS = new Set([
+  '_meta',
+  'schemaVersion',
+  'dictionaryVersion',
+  'readOnly',
+  'note',
+  'keyFormat',
+  'overlayFields',
+  'entries',
+]);
+
 /**
- * 拉取外置只读分类校准覆盖层（只读，失败或离线时安全返回空映射）。
+ * 从覆盖层 JSON 对象中提取条目映射（同时兼容 `{ entries: {...} }` 与平铺 `{ [id]: {...}, _meta }` 两种形态）。
+ * @param {unknown} raw
+ * @returns {Record<string, object>}
+ */
+function unwrapTaxonomyOverlayMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  if (raw.entries && typeof raw.entries === 'object' && !Array.isArray(raw.entries)) {
+    return raw.entries;
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (OVERLAY_META_KEYS.has(k)) continue;
+    if (v && typeof v === 'object' && !Array.isArray(v)) out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * 拉取外置只读分类校准覆盖层（只读，文件不存在、失败或离线时静默返回空映射不报错）。
  * @returns {Promise<Record<string, object>>}
  */
 export async function fetchTaxonomyOverlay() {
@@ -63,10 +92,10 @@ export async function fetchTaxonomyOverlay() {
       const resp = await fetch(url, { cache: 'no-store' });
       if (!resp.ok) continue;
       const data = await resp.json();
-      if (data && typeof data === 'object' && data.entries && typeof data.entries === 'object') {
-        return data.entries;
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
+        return unwrapTaxonomyOverlayMap(data);
       }
-    } catch { /* 静默回退 */ }
+    } catch { /* 文件不存在或离线时静默跳过 */ }
   }
   return {};
 }
@@ -250,7 +279,7 @@ export function buildStemIndex(book) {
     for (const blk of blocks) {
       const joined = [...pre, ...blk.lines].join('\n');
       const { stem, analysis, missingImages, imageRefs, stemRefs, analysisRefs } = splitStemAndAnalysis(joined);
-      index.set(String(blk.num).trim(), {
+      const entry = {
         stem,
         analysis,
         missingImages,
@@ -258,7 +287,12 @@ export function buildStemIndex(book) {
         stemRefs,
         analysisRefs,
         printedPage: pg.printedPage,
-      });
+      };
+      const numKey = String(blk.num).trim();
+      if (pg.printedPage !== null && pg.printedPage !== undefined) {
+        index.set(`${pg.printedPage}:${numKey}`, entry);
+      }
+      index.set(numKey, entry);
     }
   }
   return index;
@@ -325,11 +359,10 @@ export function normalizeReserveItem(qKey, qMeta, book, stemIndex) {
   if (!fp || typeof fp !== 'object') return null;
 
   const { page, num } = parseQuestionKey(qKey);
-  let stemEntry = stemIndex?.get(num) || null;
-  if (!stemEntry && page !== null) {
-    // 数学：键已含页码，但页内题号才是索引键；此处仅作兜底
-    stemEntry = null;
-  }
+  const stemEntry =
+    (page !== null ? stemIndex?.get(`${page}:${num}`) : null) ||
+    stemIndex?.get(num) ||
+    null;
 
   const rawSkeleton = String(fp.skeleton || '').trim();
   const difficulty = Number(fp.difficulty);
@@ -495,21 +528,61 @@ export function applyStaticOverlay(items, staticItems) {
   return items;
 }
 
+const OVERLAY_ARRAY_FIELDS = new Set([
+  'supportModels',
+  'tools',
+  'knowledgePoints',
+  'pitfalls',
+  'triggerSignals',
+]);
+
+const OVERLAY_STRING_FIELDS = new Set([
+  'leadModel',
+  'examOrigin',
+]);
+
+function normalizeOverlayArrayValue(val) {
+  if (Array.isArray(val)) {
+    return [...new Set(val.map((x) => String(x ?? '').trim()).filter(Boolean))];
+  }
+  if (typeof val === 'string') {
+    const s = val.trim();
+    return s ? [s] : [];
+  }
+  return [];
+}
+
+function normalizeOverlayStringValue(val) {
+  if (typeof val === 'string') return val.trim();
+  if (Array.isArray(val)) {
+    return val.map((x) => String(x ?? '').trim()).filter(Boolean).join(' / ');
+  }
+  if (typeof val === 'number' && Number.isFinite(val)) return String(val);
+  return '';
+}
+
 /**
  * 将外置只读校准层 `bank_taxonomy_overlay.json` 内存叠加到储备题池（绝不写回原库与 IndexedDB）。
- * 只允许叠加 `BANK_OVERLAY_FIELDS` 白名单字段；若某题未指定 `topicDomain`，
+ * 只允许叠加 `BANK_OVERLAY_FIELDS` 白名单字段（含 pitfalls / triggerSignals / examOrigin）；
+ * 对数组/字符串做好类型归一化与空值兜底，不覆盖原库已有非空值除非覆盖层有明确新值；
+ * 100% 向后兼容旧 7 字段覆盖层文件；若某题未指定 `topicDomain`，
  * 顺手用封闭标准词典补齐内存态 `topicDomain`（便于同专题异法混排）。
  *
  * @param {Array<object>} items 内存储备题列表
- * @param {Record<string, object>} overlayEntries 形如 { "bookId::qKey": { topicDomain, leadModel, ... } }
+ * @param {Record<string, object>} overlayEntries 形如 { "id" | "bookId::qKey": { topicDomain, leadModel, ... } }
  * @returns {Array<object>} 同一批 items（已就地叠加副本）
  */
 export function applyTaxonomyOverlay(items, overlayEntries = {}) {
-  const map = overlayEntries && typeof overlayEntries === 'object' ? overlayEntries : {};
+  const map = unwrapTaxonomyOverlayMap(overlayEntries);
   const list = Array.isArray(items) ? items : [];
   for (const it of list) {
     if (!it || typeof it !== 'object') continue;
     if (!it.fingerprint || typeof it.fingerprint !== 'object') it.fingerprint = {};
+    // 安全空值兜底：确保新增三字段及基础数组字段在内存态永不为 undefined/非法类型
+    if (!Array.isArray(it.fingerprint.pitfalls)) it.fingerprint.pitfalls = [];
+    if (!Array.isArray(it.fingerprint.triggerSignals)) it.fingerprint.triggerSignals = [];
+    if (typeof it.fingerprint.examOrigin !== 'string') it.fingerprint.examOrigin = '';
+
     const patch = map[overlayKey(it)] || map[it.id] || null;
     if (patch && typeof patch === 'object') {
       for (const field of BANK_OVERLAY_FIELDS) {
@@ -517,28 +590,39 @@ export function applyTaxonomyOverlay(items, overlayEntries = {}) {
         const val = patch[field];
         if (val === null || val === undefined) continue;
         if (field === 'topicDomain') {
-          const td = String(val).trim();
+          const td = normalizeOverlayStringValue(val);
           if (td) {
             it.topicDomain = td;
             it.fingerprint.topicDomain = td;
           }
         } else if (field === 'difficulty') {
-          const n = Number(val);
-          if (Number.isFinite(n)) {
-            it.fingerprint.difficulty = Math.max(1, Math.min(5, Math.round(n)));
+          if (val !== '' && typeof val !== 'boolean') {
+            const n = Number(val);
+            if (Number.isFinite(n)) {
+              it.fingerprint.difficulty = Math.max(1, Math.min(5, Math.round(n)));
+            }
           }
         } else if (field === 'skeleton') {
-          const sk = String(val).trim();
+          const sk = normalizeOverlayStringValue(val);
           if (sk && !isDegenerateSkeleton(sk)) {
             it.fingerprint.skeleton = sk;
             it.skeletonMissing = false;
           }
-        } else if (Array.isArray(val)) {
-          const clean = [...new Set(val.map((x) => String(x || '').trim()).filter(Boolean))];
-          it.fingerprint[field] = clean;
-        } else if (typeof val === 'string') {
-          const s = val.trim();
-          if (s) it.fingerprint[field] = s;
+        } else if (OVERLAY_ARRAY_FIELDS.has(field)) {
+          const clean = normalizeOverlayArrayValue(val);
+          // 仅当覆盖层提供了明确非空新值时才覆盖，绝不以空数组抹掉原库已有非空值
+          if (clean.length > 0) {
+            it.fingerprint[field] = clean;
+          } else if (!Array.isArray(it.fingerprint[field])) {
+            it.fingerprint[field] = [];
+          }
+        } else if (OVERLAY_STRING_FIELDS.has(field)) {
+          const s = normalizeOverlayStringValue(val);
+          if (s) {
+            it.fingerprint[field] = s;
+          } else if (typeof it.fingerprint[field] !== 'string') {
+            it.fingerprint[field] = '';
+          }
         }
       }
     }

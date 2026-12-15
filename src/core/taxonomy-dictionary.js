@@ -185,7 +185,7 @@ export const DIFFICULTY_SCALE = Object.freeze([
 export const DIFFICULTY_LEVELS = Object.freeze(DIFFICULTY_SCALE.map((item) => item.level));
 
 /**
- * 外置只读覆盖层允许校准的字段。覆盖层永不写回 full_md_books.json。
+ * 外置只读覆盖层允许校准的字段（10 项白名单）。覆盖层永不写回 full_md_books.json。
  */
 export const BANK_OVERLAY_FIELDS = Object.freeze([
   'topicDomain',
@@ -193,8 +193,11 @@ export const BANK_OVERLAY_FIELDS = Object.freeze([
   'supportModels',
   'tools',
   'knowledgePoints',
+  'pitfalls',
+  'triggerSignals',
   'difficulty',
   'skeleton',
+  'examOrigin',
 ]);
 
 /* -------------------------------------------------------------------------- */
@@ -1145,8 +1148,11 @@ export function createEmptyOverlayEntry() {
     supportModels: [],
     tools: [],
     knowledgePoints: [],
+    pitfalls: [],
+    triggerSignals: [],
     difficulty: null,
     skeleton: null,
+    examOrigin: null,
   };
 }
 
