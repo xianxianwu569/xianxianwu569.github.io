@@ -43,7 +43,7 @@ export async function renderSourceBankView(
 
   const state = {
     subject: subject === 'math' ? 'math' : 'physics',
-    sourceFilter: 'all', // 'all' | 'personal' | 'book'
+    sourceFilter: 'personal', // 'personal' | 'book'（默认只显示个人自录，书本题按需检索）
     modelFilter: 'all',
     query: '',
     limit: PAGE_SIZE,
@@ -375,7 +375,7 @@ export async function renderSourceBankView(
       className: 'input sb-search-input',
       'data-testid': 'sb-search-input',
       value: state.query,
-      placeholder: `搜${state.subject === 'math' ? '数学' : '物理'}题号、书名、页码或题干关键词（如：144 / 传送带 / P192）`,
+      placeholder: `原书题号/页码直达（如 144 / 传送带 / P192 / 数学书）`,
       onInput: () => {
         state.query = searchInput.value;
         state.limit = PAGE_SIZE;
@@ -415,12 +415,11 @@ export async function renderSourceBankView(
             )
           )
         ),
-        // 来源筛选
+        // 来源筛选（默认「个人自录」，书本题库按需检索直达）
         h(
           'div',
           { className: 'qc-pill-group', role: 'tablist', 'aria-label': '来源筛选', 'data-testid': 'sb-source-filter' },
           ...[
-            ['all', '全部来源'],
             ['personal', '个人自录'],
             ['book', '书本题库'],
           ].map(([k, lbl]) =>
@@ -435,6 +434,7 @@ export async function renderSourceBankView(
                 onClick: () => {
                   state.sourceFilter = k;
                   state.limit = PAGE_SIZE;
+                  if (k === 'book') state.query = '';
                   renderFilterBar();
                   renderListAndBar();
                 },
@@ -450,11 +450,15 @@ export async function renderSourceBankView(
   }
 
   async function renderListAndBar() {
-    const filtered = filterSourceBankItems(items, {
-      sourceFilter: state.sourceFilter,
-      modelFilter: state.modelFilter,
-      query: state.query,
-    });
+    // 书本题库默认不整本平铺：仅当输入页码/题号/书名检索时才按需展示命中卡片
+    const bookNeedsQuery = state.sourceFilter === 'book' && !String(state.query || '').trim();
+    const filtered = bookNeedsQuery
+      ? []
+      : filterSourceBankItems(items, {
+          sourceFilter: state.sourceFilter,
+          modelFilter: state.modelFilter,
+          query: state.query,
+        });
     const visible = filtered.slice(0, state.limit);
     await hydrateItemImages(visible);
     if (disposed) return;
@@ -469,19 +473,26 @@ export async function renderSourceBankView(
         'div',
         { className: 'sb-meta-inner' },
         h('strong', null, `${subjName} · 原题与答案库`),
-        h('span', null, `当前筛选 ${filtered.length} 题（总计 ${items.length} 题：个人自录 ${personalCount} 题 · 书本题库 ${bookCount} 题）`)
+        h('span', null, `个人自录 ${personalCount} 题（默认仅显示个人自录）· 书本题库 ${bookCount} 题为后台弹药库，按题号/页码直达检索`)
       )
     );
 
     clear(listHost);
     if (!visible.length) {
       listHost.appendChild(
-        h(
-          'div',
-          { className: 'card empty-card' },
-          h('h3', null, '当前筛选下暂无原题'),
-          h('p', null, '可清空搜索关键词、切换来源，或点击右上角「+ 录入」存入新的原题与答案。')
-        )
+        bookNeedsQuery
+          ? h(
+              'div',
+              { className: 'card empty-card', 'data-testid': 'sb-book-search-hint' },
+              h('h3', null, '按原书题号 / 页码直达'),
+              h('p', null, '书本题库（几百道原书题）作为后台弹药库，不整本平铺。请在上方检索框输入书名、印刷页码或题号（如「传送带」「P192」「144」），即可按需查出对应原书题。')
+            )
+          : h(
+              'div',
+              { className: 'card empty-card' },
+              h('h3', null, '当前筛选下暂无原题'),
+              h('p', null, '可清空搜索关键词、切换来源，或点击右上角「+ 录入」存入新的原题与答案。')
+            )
       );
     } else {
       for (const it of visible) {

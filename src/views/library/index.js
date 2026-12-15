@@ -5,7 +5,7 @@
  */
 import { h, clear } from '../../core/dom.js';
 import { icon } from '../../components/icons.js';
-import { renderModelBankTab } from './model-bank.js?v=26';
+import { renderModelBankTab } from './model-bank.js?v=27';
 import { renderReviewTab } from './review.js?v=16';
 import { renderCardsTab } from './cards.js?v=31';
 

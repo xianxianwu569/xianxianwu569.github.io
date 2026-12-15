@@ -159,6 +159,15 @@
   border-bottom: 1px solid #ECE8DE; text-decoration: none; color: var(--ink);
   font-size: 13px; transition: background .14s;
 }
+/* 同模型变式巩固（原书题库）推荐区 */
+.mb-variant-zone { background: #FBFDFC; }
+.mb-variant-list { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
+.mb-variant-count {
+  font-size: 11px; font-weight: 700; color: var(--pine, #1D4D3C);
+  margin-left: 8px;
+}
+.mb-variant-card { padding: 12px; }
+.mb-variant-card .sb-stem { margin: 8px 0; }
 .mb-support-row:last-child { border-bottom: 0; }
 .mb-support-row:hover { background: #FFFFFF; }
 .mb-sup-tag {

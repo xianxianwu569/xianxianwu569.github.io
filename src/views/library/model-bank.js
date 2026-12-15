@@ -42,8 +42,12 @@ import {
 } from '../../core/master-anatomy.js';
 import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v=36';
 import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
+import { openLightbox } from '../../components/lightbox.js';
 import { toast } from '../../components/toast.js';
-import { renderSourceBankView } from './source-bank.js?v=1';
+import { renderSourceBankView } from './source-bank.js?v=2';
+import { recommendReserveVariants } from '../../core/source-bank.js';
+import { getReservePool } from '../../core/reserve-bank.js';
+import { reserveItemToPaperView, savePastPaperToWrongBank } from '../../core/past-papers.js';
 
 /**
  * 打开《个人高频触发词总表》弹窗（红绿双栏 + 一键遮右栏快刷 + A4 速查纸打印）
@@ -204,13 +208,14 @@ function inferSubjectForTag(key, fallbackSubject = 'all') {
 }
 
 export async function renderModelBankTab(rootEl, { rerender, refreshCounts, initialOpenSource = false, initialOpenKb = false, onHeadingChange = null } = {}) {
-  const [allProblems, progresses, reviews, allCards, allPassages, allClassicalPts] = await Promise.all([
+  const [allProblems, progresses, reviews, allCards, allPassages, allClassicalPts, reservePool] = await Promise.all([
     db.getAll('problems').catch(() => []),
     db.getAll('progress').catch(() => []),
     db.getAll('reviews').catch(() => []),
     db.getAll('cards').catch(() => []),
     db.getAll('passages').catch(() => []),
     db.getAll('classicalPoints').catch(() => []),
+    getReservePool().catch(() => []),
   ]);
 
   // 严格前台隔离：排除 isReserve === true 与「仅存入原题与答案库」归档题（不占错题攻克水位）
@@ -263,6 +268,7 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
     viewMode: wantOpenSource && !isStatsView ? 'source' : 'mistakes', // 'mistakes' | 'source'
     showPathologyPanel: isStatsView,
     statsOnlyMode: isStatsView,
+    variantOffset: 0, // 同模型变式推荐「换一批」轮换偏移
   };
   const selectedIds = new Set();
 
@@ -938,6 +944,181 @@ export async function renderModelBankTab(rootEl, { rerender, refreshCounts, init
       supSection.appendChild(supList);
       listPanel.appendChild(supSection);
     }
+
+    // 5. 下区：同模型变式巩固（原书题库 · 后台静默弹药库按模型变式推送）
+    renderVariantZone(index, leadList);
+  }
+
+  function renderVariantZone(index, leadList) {
+    // 确定当前攻克模型与难度：优先选定模型，否则取首张主卡
+    const curModel =
+      state.selectedModel !== '__ALL__'
+        ? state.selectedModel
+        : (leadList[0]?.card?.leadModel || '');
+    const curDifficulty = Number(leadList[0]?.card?.difficulty) || 3;
+
+    const zone = h('section', { className: 'mb-zone mb-variant-zone', 'data-testid': 'mb-variant-zone' });
+    const headLabel = curModel
+      ? `同模型变式巩固 · 原书题库（后台弹药库按【${curModel}】推送）`
+      : '同模型变式巩固 · 原书题库';
+
+    // 若未锁定模型且无主卡，静默跳过（不渲染空区）
+    if (!curModel) return;
+
+    // 一次多取若干候选，按 variantOffset 轮换，支持「换一批」
+    const PAGE = 3;
+    const variants = recommendReserveVariants({
+      subject: state.subject,
+      reservePool,
+      problems,
+      leadModel: curModel,
+      chapter: curModel,
+      difficulty: curDifficulty,
+      limit: (state.variantOffset + PAGE) * 2,
+    });
+    const shown = variants.slice(state.variantOffset, state.variantOffset + PAGE);
+    const hasMore = variants.length > state.variantOffset + PAGE;
+
+    zone.appendChild(
+      h(
+        'div',
+        { className: 'mb-zone-label' },
+        h('span', null, headLabel),
+        h(
+          'span',
+          { className: 'mb-variant-count', 'data-testid': 'mb-variant-count' },
+          `匹配 ${variants.length} 道变式`
+        )
+      )
+    );
+
+    if (!shown.length) {
+      zone.appendChild(
+        h(
+          'div',
+          { className: 'mb-empty-inline' },
+          h('p', null, `后台书本题库暂未找到【${curModel}】的更多同模型变式（或已全部收录进个人自录）。`)
+        )
+      );
+    } else {
+      const variantList = h('div', { className: 'mb-variant-list' });
+      for (const v of shown) {
+        const it = v.item;
+        const fp = it.fingerprint || {};
+        const srcLabel = [
+          it.bookName || '',
+          it.printedPage ? `P${it.printedPage}` : '',
+          it.qKey ? `第${it.qKey}题` : '',
+        ].filter(Boolean).join(' · ') || it.source || '原书题库';
+        const imgs = (Array.isArray(it.images) ? it.images : []).filter((im) => im?.src);
+        const stemText = String(it.stem || it.title || '').trim();
+
+        const addBtn = h(
+          'button',
+          {
+            type: 'button',
+            className: 'btn btn-primary btn-sm',
+            'data-testid': 'mb-variant-add-wrong',
+            onClick: async () => {
+              try {
+                const paper = reserveItemToPaperView(it);
+                if (it.analysis) paper.analysis = it.analysis;
+                await savePastPaperToWrongBank(paper);
+                bus.emit('db:problems-changed');
+                bus.emit('ledger:changed');
+                toast(`已将原书变式「${srcLabel}」收进个人错题并进入 1/7/30 复习轨`, 'ok');
+                rerender?.();
+              } catch (err) {
+                toast(err?.message || '收录失败', 'err');
+              }
+            },
+          },
+          '做错收录进个人错题'
+        );
+
+        variantList.appendChild(
+          h(
+            'article',
+            { className: 'card card-pad mb-variant-card', 'data-testid': 'mb-variant-card' },
+            h(
+              'div',
+              { className: 'sb-card-tags' },
+              h('span', { className: 'mb-lead-pill' }, fp.leadModel || '原书题'),
+              h('span', { className: 'mb-star-badge' }, `★${v.difficulty}`),
+              h('span', { className: 'sb-source-label' }, srcLabel)
+            ),
+            stemText ? h('div', { className: 'sb-stem reflow-text', html: renderRichText(normalizeMasterRichText(stemText)) }) : null,
+            imgs.length
+              ? h(
+                  'div',
+                  { className: 'fg-orig-gallery sb-gallery' },
+                  ...imgs.slice(0, 2).map((im) =>
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'fg-orig-img-btn sb-img-btn',
+                        onClick: () => openLightbox({ title: `${srcLabel} · 原题图`, imgSrc: im.src }),
+                      },
+                      h('img', { src: im.src, alt: '原题图', style: { maxHeight: '160px' } })
+                    )
+                  )
+                )
+              : null,
+            it.analysis
+              ? h(
+                  'details',
+                  { className: 'fold orig-answer-fold sb-answer-fold' },
+                  h('summary', { className: 'orig-answer-summary' }, h('span', null, '展开原书解析 ▾')),
+                  h('div', { className: 'fold-body', html: renderRichText(normalizeMasterRichText(String(it.analysis))) })
+                )
+              : null,
+            h('div', { className: 'sb-card-actions' }, addBtn)
+          )
+        );
+      }
+      zone.appendChild(variantList);
+    }
+
+    // 换一批（有更多候选时展示）
+    if (hasMore || state.variantOffset > 0) {
+      zone.appendChild(
+        h(
+          'div',
+          { className: 'row', style: { gap: '8px', marginTop: '8px' } },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-outline btn-sm',
+              'data-testid': 'mb-variant-shuffle',
+              onClick: () => {
+                state.variantOffset += PAGE;
+                if (state.variantOffset >= variants.length) state.variantOffset = 0;
+                renderRightPanel(index);
+              },
+            },
+            '换一批变式 →'
+          ),
+          state.variantOffset > 0
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn-ghost btn-sm',
+                  onClick: () => {
+                    state.variantOffset = 0;
+                    renderRightPanel(index);
+                  },
+                },
+                '回到首批'
+              )
+            : null
+        )
+      );
+    }
+
+    listPanel.appendChild(zone);
   }
 
   let activeStatsSubject = 'physics';

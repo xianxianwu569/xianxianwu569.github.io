@@ -256,6 +256,112 @@ export function filterSourceBankItems(
 }
 
 /**
+ * 从后台书本题库（reservePool）为当前攻克中的个人错题/模型推荐「同模型变式」。
+ *
+ * 匹配规则（与需求一致）：
+ * - 优先按相同模型/章节匹配：reserve 的 `fingerprint.leadModel` 或 `fingerprint.subPattern`（章节）
+ *   与目标 `leadModel`/`chapter` 相等（含双向包含的兜底）；
+ * - 其次参考难度等级：优先取相近难度（|Δ| ≤ 1），其次高一阶难度，作为排序加权而非硬门槛；
+ * - 自动排除已收录进个人自录的同页同号题（`sourceBankId` 命中 reserve.id，或 `bookId+qKey` 相同）。
+ *
+ * @param {object} opts
+ * @param {'physics'|'math'} opts.subject 单科
+ * @param {Array} opts.reservePool 后台书本题库条目（reserve item）
+ * @param {Array} opts.problems 个人错题/自录题（用于排除已收录）
+ * @param {string} [opts.leadModel] 当前模型
+ * @param {string} [opts.chapter] 当前章节
+ * @param {number} [opts.difficulty] 当前难度（1~5）
+ * @param {number} [opts.limit] 返回条数（默认 3）
+ * @returns {Array<object>} 推荐变式题（含 match 理由与 difficulty）
+ */
+export function recommendReserveVariants({
+  subject = 'physics',
+  reservePool = [],
+  problems = [],
+  leadModel = '',
+  chapter = '',
+  difficulty = 3,
+  limit = 3,
+} = {}) {
+  const subj = normalizeSubjectKey(subject) === 'math' ? 'math' : 'physics';
+  const pool = Array.isArray(reservePool) ? reservePool : [];
+  const lm = String(leadModel || '').trim();
+  const ch = String(chapter || '').trim();
+  const targetDiff = Number.isFinite(Number(difficulty)) ? Math.max(1, Math.min(5, Math.round(Number(difficulty)))) : 3;
+
+  // 收集已收录进个人自录的「同页同号」标识（sourceBankId + bookId::qKey）
+  const claimedBankIds = new Set();
+  const claimedBookKeys = new Set();
+  for (const rec of Array.isArray(problems) ? problems : []) {
+    if (!rec) continue;
+    const ext = rec.mistakeCardExt || {};
+    const bankId = String(ext.sourceBankId || rec.sourceBankId || '').trim();
+    if (bankId) claimedBankIds.add(bankId);
+    // 兼容旧数据：若自录题记录了书名+页码+题号，也视为已收录
+    const bookName = String(rec.bookName || ext.bookName || '').trim();
+    const pg = rec.printedPage ?? ext.printedPage ?? null;
+    const qk = String(rec.qKey || ext.qKey || '').trim();
+    if (bookName && qk) claimedBookKeys.add(`${bookName}::${qk}`);
+    void pg;
+  }
+
+  const isClaimed = (it) => {
+    if (!it) return true;
+    if (claimedBankIds.has(String(it.id || ''))) return true;
+    if (claimedBookKeys.has(`${it.bookName || ''}::${it.qKey || ''}`)) return true;
+    return false;
+  };
+
+  const norm = (s) => String(s || '').trim();
+  const modelHit = (it) => {
+    const fp = it.fingerprint || {};
+    const rLead = norm(fp.leadModel);
+    const rChapter = norm(fp.subPattern);
+    if (lm) {
+      if (rLead === lm) return 3; // 模型严格相等，最高优先级
+      if (rLead && lm && (rLead.includes(lm) || lm.includes(rLead))) return 2; // 双向包含
+    }
+    if (ch) {
+      if (rChapter === ch) return 3;
+      if (rChapter && ch && (rChapter.includes(ch) || ch.includes(rChapter))) return 2;
+      // 章节与模型兜底匹配
+      if (lm && rChapter && (rChapter.includes(lm) || lm.includes(rChapter))) return 2;
+    }
+    return 0;
+  };
+
+  const candidates = [];
+  for (const it of pool) {
+    if (!it) continue;
+    if (normalizeSubjectKey(it.subject || it.fingerprint?.subject) !== subj) continue;
+    if (isClaimed(it)) continue;
+    const hit = modelHit(it);
+    if (hit <= 0) continue;
+    const d = Number(it.fingerprint?.difficulty);
+    const diff = Number.isFinite(d) ? Math.max(1, Math.min(5, Math.round(d))) : 3;
+    const delta = Math.abs(diff - targetDiff);
+    // 难度加权：相近（Δ≤1）优先，高一阶（diff = targetDiff+1）次之，其余靠后
+    const diffScore = delta <= 1 ? 3 : diff === targetDiff + 1 ? 2 : delta <= 2 ? 1 : 0;
+    candidates.push({
+      item: it,
+      hit,
+      diff,
+      delta,
+      score: hit * 10 + diffScore,
+    });
+  }
+
+  candidates.sort((a, b) => b.score - a.score || a.delta - b.delta);
+  return candidates.slice(0, Math.max(0, Number(limit) || 3)).map((c) => ({
+    item: c.item,
+    leadModel: c.item.fingerprint?.leadModel || '',
+    chapter: c.item.fingerprint?.subPattern || '',
+    difficulty: c.diff,
+    matchReason: c.hit >= 3 ? '同模型' : '同章节/近似模型',
+  }));
+}
+
+/**
  * 生成「原题与答案库」勾选 A4 练习纸 HTML（含高清原图、KaTeX 公式与可选卷尾答案解析页，绝不空白）。
  */
 export function buildSourceBankA4PrintHtml(

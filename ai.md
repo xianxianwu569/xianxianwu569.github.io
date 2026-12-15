@@ -165,12 +165,26 @@
 | **V2.3.18 现代文连续录入第 2 篇根治 + 多篇并存验收测试** | 现代文阅读只能录入第 1 篇、录入第 2 篇「进不去」的根因排查与根治：① `createModernEssay` 原 ID 仅 `Math.random().toString(36).slice(2,6)` 4 位随机，新增 `generateUniqueModernEssayId`（8 位随机 + 冲突避让循环）；② `saveModernEssays` 原 `catch{}` 静默吞掉写入失败，改为 `console.error` 上报；③ `upsertModernEssay` 返回类型由数组改为 `{ list, ok, id }` 对象并防御空 id；④ `quick-capture-modal.js` 的 `saveModern` 加 `isSubmitting` 防重复提交锁 + try/catch + `res.ok` 检查 + 失败 toast；⑤ `study-room.js` 两处 `upsertModernEssay` 调用改 `.list`、`renderContent` 加 try/catch 容错白屏 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.18」 |
 | **V2.3.19 现代文精读两级结构 + 标题统一书名号 + 删除整篇补全** | ① 现代文精读改为「目录列表 → 点击进入完整精读室」两级结构（`renderModernLibraryView` + `renderModernDetailView`，新增 `modernSubView` 状态），录入保存后默认停留在列表视图，每篇展示干净标题/出处/母题摘要 +「进入精读 →」+「删除」，详情顶栏提供「← 返回列表」+「删除整篇」；② 新增统一 `formatDisplayTitle` 函数（`chinese-study.js`）：加书名号《》不套双层、`（节选）`只包篇名、自动清除 `·材料一`/`（材料一）` 后缀，同时作用于文言文与现代文新旧数据、列表页与精读室顶栏；③ 根除标题残留底色/边框：`cn-lib-title-btn` 无 `.btn` 类继承原生 button 灰底边框，新增 CSS 重置（`background/border/box-shadow` 全清，悬停仅变色/下划线）；④ 删除整篇按钮统一覆盖现代文列表卡片、现代文精读室顶栏、文言文列表卡片、文言文精读室顶栏，删除后 localStorage 同步清空 + 墓碑防云端回弹 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.19」 |
 | **V2.3.20 同结构照骨对比表骨架兜底提取 + 文言文原文默认无底色 hover 亮色** | ① 修复「同结构照骨对比」表 4 行全 `—`：新增 `extractClassicalSkeleton(entry)` 兜底函数，从 `graph.nodes`/`graph.edges`/`paragraphs[].highlights` 提取破题立靶/核心总论点/中段展开套路/结尾落脚点 4 维（优先读 `boneProfile`/`thesis`/`thread`，为空时兜底），旧篇目无需重录即可填满；对比表表头接入 `formatDisplayTitle` 加书名号；② 文言文原文标注改为「默认无底色 + 悬停/网图节点选中才亮色」：`cn-hl-span` 默认 `background-color: transparent`，hover/`.is-active` 时亮 5 类分类底色（`transition 0.18s`），小标 `cn-hl-badge` 保留深一阶浅彩底不变，`syncLinkedSelectionDom` 联动段落内 `cn-hl-span` 的 `.is-active` 态 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.20」 |
+| **V2.3.21 书本题库后台静默化 + 同模型变式推送** | ① 「原题与答案库」默认只渲染「个人自录」，移除「全部来源」几百道原书题平铺（`source-bank.js` 视图 `sourceFilter` 默认 `personal`、来源筛选仅保留「个人自录/书本题库」两档）；书本题库作为后台静默弹药库，仅当输入书名/印刷页码/题号时才按需检索直达（`bookNeedsQuery` 无检索词不整本平铺，命中保留高清原图 + 折叠原书解析 + 「收进个人错题」）；② 新增纯函数 `recommendReserveVariants`（`source-bank.js`）：按 `leadModel`/`subPattern`（章节）匹配 reserve pool、参考难度等级（相近 Δ≤1 优先、高一阶次之）、自动排除已收录进个人自录的同页同号题；③ 「错题攻克（按模型）」新增「同模型变式巩固（原书题库）」推荐区（`model-bank.js` `renderVariantZone`）：展示 2~3 道精选变式 + 「换一批」轮换 + 「做错收录进个人错题」（`savePastPaperToWrongBank` 入库 1/7/30 复习轨） | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.21」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 12:35] V2.3.21 书本题库后台静默化 + 同模型变式推送（WorkBuddy）
+
+* **背景**：数理「书本题库」（几百道原书题）此前与「个人自录」在「原题与答案库」主列表平铺混排，个人错题易被海量生题淹没，且一次性加载大量原图；书本题库未被「错题攻克（按模型）」用于变式巩固。
+
+* **改造**：
+  1. **主列表瘦身**：`source-bank.js` 视图 `state.sourceFilter` 默认由 `'all'` 改为 `'personal'`，移除「全部来源」档（来源筛选仅「个人自录 / 书本题库」两档）；新增 `bookNeedsQuery` 逻辑——书本题库默认不整本平铺，仅当输入书名/印刷页码/题号时才按需检索直达，命中卡片保留高清原图、折叠原书解析与「收进个人错题」按钮；检索框 placeholder 强化为「原书题号/页码直达」。
+  2. **变式推送纯函数**：`source-bank.js` 新增 `recommendReserveVariants({ subject, reservePool, problems, leadModel, chapter, difficulty, limit })`——优先按 `fingerprint.leadModel` / `subPattern`（章节）匹配（严格相等 > 双向包含），参考难度等级（相近 Δ≤1 优先、高一阶次之）作排序加权；自动排除已收录进个人自录的同页同号题（`sourceBankId` 命中 reserve.id 或 `bookName+qKey` 相同）。
+  3. **错题攻克接入**：`model-bank.js` 新增 `renderVariantZone`，在右栏主卡/配角索引之后渲染「同模型变式巩固（原书题库）」推荐区，展示 2~3 道精选变式（标题/模型/星级/来源/原图/折叠解析），提供「换一批」（`variantOffset` 轮换）与「做错收录进个人错题」（`reserveItemToPaperView` + `savePastPaperToWrongBank` 入库 1/7/30 复习轨）；未锁定模型或已全部收录时给出克制空态。
+
+* **测试**：新增 `tests/book-bank-silent-and-variant.test.mjs`（11 项断言：默认只显示个人自录、按题号/页码/书名精准直达、单科隔离、变式按模型筛出且排除已自录、视图接入与红线核验）。`node --test tests/*.test.mjs` → 68 套全绿。
+
+* **红线**：`full_md_books.json` SHA256 未变、614 张原图与 `merge.js` 零改动。缓存版本号：`model-bank.js?v=26→27`、`source-bank.js?v=1→2`、`model-bank.css?v=23→24`。
 
 ### [2026-12-15 12:10] V2.3.20 同结构照骨对比表骨架兜底提取 + 文言文原文默认无底色 hover 亮色（WorkBuddy）
 
