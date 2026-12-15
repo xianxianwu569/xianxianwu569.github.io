@@ -1,0 +1,306 @@
+[
+  {
+    "no": 48,
+    "difficulty": 2,
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题",
+    "supportModels": [
+      "功能关系",
+      "受力分析"
+    ],
+    "tools": [
+      "动能定理",
+      "匀变速运动"
+    ],
+    "knowledgePoints": [
+      "下落h1=2m获速度v，v²=2gh1",
+      "缓冲减速h2=0.5m末速为零，由v²=2ah2得a=4g",
+      "减速阶段N−mg=ma，得N=5mg"
+    ],
+    "pitfalls": [
+      "缓冲阶段漏掉重力误写N=ma",
+      "把总下落高度2.5m全当自由落体",
+      "减速位移误用2m"
+    ],
+    "triggerSignals": [
+      "消防员跳下下落2m后双脚触地",
+      "双腿弯曲缓冲使重心再下降0.5m",
+      "求着地过程地面平均作用力为重力多少倍"
+    ],
+    "skeleton": "下落2m得v²=2gh1，缓冲0.5m由v²=2ah2得a=4g，N−mg=ma得N=5mg。",
+    "examOrigin": ""
+  },
+  {
+    "no": 49,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "板块相对滑动",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "整体法",
+      "隔离法"
+    ],
+    "knowledgePoints": [
+      "A、B整体下滑：a=g(sinθ−μ1cosθ)",
+      "隔离B：mgsinθ−fB=ma",
+      "得fB=μ1mgcosθ，方向沿斜面向上，为静摩擦"
+    ],
+    "pitfalls": [
+      "把B受摩擦力当滑动摩擦μ2mgcosθ",
+      "误认为B不受摩擦力",
+      "整体列式时漏掉斜面夹角"
+    ],
+    "triggerSignals": [
+      "滑块A、B上下重叠置于倾角θ斜面上",
+      "A与斜面μ1、B与A间μ2，二者同加速度静止滑下",
+      "求滑块B受到的摩擦力"
+    ],
+    "skeleton": "整体：a=g(sinθ−μ1cosθ)；隔离B：mgsinθ−fB=ma，得fB=μ1mgcosθ方向沿斜面向上，选BC。",
+    "examOrigin": ""
+  },
+  {
+    "no": 50,
+    "difficulty": 4,
+    "topicDomain": "动量与能量过程",
+    "leadModel": "弹簧与振动",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "牛顿第二定律",
+      "对称性讨论"
+    ],
+    "knowledgePoints": [
+      "小球静止时两弹簧弹力与重力平衡",
+      "拔N瞬间F_M+mg=ma1，拔M瞬间F_N+mg=ma2",
+      "两式相加消去弹力得a1+a2=g，由|a1|=12得a2"
+    ],
+    "pitfalls": [
+      "只取加速度大小为12的一种方向",
+      "忘记拔去不同销钉对应删去不同弹力",
+      "把弹簧弹力方向当成确定不变"
+    ],
+    "triggerSignals": [
+      "竖直光滑杆上套小球，上下两弹簧固定于M、N",
+      "拔去销钉N瞬间小球加速度大小12m/s²",
+      "求改拔销钉M瞬间可能的加速度"
+    ],
+    "skeleton": "初态两弹簧与重力平衡；拔N与拔M两式相加得a1+a2=g，由|a1|=12得a2=−2或22m/s²，选BC。",
+    "examOrigin": ""
+  },
+  {
+    "no": 51,
+    "difficulty": 2,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "竖直面圆周",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "等时圆模型",
+      "几何关系"
+    ],
+    "knowledgePoints": [
+      "设AP与竖直直径PQ夹角θ，下滑加速度a=gcosθ",
+      "弦长s=2Rcosθ",
+      "由s=½at²得t=2√(R/g)，与θ无关"
+    ],
+    "pitfalls": [
+      "把下滑加速度写成gsinθ",
+      "弦长公式漏掉直径2R",
+      "误认为倾角越小时间越短"
+    ],
+    "triggerSignals": [
+      "光滑竖直圆槽内AP、BP、CP为与水平成60°、45°、30°的光滑弦",
+      "物体由静止分别从A、B、C滑至最低点P",
+      "比较t1、t2、t3"
+    ],
+    "skeleton": "设AP与竖直直径PQ夹角θ，a=gcosθ、s=2Rcosθ；由s=½at²得t=2√(R/g)与θ无关，故t1=t2=t3，选C。",
+    "examOrigin": ""
+  },
+  {
+    "no": 52,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "牛顿第二定律",
+      "加速度分解"
+    ],
+    "knowledgePoints": [
+      "人受重力mg、竖直支持力FN、水平摩擦力Ff",
+      "加速度沿扶梯向上分解：ax=acosθ、ay=asinθ",
+      "FN−mg=masinθ，Ff=macosθ"
+    ],
+    "pitfalls": [
+      "认为摩擦力沿斜面向上",
+      "误判FN=mg忽略竖直加速度",
+      "未注意摩擦力必沿水平接触面"
+    ],
+    "triggerSignals": [
+      "自动扶梯与水平面夹角θ，上面站质量m的人",
+      "扶梯以加速度a加速向上运动",
+      "求扶梯对人的弹力FN和摩擦力Ff"
+    ],
+    "skeleton": "人受重力mg、竖直支持力FN、水平摩擦力Ff，加速度沿扶梯向上a；FN−mg=masinθ，Ff=macosθ。",
+    "examOrigin": ""
+  },
+  {
+    "no": 53,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "整体加速参考",
+      "正交分解"
+    ],
+    "knowledgePoints": [
+      "小球随升降机以a竖直向上匀加速",
+      "竖直：Tsinα+Ncosα−mg=ma",
+      "水平：Tcosα−Nsinα=0，联立求T和N"
+    ],
+    "pitfalls": [
+      "以升降机为参考系列平衡方程",
+      "把加速度误当沿斜面向上",
+      "压力与支持力大小关系漏写牛顿第三定律"
+    ],
+    "triggerSignals": [
+      "升降机内倾角α=30°光滑斜面上绳拴m=2kg小球",
+      "升降机以a=12m/s²竖直向上匀加速",
+      "求绳拉力和球对斜面压力"
+    ],
+    "skeleton": "球随升降机以a=12m/s²向上加速：Tsinα+Ncosα−mg=ma，Tcosα=Nsinα，解得T=12N、N=12√3N。",
+    "examOrigin": ""
+  },
+  {
+    "no": 54,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "功能关系",
+      "受力分析"
+    ],
+    "tools": [
+      "分段速度位移关系",
+      "几何投影"
+    ],
+    "knowledgePoints": [
+      "左右斜面与水平面三段加速度分别为g(sinα−μcosα)、μg、g(sinβ+μcosβ)",
+      "逐段v²=2as并衔接消去中间速度",
+      "几何h=sAsinα−sBsinβ、s′=sAcosα+s+sBcosβ，得μ=h/s′=tanθ"
+    ],
+    "pitfalls": [
+      "漏掉水平段的摩擦位移s",
+      "右斜面加速度误写减号",
+      "几何高度与水平距离正负号弄反"
+    ],
+    "triggerSignals": [
+      "木块自左斜面A静止滑下经水平面滑上右斜面到B静止",
+      "动摩擦因数处处相同，转角撞击不计",
+      "AB连线与水平面夹角θ，证明μ=tanθ"
+    ],
+    "skeleton": "分段列v²=2as并衔接：g(sinα−μcosα)sA=μgs+g(sinβ+μcosβ)sB，整理得h=μs′，故μ=tanθ。",
+    "examOrigin": ""
+  },
+  {
+    "no": 55,
+    "difficulty": 2,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "正交分解",
+      "牛顿第二定律"
+    ],
+    "knowledgePoints": [
+      "斜向上拉力：N1=mg−Fsin37°，f1=μN1",
+      "斜向下推力：N2=mg+Fsin37°，f2=μN2",
+      "水平Fcos37°−μN=ma分别求a1、a2"
+    ],
+    "pitfalls": [
+      "两种情况下都用N=mg求摩擦",
+      "斜向上拉与斜向下推的正压力符号写反",
+      "将Fsin37°误算成水平分量"
+    ],
+    "triggerSignals": [
+      "水平面上m=2kg物体，μ=0.2，F=20N",
+      "分别斜向上37°拉力与斜向下37°推力",
+      "求两种情况下加速度"
+    ],
+    "skeleton": "拉：N=mg−Fsin37°；推：N=mg+Fsin37°；水平Fcos37°−μN=ma，得a1=7.2m/s²、a2=4.8m/s²。",
+    "examOrigin": ""
+  },
+  {
+    "no": 56,
+    "difficulty": 4,
+    "topicDomain": "动量与能量过程",
+    "leadModel": "弹簧与振动",
+    "supportModels": [
+      "临界条件",
+      "受力分析"
+    ],
+    "tools": [
+      "分离条件",
+      "整体法与隔离法"
+    ],
+    "knowledgePoints": [
+      "初态kx1=(M+m)g得x1=0.15m",
+      "0.2s时P、Q分离：对Q有kx2−mg=ma，位移x1−x2=½at²",
+      "初态Fmin=(M+m)a，分离后对P有Fmax−Mg=Ma"
+    ],
+    "pitfalls": [
+      "把分离点当作弹簧原长或平衡位置",
+      "误以为0.2s内F恒力",
+      "分离时对整体列式导致无法求a"
+    ],
+    "triggerSignals": [
+      "弹簧秤盘Q质量1.5kg，重物P质量10.5kg，k=800N/m",
+      "竖直向上力F使P从静止匀加速，前0.2sF变力之后恒力",
+      "求F最大值与最小值"
+    ],
+    "skeleton": "kx1=(M+m)g；分离时kx2−mg=ma、x1−x2=½at²得a=6；Fmin=12a=72N，Fmax=M(g+a)=168N。",
+    "examOrigin": ""
+  },
+  {
+    "no": 57,
+    "difficulty": 2,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "整体法",
+      "隔离法"
+    ],
+    "knowledgePoints": [
+      "整体水平方向：F1−F2=(m1+m2)a",
+      "隔离m1：F1−T=m1a",
+      "联立得T=(m1F2+m2F1)/(m1+m2)"
+    ],
+    "pitfalls": [
+      "把绳张力当外力列整体式",
+      "隔离m2时拉力方向写反",
+      "误认为T=(F1+F2)/2"
+    ],
+    "triggerSignals": [
+      "光滑水平面上m1、m2用轻绳相连",
+      "拉力F1、F2方向相反且F1>F2",
+      "求运动过程中轻绳拉力T"
+    ],
+    "skeleton": "整体：a=(F1−F2)/(m1+m2)；隔离m1：F1−T=m1a，得T=(m1F2+m2F1)/(m1+m2)。",
+    "examOrigin": ""
+  }
+]

@@ -1,0 +1,312 @@
+[
+  {
+    "no": 2,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "作差构造",
+      "分组放缩"
+    ],
+    "knowledgePoints": [
+      "把对数式拆成ln(eˣ+x)−ln(x²+1)",
+      "构造F=eˣ−x²+x−1+ln(eˣ+x)−ln(x²+1)",
+      "求导分组放缩判F′≥0，结合F(0)=0"
+    ],
+    "pitfalls": [
+      "对数商未拆成差就求导",
+      "忽略定义域x≥0与F(0)=0",
+      "分组放缩时符号方向不一致"
+    ],
+    "triggerSignals": [
+      "x≥0时证eˣ−x²+x−1+ln[(eˣ+x)/(x²+1)]≥0",
+      "含eˣ+x与x²+1的对数商结构",
+      "端点x=0取等"
+    ],
+    "skeleton": "构造F=eˣ−x²+x−1+ln(eˣ+x)−ln(x²+1)，求导后分组放缩判F′≥0（x≥0），又F(0)=0，故F≥0。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "数形结合",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "极值条件",
+      "作差求导"
+    ],
+    "knowledgePoints": [
+      "f(1)=1/2且f′(1)=0定出a=1、b=1",
+      "所证不等式化为(x²+4)sinx−4x>0",
+      "令h=(x²+4)sinx−4x，求导判单调及端点"
+    ],
+    "pitfalls": [
+      "极大值条件只列f(1)漏f′(1)=0",
+      "分母求导时漏平方",
+      "h(0)=0误当作区间内最小值"
+    ],
+    "triggerSignals": [
+      "f(x)=ax/(x²+b)在x=1取极大值1/2",
+      "求a、b值",
+      "0<x<π/2证明sinx>4x/(x²+4)"
+    ],
+    "skeleton": "f(1)=1/2、f′(1)=0得b=a=1；化为h=(x²+4)sinx−4x>0，求导判h′先正后负，h(0)=0、h(π/2)>0。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "齐次化换元",
+      "作差求导"
+    ],
+    "knowledgePoints": [
+      "令t=x/y>1化为单变量不等式",
+      "(x²−y²)/(2xy)=(t−1/t)/2，lnx−lny=lnt",
+      "设g=(t−1/t)/2−lnt，求导得g′=(t−1)²/(2t²)"
+    ],
+    "pitfalls": [
+      "换元后忘记x/y>1确定t范围",
+      "求导时1/t符号写错",
+      "只判g′≥0未提g(1)=0"
+    ],
+    "triggerSignals": [
+      "x>y>0证明(x²−y²)/(2xy)>lnx−lny",
+      "分子平方差、分母乘积的齐次式",
+      "含lnx−lny的对数差"
+    ],
+    "skeleton": "t=x/y>1，化为(t−1/t)/2>lnt；g=(t−1/t)/2−lnt，g′=(t−1)²/(2t²)≥0，g(1)=0，故g>0。",
+    "examOrigin": ""
+  },
+  {
+    "no": 5,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "求导求切线",
+      "积分比较"
+    ],
+    "knowledgePoints": [
+      "f(0)=0，f′(x)=eˣ[ln(1+x)+1/(1+x)]，f′(0)=1得切线y=x",
+      "g=f′的导数g′=eˣ[ln(1+x)+(1+2x)/(1+x)²]>0",
+      "f′递增，用积分∫ₛ^{s+t}f′>∫₀ᵗf′证超可加"
+    ],
+    "pitfalls": [
+      "f(x)=eˣln(1+x)在0处函数值算成1",
+      "g′中两项合并时符号出错",
+      "第三问直接代入s=t数值代替一般证明"
+    ],
+    "triggerSignals": [
+      "f(x)=eˣln(1+x)",
+      "求(0,f(0))处切线及g=f′在[0,+∞)单调性",
+      "证明s,t>0时f(s+t)>f(s)+f(t)"
+    ],
+    "skeleton": "f(0)=0、f′(0)=1得y=x；g=f′且g′>0故f′增；由∫ₛ^{s+t}f′>∫₀ᵗf′得f(s+t)−f(s)>f(t)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 6,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "极值条件",
+      "积分比较"
+    ],
+    "knowledgePoints": [
+      "f′(x)=a[ln(ax+1)+1]，极值点满足ln(ax₀+1)=−1",
+      "f′关于x单调递增",
+      "比较∫ₘ^{m+n}f′与∫₀ⁿf′得f(m+n)−f(m)>f(n)"
+    ],
+    "pitfalls": [
+      "f′(x)求导漏乘内层a",
+      "极值条件误写为ax₀+1=0",
+      "积分区间交换后方向判断反"
+    ],
+    "triggerSignals": [
+      "f(x)=(ax+1)ln(ax+1)在x=(1−c)/c取极值",
+      "a≠0，证明m,n>0时f(m+n)>f(m)+f(n)",
+      "含复合对数函数的超可加证明"
+    ],
+    "skeleton": "由极值点得ln(ax₀+1)=−1，f′单调递增；比较∫ₘ^{m+n}f′>∫₀ⁿf′，得f(m+n)−f(m)>f(n)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "放缩尺度控制",
+      "换元与构造"
+    ],
+    "tools": [
+      "参数放缩",
+      "作差求导"
+    ],
+    "knowledgePoints": [
+      "a≤1且x>0时ax≤x",
+      "eˣ−ax−1≥eˣ−x−1",
+      "令h=eˣ−x−1，h′=eˣ−1>0且h(0)=0"
+    ],
+    "pitfalls": [
+      "a≤1时放缩方向写反成ax≥x",
+      "只证≥0未说明取等条件",
+      "忽略x>0时严格不等"
+    ],
+    "triggerSignals": [
+      "a≤1，证明任意x>0有eˣ−ax−1>0",
+      "参数a以一次项形式出现",
+      "经典切线不等式eˣ≥x+1"
+    ],
+    "skeleton": "由a≤1、x>0得ax≤x，故eˣ−ax−1≥eˣ−x−1；令h=eˣ−x−1，h′=eˣ−1>0且h(0)=0，故h>0，原式>0。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "分类讨论",
+      "换元与构造"
+    ],
+    "tools": [
+      "分类讨论单调性",
+      "最值代换"
+    ],
+    "knowledgePoints": [
+      "f′(x)=aeˣ−1，按a≤0与a>0分类",
+      "a>0时x=−lna取极小值",
+      "最小值1+a²+lna，问题化为a²−lna−1/2>0"
+    ],
+    "pitfalls": [
+      "a≤0时仍求零点判极值",
+      "极小值点符号误写成x=lna",
+      "作差后a²−lna−1/2的最值未证明"
+    ],
+    "triggerSignals": [
+      "f(x)=a(eˣ+a)−x，讨论单调性",
+      "a>0时证明f(x)>2lna+3/2",
+      "含参数a的指数函数最值"
+    ],
+    "skeleton": "f′=aeˣ−1，a≤0时f递减；a>0时x=−lna取极小；最小值1+a²+lna，化为证a²−lna−1/2>0，求导判其最小值>0。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "求导求最值",
+      "作差证明"
+    ],
+    "knowledgePoints": [
+      "f′(x)=(ax−1)/x²，a>0时x=1/a取最小值",
+      "最小值f(1/a)=a−alna",
+      "移项设g=a²−alna+a+2/a−4并证明g≥0"
+    ],
+    "pitfalls": [
+      "定义域x>0遗漏导致最值判断错",
+      "f(1/a)中ln(1/a)符号算错",
+      "g′(1)=0误当直接最小值条件"
+    ],
+    "triggerSignals": [
+      "f(x)=alnx+1/x，a>0",
+      "证明f(x)≥4−2/a−a²",
+      "最值含alna且右端含a与1/a"
+    ],
+    "skeleton": "f′=(ax−1)/x²，x=1/a取最小a−alna；设g=a²−alna+a+2/a−4，g″>0且g′(1)=0，故g≥0。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "放缩尺度控制",
+      "分类讨论"
+    ],
+    "tools": [
+      "切线方程",
+      "指数对数放缩"
+    ],
+    "knowledgePoints": [
+      "a=1时f(1)=e，f′(x)=eˣ−1/x，f′(1)=e−1",
+      "切线方程y=e+(e−1)(x−1)",
+      "a≥1时按0<x<1与x≥1分别放缩eᵃˣ与alnx"
+    ],
+    "pitfalls": [
+      "f′(1)中eˣ与1/x求值出错",
+      "x≥1放缩alnx时漏乘a",
+      "忽略a≥1这一前提"
+    ],
+    "triggerSignals": [
+      "f(x)=eᵃˣ−alnx，a≠0",
+      "a=1求x=1处切线",
+      "a≥1时证明f(x)>0"
+    ],
+    "skeleton": "a=1时f(1)=e，f′₁=e−1，y−e=(e−1)(x−1)；a≥1时x<1有alnx<0，x≥1由lnx≤x−1得alnx<eᵃˣ。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "分类讨论",
+      "换元与构造"
+    ],
+    "tools": [
+      "切线斜率条件",
+      "隐零点代换"
+    ],
+    "knowledgePoints": [
+      "f′(x)=m²e^{mx−1}−1/x，在x=1/m处f′=m²−m<0得0<m<1",
+      "由f′零点x₀判极小值",
+      "构造h=f−m+1/m−1证明h(x₀)>0"
+    ],
+    "pitfalls": [
+      "倾斜角为钝角等价于斜率小于零",
+      "f′(1/m)计算漏掉m与1/x项",
+      "第三问超可加性直接套数值特例"
+    ],
+    "triggerSignals": [
+      "f(x)=me^{mx−1}−lnx且m>0",
+      "x=1/m处切线倾斜角为钝角求m范围",
+      "证明f(x)>m−1/m+1及f(x₁+x₂)>f(x₁)+f(x₂)"
+    ],
+    "skeleton": "f′(1/m)=m(m−1)<0得0<m<1；f′(x)=m²eᵐˣ⁻¹−1/x零点x₀判极小，构造h=f−m+1/m−1证h(x₀)>0。",
+    "examOrigin": ""
+  }
+]

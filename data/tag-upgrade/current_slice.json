@@ -1,0 +1,38 @@
+[
+  {
+    "id": "MATH-math_sxyl_daoshu-P144-T1-Q07-214",
+    "questionNo": "7",
+    "printedPage": 144,
+    "bookName": "数心引力一轮第二册·导数（全本·1–144页）",
+    "source": "数心引力导数 · 第144页",
+    "title": "[P144·第7题] 函数-单调性与极值最值",
+    "subject": "math",
+    "stem": "7. 已知函数 $f(x) = \\ln x + (e - a)x - 2b$ ，其中 $e$ 为自然对数的底数。若不等式 $f(x) \\leq 0$ 对 $x \\in (0, +\\infty)$ 恒成立，则 $\\frac{b}{a}$ 的最小值等于 \\_\\_\\_\\_。",
+    "analysis": "",
+    "old": ""
+  },
+  {
+    "id": "MATH-math_sxyl_daoshu-P144-T1-Q08-215",
+    "questionNo": "8",
+    "printedPage": 144,
+    "bookName": "数心引力一轮第二册·导数（全本·1–144页）",
+    "source": "数心引力导数 · 第144页",
+    "title": "[P144·第8题] 函数-单调性与极值最值",
+    "subject": "math",
+    "stem": "8. 已知不等式 $x - 3 \\ln x + 1 \\geq m \\ln x + n$ ， $(m, n \\in R$ ，且 $m \\neq -3)$ 对任意实数 x 恒成立，则 $\\frac{n-3}{m+3}$ 的最大值为（）\n\nA. $-2 \\ln 2$ B. $-\\ln 2$ C. $1 - \\ln 2$ D. $2 - \\ln 2$\n\n9 已知关于 x 不等式 $ae^{x} \\geq x + b$ 对任意 $x \\in R$ 和正数 b 恒成立，则 $\\frac{a}{b}$ 的最小值为（）\nA. $\\frac{1}{2}$ B. 1\nC. $\\sqrt{2}$ D. 2",
+    "analysis": "",
+    "old": ""
+  },
+  {
+    "id": "MATH-math_sxyl_daoshu-P144-T1-Q10-216",
+    "questionNo": "10",
+    "printedPage": 144,
+    "bookName": "数心引力一轮第二册·导数（全本·1–144页）",
+    "source": "数心引力导数 · 第144页",
+    "title": "[P144·第10题] 函数-单调性与极值最值",
+    "subject": "math",
+    "stem": "10.已知函数 $f(x)=\\ln x+a, g(x)=ax+b+1, \\forall x>0, f(x)\\leq g(x)$ ，则 $\\frac{b}{a}$ 的最小值为（）\nA. $1 + e$ B. 1 - e C. $1 + 2e$ D. 1 - 2e",
+    "analysis": "",
+    "old": ""
+  }
+]

@@ -1,0 +1,321 @@
+[
+  {
+    "no": 6,
+    "difficulty": 2,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "参数分离",
+      "恒成立转化"
+    ],
+    "tools": [
+      "求导因式分解",
+      "参变分离",
+      "最值比较"
+    ],
+    "knowledgePoints": [
+      "f′=(x+1)[a eˣ−1/x]",
+      "f在[1,+∞)递增等价于a≥1/(x eˣ)恒成立",
+      "h=1/(x eˣ)在[1,∞)最大1/e，故a≥1/e为充要，选C"
+    ],
+    "pitfalls": [
+      "f′因式分解时漏提(x+1)",
+      "h单调性判错把最大值取在x→∞",
+      "充分必要条件方向混淆"
+    ],
+    "triggerSignals": [
+      "2026四川联盟f=axeˣ−lnx−x+1",
+      "f在[1,+∞)单调递增",
+      "判断a≥1/e的充分必要条件"
+    ],
+    "skeleton": "f′=(x+1)(a eˣ−1/x)，递增需a≥1/(x eˣ)恒成立；h在[1,∞)最大1/e，故a≥1/e为充要条件，选C。",
+    "examOrigin": ""
+  },
+  {
+    "no": 7,
+    "difficulty": 3,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "同构变形",
+      "取对数",
+      "取等验证"
+    ],
+    "knowledgePoints": [
+      "括号内eˣ+ln(xy)+(xy−1)/x",
+      "取xy=1时括号化为eˣ",
+      "底数^y=e即e^{xy}=e得xy=1，选B"
+    ],
+    "pitfalls": [
+      "把(xy−1)/x误看成常数",
+      "取对数时漏掉外层指数y",
+      "猜出xy=1后未验证括号成立"
+    ],
+    "triggerSignals": [
+      "2026信阳高中正数x,y满足[eˣ+ln(xy)+(xy−1)/x]^y=e",
+      "求xy的值",
+      "选项1/e、1、√e、e"
+    ],
+    "skeleton": "括号内=eˣ+ln(xy)+(xy−1)/x；取xy=1时ln(xy)=0、(xy−1)/x=0，括号=eˣ，由e^{xy}=e得xy=1。",
+    "examOrigin": ""
+  },
+  {
+    "no": 8,
+    "difficulty": 3,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "对数化简",
+      "不等式等价变形"
+    ],
+    "knowledgePoints": [
+      "x>1,0<y<1时eˣ>1",
+      "由条件化简ln(e^{−x}/y²)=−x−2lny",
+      "得eˣ=−x−2lny，即x+2lny=−eˣ<0，选C"
+    ],
+    "pitfalls": [
+      "对数里面e^{−x}/y²取对数符号错",
+      "忘记0<y<1使lny<0",
+      "把−eˣ负号漏掉判成>0"
+    ],
+    "triggerSignals": [
+      "2026丽水衢州x>1,0<y<1且eˣ=ln(e^{−x}/y²)",
+      "判断x+klny符号",
+      "选项含x+2lny<0"
+    ],
+    "skeleton": "由eˣ=ln(e^{−x}/y²)=−x−2lny得x+2lny=−eˣ<0，选C。",
+    "examOrigin": ""
+  },
+  {
+    "no": 9,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "换元与构造",
+      "数形结合"
+    ],
+    "tools": [
+      "同构转化",
+      "方程数根",
+      "韦达关系"
+    ],
+    "knowledgePoints": [
+      "两因子eˣ=tx与x=tlnx，后式令u=lnx化为eᵘ=tu",
+      "设前式两根r₁<r₂，四个根a=r₁,b=e^{r₁},c=r₂,d=e^{r₂}",
+      "由e^{r₁}/r₁=e^{r₂}/r₂=t得r₁e^{r₂}=e^{r₁}r₂即ad=bc，选D"
+    ],
+    "pitfalls": [
+      "未发现x=tlnx与eᵘ=tu是同一方程",
+      "四根大小顺序a<b<c<d对应错位",
+      "把b=e^{r₁}写成b=r₂"
+    ],
+    "triggerSignals": [
+      "(eˣ−tx)(x−tlnx)=0有四个不同实根a<b<c<d",
+      "选项a+d与b+c或ad与bc",
+      "两因子结构互为对数变换"
+    ],
+    "skeleton": "令u=lnx，两方程同构为eᵘ=tu；设两根r₁<r₂，则a=r₁,b=e^{r₁},c=r₂,d=e^{r₂}，由比值相等得ad=bc。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 3,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "参数分离",
+      "数形结合"
+    ],
+    "tools": [
+      "临界相切",
+      "切线方程",
+      "求导求最值"
+    ],
+    "knowledgePoints": [
+      "f≥0即ln(ax+b)≤x，临界为直线与eˣ相切",
+      "切线y=eᵗ(x−t+1)即a=eᵗ、b=eᵗ(1−t)",
+      "ab=e^{2t}(1−t)在t=1/2取最大e/2，选C"
+    ],
+    "pitfalls": [
+      "误把b=eᵗ(1−t)写成eᵗ(t−1)",
+      "ab求导时漏掉链式2",
+      "忽略切线必须在eˣ下方取临界"
+    ],
+    "triggerSignals": [
+      "2026深圳高级中学f=x−ln(ax+b)≥0恒成立",
+      "求ab最大值",
+      "选项1/(2e)、1/e、e/2、e"
+    ],
+    "skeleton": "f≥0即ln(ax+b)≤x，相切y=eᵗ(x−t+1)得a=eᵗ,b=eᵗ(1−t)；ab=e^{2t}(1−t)在t=1/2最大e/2。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 2,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "换元与构造",
+      "数形结合"
+    ],
+    "tools": [
+      "切线方程",
+      "求导求最值",
+      "换元"
+    ],
+    "knowledgePoints": [
+      "切点t处a=1/t，b=f(t)−at=lnt−2",
+      "b/a=t(lnt−2)",
+      "求导lnt−1=0得t=e，最小−e，选C"
+    ],
+    "pitfalls": [
+      "b=lnt−1−1算成lnt",
+      "b/a=t(lnt−2)乘法展开错",
+      "驻点t=e代入得e(ln e−2)=−e"
+    ],
+    "triggerSignals": [
+      "直线y=ax+b与f=lnx−1相切",
+      "求b/a最小值",
+      "选项含−e、−1/e、−1/e²"
+    ],
+    "skeleton": "切点t处a=1/t、b=lnt−2，b/a=t(lnt−2)，求导lnt−1=0得t=e，最小值−e。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "换元与构造",
+      "数形结合"
+    ],
+    "tools": [
+      "切线方程",
+      "参数化",
+      "求值域"
+    ],
+    "knowledgePoints": [
+      "f′=1+e^{−x}，切点t处k=1+e^{−t}",
+      "b=f(t)−kt=−(1+t)e^{−t}",
+      "k+b=1−t e^{−t}值域[1−1/e,+∞)，1/2不可能，选A"
+    ],
+    "pitfalls": [
+      "b截距公式移项符号错",
+      "t e^{−t}在t=1取最大1/e误写成最小",
+      "值域下界1−1/e≈0.632判断错"
+    ],
+    "triggerSignals": [
+      "f=x−e^{−x}切线y=kx+b",
+      "k+b不可能为哪个值",
+      "选项1/2、1、2、3"
+    ],
+    "skeleton": "k=1+e^{−t}，b=−(1+t)e^{−t}，k+b=1−t e^{−t}值域[1−1/e,+∞)，1/2<1−1/e不可能，选A。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "换元与构造",
+      "数形结合"
+    ],
+    "tools": [
+      "切线方程",
+      "参数化",
+      "求导求最值"
+    ],
+    "knowledgePoints": [
+      "同f=x−e^{−x}，切线参数m=1+e^{−t}、n=−(1+t)e^{−t}",
+      "m+n=1−t e^{−t}",
+      "令g′=e^{−t}(t−1)=0得t=1，最小值1−1/e，选C"
+    ],
+    "pitfalls": [
+      "求m+n时e^{−t}项合并出错",
+      "误把最小值点取在t=−1",
+      "把m+n写成1+t e^{−t}"
+    ],
+    "triggerSignals": [
+      "2026系列f=x−e^{−x}切线y=mx+n",
+      "求m+n最小值",
+      "选项1−1/e、−1/e等"
+    ],
+    "skeleton": "m=1+e^{−t}、n=−(1+t)e^{−t}，m+n=1−t e^{−t}；求导得t=1取最小1−1/e，选C。",
+    "examOrigin": ""
+  },
+  {
+    "no": 5,
+    "difficulty": 3,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "数形结合",
+      "换元与构造"
+    ],
+    "tools": [
+      "临界相切",
+      "切线方程",
+      "求导求最值"
+    ],
+    "knowledgePoints": [
+      "eˣ≥ax+b恒成立临界为切线b=eᵗ(1−t)、a=eᵗ",
+      "(b−2)/a=1−t−2e^{−t}",
+      "求导−1+2e^{−t}=0得t=ln2，最大−ln2，选D"
+    ],
+    "pitfalls": [
+      "a≠0切线斜率a=eᵗ恒正忽略a<0",
+      "(b−2)/a分离时符号出错",
+      "驻点e^{−t}=1/2解成t=−ln2"
+    ],
+    "triggerSignals": [
+      "eˣ≥ax+b对R恒成立且a≠0",
+      "求(b−2)/a最大值",
+      "选项含−ln2、−2ln2"
+    ],
+    "skeleton": "恒成立临界相切取b=eᵗ(1−t)、a=eᵗ；(b−2)/a=1−t−2e^{−t}求导得t=ln2取最大−ln2。",
+    "examOrigin": ""
+  },
+  {
+    "no": 6,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "参数分离",
+      "恒成立转化"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值",
+      "换元"
+    ],
+    "knowledgePoints": [
+      "lnx≥(a−e)x+2b恒成立需a>e且2b≤−ln(a−e)−1",
+      "2b/a≤[−ln(a−e)−1]/a",
+      "令u=a−e，求导u lnu=e得u=e即a=2e，极值−1/e，选B"
+    ],
+    "pitfalls": [
+      "未先说明a−e>0",
+      "lnx−(a−e)x最大值算成−ln(a−e)",
+      "驻点方程ulnu=e不会观察u=e"
+    ],
+    "triggerSignals": [
+      "f=lnx与g=(a−e)x+2b恒有f≥g",
+      "求2b/a最值",
+      "选项−1/(2e)、−1/e、−e、e"
+    ],
+    "skeleton": "lnx≥(a−e)x+2b需a>e，2b≤−ln(a−e)−1；2b/a≤−[ln(a−e)+1]/a，u=a−e求导u=e，极值−1/e。",
+    "examOrigin": ""
+  }
+]

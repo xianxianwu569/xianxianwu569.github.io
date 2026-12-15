@@ -1,0 +1,309 @@
+[
+  {
+    "no": 18,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "力的效果分解",
+      "平行四边形定则"
+    ],
+    "knowledgePoints": [
+      "E点将竖直向下力F沿DE、CE两绳方向分解得T1=Fcotα",
+      "C点将EC拉力T1沿BC、AC两绳方向分解",
+      "沿AC的拔桩力T3=T1cotβ=Fcotαcotβ"
+    ],
+    "pitfalls": [
+      "把F直接当作AC绳拉力",
+      "未按效果沿两绳方向分解",
+      "第一次分解把cotα误写成tanα"
+    ],
+    "triggerSignals": [
+      "拔桩架中绳CE水平、CA竖直",
+      "绳DE与水平夹角α、BC与竖直夹角β",
+      "在E点施加竖直向下力F，求CA绳拔桩力"
+    ],
+    "skeleton": "E点将F沿DE、CE分解得T1=Fcotα；C点将T1沿BC、AC分解，拔桩力T3=T1cotβ=Fcotαcotβ。",
+    "examOrigin": ""
+  },
+  {
+    "no": 19,
+    "difficulty": 3,
+    "topicDomain": "动量与能量过程",
+    "leadModel": "弹簧与振动",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "胡克定律",
+      "平衡条件",
+      "几何形变叠加"
+    ],
+    "knowledgePoints": [
+      "初态下面弹簧压缩mg/k2",
+      "下弹簧对物块为压力2mg/3时，上弹簧伸长mg/3k1、下弹簧压缩2mg/3k2",
+      "下弹簧对物块为拉力2mg/3时，上弹簧伸长5mg/3k1、下弹簧伸长2mg/3k2"
+    ],
+    "pitfalls": [
+      "只用压力情况漏掉拉力情况",
+      "把A端上移距离等于上弹簧伸长量",
+      "下弹簧初态压缩量向上提后未计入"
+    ],
+    "triggerSignals": [
+      "下面弹簧k2竖直放桌面压物块m，上面弹簧k1竖直连接物块",
+      "要求静止时下面弹簧受力为物重的2/3",
+      "求上面弹簧A端竖直上提距离d"
+    ],
+    "skeleton": "初k2压mg/k2；下弹簧为压力2mg/3时d=mg/3(1/k1+1/k2)；为拉力时d=5mg/3(1/k1+1/k2)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 20,
+    "difficulty": 4,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "正交分解",
+      "基本不等式求极值"
+    ],
+    "knowledgePoints": [
+      "滑板与运动员匀速：竖直Ncosθ=mg，N=ρSv²sin²θ",
+      "得v=√[mg/(ρSsin²θcosθ)]",
+      "令sin²θcosθ最大，当tanθ=√2即θ≈54.7°时v最小"
+    ],
+    "pitfalls": [
+      "由Ncosθ=mg误判θ=0时v最小为0",
+      "把N方向当竖直向上",
+      "忽略速度对水作用力的v²关系"
+    ],
+    "triggerSignals": [
+      "快艇水平牵引倾斜滑板在水面匀速滑行",
+      "水对板支持力N=ρSv²sin²θ垂直板面",
+      "求牵引速度最小值"
+    ],
+    "skeleton": "Ncosθ=mg、N=ρSv²sin²θ得v=√[mg/(ρSsin²θcosθ)]；θ=arctan√2时vmin≈3.9m/s。",
+    "examOrigin": ""
+  },
+  {
+    "no": 21,
+    "difficulty": 4,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "整体法与隔离法",
+      "正弦定理"
+    ],
+    "knowledgePoints": [
+      "系统平衡时两绳张力相等，与竖直夹角同为α",
+      "隔离A、B列正弦定理得mA/mB=sinβ/sinγ=3",
+      "结合AC+BC=L及AC/BC=1/3得AC=L/4"
+    ],
+    "pitfalls": [
+      "把轻杆当作受力方向沿杆的绳",
+      "未利用两绳张力相等确定夹角相等",
+      "质量比与边长比对应颠倒"
+    ],
+    "triggerSignals": [
+      "mA=3kg、mB=1kg两小球用轻杆连接",
+      "细绳跨光滑定滑轮系住A、B，总长L，系统静止",
+      "求A球到滑轮的距离"
+    ],
+    "skeleton": "两绳张力相等故与竖直夹角相同；隔离A、B由正弦定理mA/mB=sinβ/sinγ=3，结合AC+BC=L得AC=L/4。",
+    "examOrigin": ""
+  },
+  {
+    "no": 22,
+    "difficulty": 4,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "合力方向分析",
+      "几何关系"
+    ],
+    "knowledgePoints": [
+      "临界时轮对钢板的弹力F1与摩擦力F2合力垂直钢板前进方向",
+      "tanθ=F2/F1=μ，cosθ=1/√(1+μ²)",
+      "几何(b−a)/2=(d/2)(1−cosθ)"
+    ],
+    "pitfalls": [
+      "认为只要有摩擦钢板就能前进",
+      "把θ角取在钢板前进方向而非半径位置",
+      "忽略轮间距a而直接令b=d(1−cosθ)"
+    ],
+    "triggerSignals": [
+      "两反向旋转轧辊直径d=50cm、间距a=0.5cm",
+      "钢板与轮间动摩擦因数μ=0.5",
+      "求仅靠轮子能进入钢板的最大厚度b"
+    ],
+    "skeleton": "临界时弹力与摩擦合力垂直前进方向，tanθ=μ；几何b−a=d(1−cosθ)，cosθ=1/√(1+μ²)，得b≈5.78cm。",
+    "examOrigin": ""
+  },
+  {
+    "no": 23,
+    "difficulty": 4,
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "微元法",
+      "对称性",
+      "空间力分解"
+    ],
+    "knowledgePoints": [
+      "取链条微元Δl，对应圆心角Δφ，质量Δm=mΔφ/(2π)",
+      "竖直平衡Δmg=Nsin(α/2)",
+      "水平面内2Tsin(Δφ/2)=Ncos(α/2)，小角近似得TΔφ=Ncos(α/2)"
+    ],
+    "pitfalls": [
+      "误用整条链条列质点平衡",
+      "支持力水平分量与竖直分量正弦余弦写反",
+      "未作小角近似sin(Δφ/2)≈Δφ/2"
+    ],
+    "triggerSignals": [
+      "均匀链条水平围在顶角α的竖直圆锥上",
+      "链条与锥面间无摩擦",
+      "求链条中的张力"
+    ],
+    "skeleton": "取微元Δm=mΔφ/(2π)，竖直Δmg=Nsin(α/2)、水平TΔφ=Ncos(α/2)，得T=mg/[2πtan(α/2)]。",
+    "examOrigin": ""
+  },
+  {
+    "no": 24,
+    "difficulty": 1,
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "概念辨析",
+      "比值定义式"
+    ],
+    "knowledgePoints": [
+      "加速度a=Δv/Δt是速度变化率",
+      "a与速度大小、Δv大小无必然联系",
+      "速度大时a可为零，速度小时a可很大"
+    ],
+    "pitfalls": [
+      "把加速度大等同于速度大",
+      "把加速度当作加出来的速度Δv",
+      "忽视匀速运动速度大而a为零"
+    ],
+    "triggerSignals": [
+      "判断速度、加速度、速度变化量关系",
+      "选项涉及速度越大加速度是否越大",
+      "概念辨析选择题"
+    ],
+    "skeleton": "加速度a=Δv/Δt是速度变化率，与速度大小及Δv无必然联系；速度大a可为零，速度小a可很大，只有D正确。",
+    "examOrigin": ""
+  },
+  {
+    "no": 25,
+    "difficulty": 2,
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题",
+    "supportModels": [
+      "图像面积",
+      "图像斜率"
+    ],
+    "tools": [
+      "v-t图像面积",
+      "斜率物理意义"
+    ],
+    "knowledgePoints": [
+      "速度图像只描述直线运动，曲线各点切线斜率为加速度",
+      "曲线斜率变化表示非匀变速直线运动",
+      "图线与t轴围成面积大于同初末速度梯形面积"
+    ],
+    "pitfalls": [
+      "把v-t曲线当作运动轨迹判为曲线运动",
+      "误用匀变速平均速度公式(v0+vt)/2",
+      "不能比较曲线面积与梯形面积大小"
+    ],
+    "triggerSignals": [
+      "给出初速v0末速vt的弯曲v-t图像",
+      "比较平均速度v̄与(v0+vt)/2",
+      "判断运动性质及平均速度大小"
+    ],
+    "skeleton": "v-t图只能描述直线运动，曲线斜率变化为非匀变速；图线与t轴面积大于梯形(v0+vt)t/2，故v̄>(v0+vt)/2，选BD。",
+    "examOrigin": ""
+  },
+  {
+    "no": 26,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "图像面积",
+      "图像斜率"
+    ],
+    "tools": [
+      "v-t图像法",
+      "能量守恒"
+    ],
+    "knowledgePoints": [
+      "无摩擦下滑与路径无关，末速度大小相等",
+      "AB=AC+CD使两过程路程相等",
+      "AC段坡度大加速度大，v-t图斜率大，面积相等判t1>t2"
+    ],
+    "pitfalls": [
+      "用平均速度公式误判时间相等",
+      "忽略AC段加速度大于AB段",
+      "把v-t图面积当成速度变化量"
+    ],
+    "triggerSignals": [
+      "质点从光滑斜面A无初速下滑，第一次AB，第二次ACD",
+      "B、D同一水平面且AB=AC+CD、末速度相等",
+      "比较两次时间t1与t2"
+    ],
+    "skeleton": "两过程末速度相等、路程相等；AC段加速度大，v-t图斜率大，面积相等时H在F左侧，t1>t2，选A。",
+    "examOrigin": ""
+  },
+  {
+    "no": 27,
+    "difficulty": 2,
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "逆向思维",
+      "初速为零匀加速比例"
+    ],
+    "knowledgePoints": [
+      "末速度为零的匀减速可逆向视为初速为零匀加速",
+      "每块木块厚度L相同，v∝√s得进入各块速度比",
+      "t∝√s得各块内时间比为相邻根号差"
+    ],
+    "pitfalls": [
+      "按正向匀减速直接按s比例写速度比",
+      "时间比误写成√3:√2:1",
+      "未逆向转换或位移分段对应错误"
+    ],
+    "triggerSignals": [
+      "相同三木块并排固定，子弹水平射入做匀减速",
+      "穿过第三块后速度恰为零",
+      "求依次射入速度比与穿过时间比"
+    ],
+    "skeleton": "逆向初速为零匀加速：v∝√s得v1:v2:v3=√3:√2:1；t∝√s得t1:t2:t3=(√3−√2):(√2−1):1，选BD。",
+    "examOrigin": ""
+  }
+]

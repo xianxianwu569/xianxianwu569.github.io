@@ -1,0 +1,304 @@
+[
+  {
+    "no": 79,
+    "difficulty": 3,
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题",
+    "supportModels": [
+      "相对运动"
+    ],
+    "tools": [
+      "运动合成与分解",
+      "速度矢量圆"
+    ],
+    "knowledgePoints": [
+      "船头垂直河岸时垂直分量最大，tmin=L/v船",
+      "v船>v水时合速度可垂直河岸，最小位移smin=L",
+      "v船<v水时以v水末端为圆心作速度圆切线，smin=(v水/v船)L"
+    ],
+    "pitfalls": [
+      "最短时间误考虑水流速度",
+      "v船>v水时船头仍垂直河岸",
+      "v船<v水时最小位移仍写成L"
+    ],
+    "triggerSignals": [
+      "河宽L，船对水速度v船，水流速度v水",
+      "求最短渡河时间及两种情况最小位移",
+      "分v船>v水与v船<v水讨论"
+    ],
+    "skeleton": "最短时间船头垂直河岸tmin=L/v船；v船>v水时合速垂直岸smin=L；v船<v水时作速度圆切线，smin=(v水/v船)L。",
+    "examOrigin": ""
+  },
+  {
+    "no": 80,
+    "difficulty": 4,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "平抛类抛体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "平抛独立性",
+      "奇数比推论"
+    ],
+    "knowledgePoints": [
+      "小球水平速度不变，竖直做自由落体，总时间t=√(2H/g)",
+      "总水平路程2.5L=v0t，得v0=2.5L√(g/2H)",
+      "三段水平位移比1:1:0.5，对应竖直位移按连续相等时间奇数比组合为4:12:9"
+    ],
+    "pitfalls": [
+      "碰撞改变竖直方向运动",
+      "总水平路程误写成L或2L",
+      "把三段竖直位移按1:1:0.5分配"
+    ],
+    "triggerSignals": [
+      "两平行光滑竖直弹性板间距L高H",
+      "从M板顶端以v0垂直板面水平抛出小球",
+      "小球依次碰M板A、N板B后在中点C落地"
+    ],
+    "skeleton": "水平匀速，t=√(2H/g)，全程2.5L=v0t得v0=2.5L√(g/2H)；三段水平比1:1:0.5，竖直按奇数比组合得4:12:9。",
+    "examOrigin": ""
+  },
+  {
+    "no": 81,
+    "difficulty": 2,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "平抛类抛体",
+    "supportModels": [
+      "临界条件"
+    ],
+    "tools": [
+      "平抛时间",
+      "流量模型"
+    ],
+    "knowledgePoints": [
+      "水从管口水平射出后做平抛，落地时间t=√(2h/g)",
+      "单位时间出水量Q=Sv",
+      "空中水量V=Qt=Sv√(2h/g)"
+    ],
+    "pitfalls": [
+      "把空中水量当成总出水量不乘时间",
+      "时间误用v/h",
+      "横截面积单位cm²未换成m²"
+    ],
+    "triggerSignals": [
+      "水平水管距地面h=1.8m，横截面积S=2.0cm²",
+      "水以v=2.0m/s源源不断水平射出且不散开",
+      "求空中水的体积"
+    ],
+    "skeleton": "水做平抛，t=√(2h/g)=0.6s；流量Q=Sv，空中水量V=Q t=Sv√(2h/g)=2.4×10⁻⁴m³。",
+    "examOrigin": ""
+  },
+  {
+    "no": 82,
+    "difficulty": 3,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "平抛类抛体",
+    "supportModels": [
+      "临界条件"
+    ],
+    "tools": [
+      "平抛分解",
+      "斜面几何约束"
+    ],
+    "knowledgePoints": [
+      "落点在斜面上：tanθ=y/x=½gt²/(v0t)",
+      "解得t=2v0tanθ/g",
+      "离斜面最远时速度平行斜面，vy=gt1=v0tanθ，得t1=v0tanθ/g"
+    ],
+    "pitfalls": [
+      "把斜面倾角当速度方向角",
+      "落点时间误用t=v0tanθ/g",
+      "离斜面最远条件误当竖直分速为零"
+    ],
+    "triggerSignals": [
+      "倾角θ斜面顶端以v0水平抛出小球落在斜面B点",
+      "求A到B时间及离斜面距离最大时的时间",
+      "不计空气阻力"
+    ],
+    "skeleton": "落斜面tanθ=y/x=½gt²/(v0t)得t=2v0tanθ/g；离斜面最远v∥面，vy=gt1=v0tanθ，t1=v0tanθ/g。",
+    "examOrigin": ""
+  },
+  {
+    "no": 83,
+    "difficulty": 3,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "平抛类抛体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "类平抛处理",
+      "运动独立性"
+    ],
+    "knowledgePoints": [
+      "光滑斜面上小球做类平抛：沿斜面向下a=gsin30°=5m/s²",
+      "由L=½at²得t=2s，水平位移s=v0t=20m",
+      "沿斜面分速度vy=at=10m/s，末速v=√(v0²+vy²)"
+    ],
+    "pitfalls": [
+      "沿斜面加速度误用g",
+      "把L当作水平位移",
+      "末速度只求沿斜面分速漏合成"
+    ],
+    "triggerSignals": [
+      "倾角30°光滑斜面长L=10m",
+      "小球从顶端以10m/s沿斜面水平抛出",
+      "求到底端水平位移及速度大小"
+    ],
+    "skeleton": "类平抛a=gsin30°=5，t=√(2L/a)=2s；s=v0t=20m，vy=at=10，v=√(v0²+vy²)=10√2m/s。",
+    "examOrigin": ""
+  },
+  {
+    "no": 84,
+    "difficulty": 3,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "平抛类抛体",
+    "supportModels": [
+      "图像斜率"
+    ],
+    "tools": [
+      "频闪照片",
+      "匀变速推论"
+    ],
+    "knowledgePoints": [
+      "水平方向每T位移2a，v0=2a/T",
+      "竖直方向相邻T位移差a=gT²，得g=a/T²",
+      "C点竖直分速为B到D平均速度5a/(2T)，合速vC=√(v0²+vy²)"
+    ],
+    "pitfalls": [
+      "水平位移数错格数",
+      "用g=Δs/T²时漏平方",
+      "C点竖直速度误用总位移除以总时间"
+    ],
+    "triggerSignals": [
+      "平抛小球频闪照片，方格边长a、间隔T",
+      "求初速度v0、重力加速度g",
+      "求C点速度vC"
+    ],
+    "skeleton": "水平每T位移2a，v0=2a/T；竖直Δs=a=gT²得g=a/T²；C点vy=5a/(2T)，vC=√41a/(2T)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 85,
+    "difficulty": 4,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "平抛类抛体",
+    "supportModels": [
+      "临界条件"
+    ],
+    "tools": [
+      "平抛临界轨迹",
+      "边界条件"
+    ],
+    "knowledgePoints": [
+      "恰不触网：水平3m、下落0.5m，得最小速度约9.5m/s",
+      "恰不出界：水平12m、下落2.5m，得最大速度约17m/s",
+      "同轨迹恰过网上边缘与底线：3=vt1、12=vt2、h−2=½gt1²、h=½gt2²，得h≈2.13m"
+    ],
+    "pitfalls": [
+      "触网临界高度差用2.5m而非0.5m",
+      "出界水平位移漏加离网距离",
+      "第二问把两个临界轨迹分开处理"
+    ],
+    "triggerSignals": [
+      "排球网高2m，击球点离网3m、高2.5m",
+      "球场总长18m，求既不触网也不出界的速度范围",
+      "求无论速度多大都会触网或出界的临界击球高度"
+    ],
+    "skeleton": "不触网x=3、h=0.5得v1≈9.5；不出界x=12、h=2.5得v2≈17，9.5<v<17；同轨迹过网与底线联立得h≈2.13m。",
+    "examOrigin": ""
+  },
+  {
+    "no": 86,
+    "difficulty": 4,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "传送带",
+    "supportModels": [
+      "临界条件",
+      "图像斜率"
+    ],
+    "tools": [
+      "分段运动分析",
+      "平抛落地时间"
+    ],
+    "knowledgePoints": [
+      "带静止：vB=√(v0²−2μgL)=2m/s，平抛s=vB√(2h/g)=0.6m",
+      "ω1=40rad/s带速8m/s，减速3m<8m后随带匀速，s=2.4m",
+      "ω≤10s=0.6m；10<ω<70时随ω线性增大；ω≥70时以14m/s抛出s=4.2m"
+    ],
+    "pitfalls": [
+      "未判断减速到带速所需位移",
+      "把平抛时间也算入传送带时间",
+      "ω≥70后误认为s继续增大"
+    ],
+    "triggerSignals": [
+      "水平传送带长L=8m、离地h=0.45m，包以v0=10m/s滑上",
+      "μ=0.6，带轮顺时针转动角速度ω可变",
+      "求落地点水平距离及s-ω图像"
+    ],
+    "skeleton": "静止vB=2m/s，s=0.6m；ω=40带速8，减速3m后匀速，s=2.4m；ω≤10时0.6m，10~70线性增，ω≥70时4.2m。",
+    "examOrigin": ""
+  },
+  {
+    "no": 87,
+    "difficulty": 4,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "关联速度",
+      "临界条件"
+    ],
+    "tools": [
+      "惯性匀速运动",
+      "速度分解"
+    ],
+    "knowledgePoints": [
+      "松绳后向心力消失，质点沿切线匀速直线运动位移√(b²−a²)",
+      "运动时间t=√(b²−a²)/(ω1a)",
+      "绳绷紧时沿绳分速减为零，垂直绳分速满足v_b/a=v_a/b，得ω2=(a²/b²)ω1"
+    ],
+    "pitfalls": [
+      "认为松绳后沿半径向外飞出",
+      "运动位移误用b−a",
+      "误认绷紧瞬间速度大小守恒"
+    ],
+    "triggerSignals": [
+      "光滑平板上质点P经小孔H连轻绳，先做半径a角速度ω1圆周运动",
+      "绳迅速放松至b后拉紧，质点改做半径b圆周运动",
+      "求由半径a到b时间及新角速度"
+    ],
+    "skeleton": "松绳后沿切线匀速位移√(b²−a²)，t=√(b²−a²)/(ω1a)；绷紧沿绳分速损失，v_b/a=v_a/b，ω2=(a²/b²)ω1。",
+    "examOrigin": ""
+  },
+  {
+    "no": 88,
+    "difficulty": 4,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "临界条件"
+    ],
+    "tools": [
+      "自由落体",
+      "等时性"
+    ],
+    "knowledgePoints": [
+      "小物体脱杆后做自由落体，下落高度h=√(l²−a²)",
+      "杆端恰转到物体正下方时转过θ=arccos(a/l)",
+      "等时θ/ω=√(2h/g)，得ωmin表达式"
+    ],
+    "pitfalls": [
+      "把杆端与物体相碰条件当成a=l",
+      "转角用arcsin(a/l)",
+      "自由落体时间误用h/gt"
+    ],
+    "triggerSignals": [
+      "长l均匀细杆OA绕O水平轴竖直面转动，离O为a处有小物体",
+      "杆从水平位置突然以角速度ω匀速转动",
+      "为使物体与杆不相碰，求最小角速度"
+    ],
+    "skeleton": "下落h=√(l²−a²)，杆转θ=arccos(a/l)恰遇：θ/ω=√(2h/g)，ωmin=θ/√[(2/g)√(l²−a²)]。",
+    "examOrigin": ""
+  }
+]

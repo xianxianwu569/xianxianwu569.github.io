@@ -1,0 +1,310 @@
+[
+  {
+    "no": 58,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "整体法",
+      "隔离法"
+    ],
+    "knowledgePoints": [
+      "三物体无相对运动，整体水平：F=(m1+m2+m3)a",
+      "隔离m1：水平绳张力T=m1a",
+      "隔离m2：竖直平衡T=m2g，得a=m2g/m1"
+    ],
+    "pitfalls": [
+      "对m2误列水平方向方程",
+      "整体漏掉悬挂物重力参与",
+      "滑轮两侧绳拉力方向搞错"
+    ],
+    "triggerSignals": [
+      "带滑轮物体放光滑水平面，连接m1、m2、m3",
+      "三个物体无相对运动",
+      "求水平推力F大小"
+    ],
+    "skeleton": "整体F=(m1+m2+m3)a；隔离m1得T=m1a，m2竖直平衡T=m2g，故a=m2g/m1，F=(m1+m2+m3)m2g/m1。",
+    "examOrigin": ""
+  },
+  {
+    "no": 60,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "临界条件",
+      "受力分析"
+    ],
+    "tools": [
+      "临界加速度法",
+      "牛顿第二定律"
+    ],
+    "knowledgePoints": [
+      "先求小球恰离斜面N=0的临界加速度a0=g",
+      "题设a=2g>g，小球已飘起仅受重力与绳拉力",
+      "水平Tsinβ=ma、竖直Tcosβ=mg，得T=√5mg"
+    ],
+    "pitfalls": [
+      "仍按支持力N存在列三力方程",
+      "未先比较2g与临界加速度g",
+      "飘起后绳仍按沿斜面方向处理"
+    ],
+    "triggerSignals": [
+      "倾角45°光滑楔形滑块顶端系绳拴小球",
+      "滑块以a=2g向左运动",
+      "求线中拉力T"
+    ],
+    "skeleton": "先判临界：N=0时a临界=g；题设2g>g球已飘起仅受mg和T，Tsinβ=ma、Tcosβ=mg，得T=√5mg。",
+    "examOrigin": ""
+  },
+  {
+    "no": 61,
+    "difficulty": 2,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "传送带",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "滑动摩擦力",
+      "匀变速运动"
+    ],
+    "knowledgePoints": [
+      "刚放上传送带：f=μmg=4N，a=μg=1m/s²",
+      "加速到v=1m/s需t=v/a=1s，位移0.5m<2m",
+      "全程加速传送最短：l=½atmin²得tmin=2s，vmin=atmin"
+    ],
+    "pitfalls": [
+      "把传送带速度当行李全程速度",
+      "求最短时间误用l/v",
+      "未检验加速阶段位移是否超出传送带"
+    ],
+    "triggerSignals": [
+      "水平传送带v=1m/s，m=4kg行李无初速放A处",
+      "μ=0.1，AB长l=2m，g=10m/s²",
+      "求摩擦力、加速度、加速时间及最短时间与最小带速"
+    ],
+    "skeleton": "f=μmg=4N，a=1m/s²；加速到v=1m/s需1s、位移0.5m；全程加速时tmin=√(2l/a)=2s，vmin=2m/s。",
+    "examOrigin": ""
+  },
+  {
+    "no": 62,
+    "difficulty": 4,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "传送带",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "分段受力分析",
+      "运动学公式"
+    ],
+    "knowledgePoints": [
+      "顺时针：带向上摩擦，a=g(sinθ−μcosθ)=2m/s²",
+      "逆时针：先带向下摩擦a1=g(sinθ+μcosθ)=10m/s²达带速10m/s",
+      "第一阶段1s滑5m，余11m阶段a2=2m/s²，解t2=1s，总2s"
+    ],
+    "pitfalls": [
+      "顺时针与逆时针摩擦力方向判断颠倒",
+      "逆时针达带速后误认为匀速",
+      "漏算达带速前沿带位移5m"
+    ],
+    "triggerSignals": [
+      "倾角37°传送带v=10m/s，μ=0.5，AB长16m",
+      "物块轻放A端，轮子顺时针或逆时针转",
+      "分别求A到B时间"
+    ],
+    "skeleton": "顺：a=g(sinθ−μcosθ)=2，t=4s；逆：a1=g(sinθ+μcosθ)=10用1s滑5m，后a2=2滑11m用1s，共2s。",
+    "examOrigin": ""
+  },
+  {
+    "no": 63,
+    "difficulty": 3,
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "超重失重",
+      "牛顿第二定律"
+    ],
+    "knowledgePoints": [
+      "运动员最大向上支持力F=120kg×10N/kg=1200N恒定",
+      "升降机举100kg超重：F−m2g=m2a，得a=2m/s²向上",
+      "加速下降失重：m3g−F=m3a2，得m3=F/(g−a2)=160kg"
+    ],
+    "pitfalls": [
+      "认为运动员举力随环境改变",
+      "超重与失重加速度方向判反",
+      "第二问误用F−m3g=m3a列式"
+    ],
+    "triggerSignals": [
+      "举重运动员地面能举120kg，升降机中只能举100kg",
+      "升降机以2.5m/s²加速下降",
+      "求升降机加速度及此时能举质量"
+    ],
+    "skeleton": "最大举力F=1200N；举100kg：F−1000=100a得a=2m/s²向上；下降2.5时m3(g−a2)=F，得m3=160kg。",
+    "examOrigin": ""
+  },
+  {
+    "no": 64,
+    "difficulty": 4,
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "等效法",
+      "整体法",
+      "超失重"
+    ],
+    "knowledgePoints": [
+      "球下沉同时有同体积水球以相同加速度上升",
+      "等效物体质量m′=(ρ2−ρ1)V，加速度a=(ρ2−ρ1)g/ρ2",
+      "台秤示数变化ΔN=m′a=((ρ2−ρ1)/ρ2)²mg"
+    ],
+    "pitfalls": [
+      "只考虑小球失重忽略同体积水球超重",
+      "把ΔN直接写成m′g",
+      "ρ2=ρ1时未得出ΔN=0"
+    ],
+    "triggerSignals": [
+      "容器盛密度ρ1液体，细线拴密度ρ2小球浸没",
+      "烧断细线求小球下沉过程台秤读数变化量",
+      "分ρ2=ρ1与ρ2>ρ1讨论"
+    ],
+    "skeleton": "等效m′=(ρ2−ρ1)V，a=(ρ2−ρ1)g/ρ2，台秤示数减小ΔN=m′a=((ρ2−ρ1)/ρ2)²mg；ρ2=ρ1时ΔN=0。",
+    "examOrigin": ""
+  },
+  {
+    "no": 65,
+    "difficulty": 4,
+    "topicDomain": "动量与能量过程",
+    "leadModel": "弹簧与振动",
+    "supportModels": [
+      "临界条件",
+      "受力分析"
+    ],
+    "tools": [
+      "牛顿第二定律",
+      "临界状态判断"
+    ],
+    "knowledgePoints": [
+      "mg+F1−F2=ma，代入F1=6N、F2=10N、a=2m/s²得m=0.5kg",
+      "F1=F2/2=5N时mg+5−10=ma1得a1=0，箱子静止或匀速",
+      "F1=0时mg−10=ma2得a2=−10m/s²，箱子向上加速或向下减速且a≥10m/s²"
+    ],
+    "pitfalls": [
+      "未先由第一状态求金属块质量",
+      "误认为F1减半时F2也减半",
+      "漏掉静止与匀速两种可能"
+    ],
+    "triggerSignals": [
+      "金属块m用弹簧卡在矩形箱内，上下压力传感器",
+      "箱子以a=2m/s²竖直向上匀减速时上下示数6N、10N",
+      "求上示数为下示数一半及上示数为零时箱子运动情况"
+    ],
+    "skeleton": "mg+F1−F2=ma得m=0.5kg；F1=5N时a1=0，静止或匀速；F1=0时a2=−10，向上加速或向下减速，a≥10m/s²。",
+    "examOrigin": ""
+  },
+  {
+    "no": 66,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "板块相对滑动",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "隔离法",
+      "相对位移"
+    ],
+    "knowledgePoints": [
+      "滑块最大加速度a1=μg=4m/s²",
+      "滑落条件a2=(F−μmg)/M>a1，得F>20N",
+      "F=22.8N时a2=4.7m/s²，由½(a2−a1)t²=L得t=2s"
+    ],
+    "pitfalls": [
+      "把F>μmg当作滑落条件",
+      "木板加速度漏减滑块给它的摩擦",
+      "相对位移误用木板位移"
+    ],
+    "triggerSignals": [
+      "光滑水平面上木板M=4kg长L=1.4m，右端滑块m=1kg",
+      "μ=0.4，恒力F作用于木板",
+      "求滑块能滑落的F范围及F=22.8N时滑动时间"
+    ],
+    "skeleton": "滑块a1=μg=4；滑动需a2=(F−μmg)/M>a1得F>20N；F=22.8时a2=4.7，½(a2−a1)t²=L得t=2s。",
+    "examOrigin": ""
+  },
+  {
+    "no": 67,
+    "difficulty": 4,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "板块相对滑动",
+    "supportModels": [
+      "受力分析",
+      "相对运动",
+      "临界条件"
+    ],
+    "tools": [
+      "相对位移方程",
+      "分类讨论"
+    ],
+    "knowledgePoints": [
+      "子弹a=f/m，木块a0=f/(2m)=a/2",
+      "穿出时t=v0/(2a)，相对位移l=s−L1=v0t/2−½a0t²得f=5mv0²/(16l)、L1=l/5",
+      "木块随带以u运动时按相对位移l列二次方程求v′，并讨论能否穿出"
+    ],
+    "pitfalls": [
+      "子弹与木块位移关系写成相加",
+      "忽略木块加速度为子弹一半",
+      "传送带上未讨论射穿与不射穿临界"
+    ],
+    "triggerSignals": [
+      "质量2m长l木块光滑台面，子弹m以v0射入穿出时v0/2",
+      "木块固定在传送带上以u向右匀速，u<v0",
+      "求木块滑行距离L1、子弹末速v′及木块移动距离L2"
+    ],
+    "skeleton": "子弹a=f/m、木块a/2，由相对位移l=v0t/2−½a0t²得f=5mv0²/(16l)、L1=l/5；带上按相对位移l求v′。",
+    "examOrigin": ""
+  },
+  {
+    "no": 68,
+    "difficulty": 2,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "一般圆周运动",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "曲线运动合力方向",
+      "轨迹凹侧判断"
+    ],
+    "knowledgePoints": [
+      "做曲线运动的物体合力指向轨迹凹侧",
+      "斥力沿B到A连线向外，故B在A受力反方向",
+      "P、Q两处斥力均来自对应切线上侧，公共区域判B位置"
+    ],
+    "pitfalls": [
+      "把B位置判在轨迹凹侧",
+      "把斥力当成引力",
+      "只看P点切线忽略Q点限制"
+    ],
+    "triggerSignals": [
+      "质点A光滑水平面运动受固定质点B斥力",
+      "轨迹曲线过P、Q两点，虚线为两处切线",
+      "判断B可能在哪个区域"
+    ],
+    "skeleton": "曲线运动合力指向轨迹凹侧：P处斥力在切线上侧，Q处也在切线上侧，两切线公共上侧区域即B所在，选A。",
+    "examOrigin": ""
+  }
+]

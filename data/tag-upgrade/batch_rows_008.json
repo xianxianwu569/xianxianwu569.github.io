@@ -1,0 +1,307 @@
+[
+  {
+    "no": 8,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "相似三角形法",
+      "矢量三角形"
+    ],
+    "knowledgePoints": [
+      "小球受重力G、球面支持力N和绳拉力F三力平衡",
+      "力三角形与几何△BAO相似，对应比N/G=R/h、F/G=L/h",
+      "R、h不变，绳长L随人拉绳而减小"
+    ],
+    "pitfalls": [
+      "把相似比写成N/G=h/R",
+      "误以为N随绳长缩短而增大",
+      "未识别力三角形与空间几何三角形相似"
+    ],
+    "triggerSignals": [
+      "光滑半球面正上方距球心h处挂定滑轮",
+      "小球被绕过滑轮的绳拉着沿球面缓慢移动",
+      "求支持力N和绳拉力F的变化"
+    ],
+    "skeleton": "力三角形与△BAO相似：N/G=R/h，故N不变；F/G=L/h，绳长L减小则F减小。",
+    "examOrigin": ""
+  },
+  {
+    "no": 9,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "动态矢量图",
+      "正弦定理"
+    ],
+    "knowledgePoints": [
+      "以球为对象，重力分解为垂直斜面与垂直挡板两分力",
+      "垂直斜面的分力方向不变，垂直挡板的分力方向随挡板转动",
+      "两分力垂直即β=90°时挡板所受压力最小为mgsinα"
+    ],
+    "pitfalls": [
+      "直接研究挡板受力而陷入困难",
+      "把β=90°误当成挡板水平",
+      "正弦定理中角与边对应写错"
+    ],
+    "triggerSignals": [
+      "光滑斜面上放球，挡板AO与斜面夹角β可变",
+      "求挡板所受压力最小时的β及最小压力"
+    ],
+    "skeleton": "球重力分解为垂直斜面和垂直挡板两分力，F1方向不变、F2随挡板转；F2⊥F1即β=90°时最小，为mgsinα。",
+    "examOrigin": ""
+  },
+  {
+    "no": 10,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "结点正交分解",
+      "最大值比较"
+    ],
+    "knowledgePoints": [
+      "结点C平衡，CD绳拉力等于物重G",
+      "水平平衡FBcos60°=FAcos30°，得FB=√3FA",
+      "两绳最大拉力均100N，BC先达100N，代入竖直平衡求Gmax"
+    ],
+    "pitfalls": [
+      "结点与滑轮混淆认为两绳拉力相等",
+      "不比较FA、FB大小判错先断绳",
+      "30°、60°三角函数代入出错"
+    ],
+    "triggerSignals": [
+      "轻绳AC、BC与天花板夹角30°、60°结点C悬挂重物",
+      "两绳最大拉力均为100N",
+      "求所挂物重最大值"
+    ],
+    "skeleton": "隔离结点C：FBcos60°=FAcos30°得FB=√3FA，BC先达100N；竖直平衡得Gmax=200√3/3N。",
+    "examOrigin": ""
+  },
+  {
+    "no": 11,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "正交分解",
+      "辅助角公式"
+    ],
+    "knowledgePoints": [
+      "匀速：水平Fcosθ=μN，竖直Fsinθ+N=G",
+      "消去N得F=μG/(cosθ+μsinθ)",
+      "分母辅助角化√(1+μ²)cos(θ−φ)，θ=φ=arctanμ时F最小"
+    ],
+    "pitfalls": [
+      "把支持力当成G导致f=μG",
+      "忽略Fsinθ改变支持力",
+      "辅助角合成时符号或分母写错"
+    ],
+    "triggerSignals": [
+      "水平面上物体受斜向上拉力F匀速前进",
+      "动摩擦因数μ已知",
+      "求拉力最小时的夹角θ及最小值"
+    ],
+    "skeleton": "Fcosθ=μN、Fsinθ+N=G得F=μG/(cosθ+μsinθ)；辅助角化后θ=arctanμ时F最小为μG/√(1+μ²)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 12,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析",
+      "临界条件"
+    ],
+    "tools": [
+      "隔离法",
+      "临界状态分析"
+    ],
+    "knowledgePoints": [
+      "B悬挂平衡T=mBg",
+      "A恰上滑：f沿斜面向下取μmgcosθ，T=mg(sinθ+μcosθ)",
+      "A恰下滑：f沿斜面向上取μmgcosθ，T=mg(sinθ−μcosθ)"
+    ],
+    "pitfalls": [
+      "只列一个临界漏掉另一侧范围",
+      "摩擦力方向判反",
+      "误将μ<tanθ当作不能静止"
+    ],
+    "triggerSignals": [
+      "轻绳跨过定滑轮连接斜面上A与悬挂B",
+      "A与斜面动摩擦因数μ且μ<tanθ",
+      "求B质量取值范围"
+    ],
+    "skeleton": "B平衡T=mBg；对A列上滑临界f向下、下滑临界f向上均取μmgcosθ，得m(sinθ−μcosθ)≤mB≤m(sinθ+μcosθ)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 13,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "板块相对滑动",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "整体法",
+      "隔离法",
+      "几何质量关系"
+    ],
+    "knowledgePoints": [
+      "整体匀速f=F，摩擦力按质量分配",
+      "由几何mB=mC=mA/2得fB=F/4",
+      "隔离B：fB与A对B的压力N及静摩擦fAB构成平衡"
+    ],
+    "pitfalls": [
+      "误把A与B间压力当重力分力",
+      "摩擦力分配未按质量比例",
+      "隔离B时遗漏地面对B的摩擦"
+    ],
+    "triggerSignals": [
+      "匀质薄板锯成B、C对称三块拼合",
+      "水平力F推使整体匀速且块间无相对滑动",
+      "求A与B之间压力"
+    ],
+    "skeleton": "整体f=F且f按质量分配，mA=2mB=2mC得fB=F/4；隔离B，压力N与fAB合力平衡fB，得N=Fsinθ/4。",
+    "examOrigin": ""
+  },
+  {
+    "no": 14,
+    "difficulty": 2,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "整体法",
+      "正交分解"
+    ],
+    "knowledgePoints": [
+      "m+M整体受重力、地面支持力、地面摩擦力与沿斜面向上的推力F",
+      "水平方向f地=Fcos30°",
+      "竖直方向N地=(M+m)g−Fsin30°"
+    ],
+    "pitfalls": [
+      "把F误认为只作用于斜面体M",
+      "隔离时内力方向搞混",
+      "整体列式漏掉F的竖直分量"
+    ],
+    "triggerSignals": [
+      "m=5kg物体受平行斜面30N推力沿斜面匀速上滑",
+      "斜面体M=10kg始终静止",
+      "求地面对斜面的摩擦力与支持力"
+    ],
+    "skeleton": "以m+M整体：水平f地=Fcos30°=15√3N，竖直N地=(M+m)g−Fsin30°=135N，无需考虑内力。",
+    "examOrigin": ""
+  },
+  {
+    "no": 15,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "平面内正交分解",
+      "等效合力"
+    ],
+    "knowledgePoints": [
+      "水平推力与重力沿斜面分力的合力沿斜面，物体沿该合力方向匀速",
+      "斜面内f=√(F²+(mgsinθ)²)",
+      "垂直斜面FN=mgcosθ，f=μFN"
+    ],
+    "pitfalls": [
+      "误以为物体沿斜面向下运动",
+      "把水平F直接当沿斜面力",
+      "漏掉重力沿斜面分力或公式漏根号"
+    ],
+    "triggerSignals": [
+      "斜面上静止物体受水平推力F后做匀速直线运动",
+      "已知斜面倾角θ和推力F",
+      "求动摩擦因数μ"
+    ],
+    "skeleton": "F与mgsinθ的合力沿斜面，f=√(F²+(mgsinθ)²)=μmgcosθ，解得μ=√(F²+(mgsinθ)²)/(mgcosθ)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 16,
+    "difficulty": 3,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "几何约束",
+      "绳张力相等"
+    ],
+    "knowledgePoints": [
+      "光滑滑轮两侧绳张力相等，水平分量相等得两侧与水平夹角同为θ",
+      "绳长2l=l1+l2，水平投影l1cosθ+l2cosθ=l",
+      "得cosθ=1/2，2Fsinθ=mg"
+    ],
+    "pitfalls": [
+      "误认为B侧绳水平",
+      "忘记绳总长为2l",
+      "滑轮受力漏算竖直2Fsinθ"
+    ],
+    "triggerSignals": [
+      "轻绳两端拴天花板A与竖直墙B，绳长2l且OA=OB=l",
+      "光滑动滑轮下挂质量m重物",
+      "求绳中拉力"
+    ],
+    "skeleton": "滑轮两侧张力相等故与水平夹角同为θ；绳长2l及水平投影l得cosθ=1/2，竖直2Fsinθ=mg，F=√3mg/3。",
+    "examOrigin": ""
+  },
+  {
+    "no": 17,
+    "difficulty": 4,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "整体法",
+      "隔离法",
+      "对称性"
+    ],
+    "knowledgePoints": [
+      "环2质量为2m，环2、3整体三绳各承担mg",
+      "隔离环2的1/3，受重力2mg/3与绳拉力mg，mgcosα=2mg/3",
+      "几何h=r0cotα得h=2√5r0/5"
+    ],
+    "pitfalls": [
+      "圆环2质量按半径误判为m",
+      "未利用三绳对称均分总重",
+      "隔离对象受力个数选错"
+    ],
+    "triggerSignals": [
+      "三根相同轻绳对称连接半径r0环1与半径2r0环2",
+      "绳穿过半径r0环3，环1固定整体平衡",
+      "求环2与环3中心间距"
+    ],
+    "skeleton": "环2质量2m，2、3整体三绳各承担mg；隔离环2的1/3，mgcosα=2mg/3得cosα=2/3，h=r0cotα=2√5r0/5。",
+    "examOrigin": ""
+  }
+]

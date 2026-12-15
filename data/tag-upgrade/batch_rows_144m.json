@@ -1,0 +1,98 @@
+[
+  {
+    "no": 7,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值",
+      "换元"
+    ],
+    "knowledgePoints": [
+      "f≤0即lnx+(e−a)x≤2b恒成立需a>e",
+      "h=lnx+(e−a)x在x=1/(a−e)取最大−ln(a−e)−1",
+      "b/a≥[−ln(a−e)−1]/(2a)，令u=a−e求导u=e取最小−1/(2e)"
+    ],
+    "pitfalls": [
+      "未说明a>e保证最大值存在",
+      "最大值算成−ln(a−e)+1符号错",
+      "令u=a−e后忘记分母2(u+e)的2"
+    ],
+    "triggerSignals": [
+      "f=lnx+(e−a)x−2b≤0恒成立",
+      "求b/a最小值",
+      "参数以a−e形式出现"
+    ],
+    "skeleton": "f≤0需a>e，h最大−ln(a−e)−1得2b≥该值；b/a≥[−ln(a−e)−1]/(2a)，令u=a−e，u=e最小−1/(2e)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 8,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值",
+      "换元"
+    ],
+    "knowledgePoints": [
+      "不等式化为x+1−n≥(m+3)lnx",
+      "令k=m+3，k≤0时左端x→0⁺不成立，故k>0",
+      "φ=x−klnx在x=k取最小，得(n−3)/k≤1−lnk−2/k在k=2取最大−ln2"
+    ],
+    "pitfalls": [
+      "忽略m≠−3即k≠0及k>0的讨论",
+      "把(n−3)/(m+3)直接当n/k漏减3",
+      "1−lnk−2/k求导驻点算成k=1"
+    ],
+    "triggerSignals": [
+      "x−3lnx+1≥mlnx+n对x>0恒成立",
+      "求(n−3)/(m+3)最大值",
+      "选项−2ln2、−ln2、1−ln2、2−ln2"
+    ],
+    "skeleton": "x+1−n≥(m+3)lnx，k=m+3>0；φ=x−klnx在x=k最小，得(n−3)/k≤1−lnk−2/k，k=2最大−ln2，选B。",
+    "examOrigin": ""
+  },
+  {
+    "no": 10,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值",
+      "换元"
+    ],
+    "knowledgePoints": [
+      "f≤g化为b≥lnx−ax+a−1恒成立",
+      "仅a>0时右端有最大值，在x=1/a取a−2−lna",
+      "b/a≥(a−2−lna)/a，求导得1+lna=0即a=1/e，最小1−e"
+    ],
+    "pitfalls": [
+      "忽略a≤0时右端无上界",
+      "最大值代入x=1/a时算成−1/a−a−1",
+      "求导时(a−2−lna)/a的分子导数漏项"
+    ],
+    "triggerSignals": [
+      "f=lnx+a、g=ax+b+1且∀x>0f≤g",
+      "求b/a最小值",
+      "选项1+e、1−e、1+2e、1−2e"
+    ],
+    "skeleton": "f≤g得b≥lnx−ax+a−1，a>0时最大a−2−lna；b/a≥(a−2−lna)/a，求导1+lna=0得a=1/e，最小1−e。",
+    "examOrigin": ""
+  }
+]

@@ -1,0 +1,321 @@
+[
+  {
+    "no": 3,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值",
+      "对称构造"
+    ],
+    "knowledgePoints": [
+      "f′=a lnx−x，两极值点即a=x/lnx有两根",
+      "g=x/lnx在x=e取最小值e，故a>e",
+      "证x₁+x₂>2a化为x₁+x₂>2xᵢ/lnxᵢ的不等式"
+    ],
+    "pitfalls": [
+      "忽略x∈(0,1)时x/lnx<0该支不产生两根",
+      "把极小值点e误当成a=e取等满足",
+      "证和不等式时未先设x₁<e<x₂"
+    ],
+    "triggerSignals": [
+      "f=axlnx−ax−x²/2有两极值点",
+      "f′=alnx−x分离a=x/lnx",
+      "证明x₁+x₂>2a"
+    ],
+    "skeleton": "f′=a lnx−x，两极值点即a=x/lnx有两根，g在x=e取最小e得a>e；设x₁<e<x₂证x₁+x₂>2a。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "分类讨论",
+      "参数分离"
+    ],
+    "tools": [
+      "求导判单调",
+      "参变分离",
+      "作差比较"
+    ],
+    "knowledgePoints": [
+      "f′=a lnx−2x，f″=a/x−2分a≤0与a>0讨论单调",
+      "两极值点即a=2x/lnx有两根，a>2e",
+      "证f(x₁)+f(x₂)<2−x₁²+x₂²化降次后作差"
+    ],
+    "pitfalls": [
+      "讨论f′单调时漏a≤0情形",
+      "忽略x>0与lnx符号对a=2x/lnx分支影响",
+      "不等式移项时x₁²与x₂²符号抄反"
+    ],
+    "triggerSignals": [
+      "2026云南名校联盟f=axlnx−x²−ax+1",
+      "f′=alnx−2x讨论单调",
+      "两极值点证f(x₁)+f(x₂)<2−x₁²+x₂²"
+    ],
+    "skeleton": "f′=a lnx−2x，f″=a/x−2分a≤0与a>0讨论；两极值点需a>2e，降次后作差证f(x₁)+f(x₂)<2−x₁²+x₂²。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "放缩尺度控制",
+      "换元与构造"
+    ],
+    "tools": [
+      "分离对数",
+      "绑定指数",
+      "求导判号"
+    ],
+    "knowledgePoints": [
+      "含ln t前有系数先两边除以系数使ln t单独出现",
+      "ln t独求导成分式避免二阶三阶求导",
+      "含eᵗ项将多项式与eᵗ绑定成P(t)eᵗ再求导"
+    ],
+    "pitfalls": [
+      "除以含t系数时忽略其正负变号",
+      "把对数与多项式乘一起直接求导残留ln t",
+      "eᵗ与多项式拆开求导破坏因式结构"
+    ],
+    "triggerSignals": [
+      "(t+1)ln t型先变ln t>2(t−1)/(t+1)",
+      "P(t)eᵗ型整体求导",
+      "超越式求导前代数预处理"
+    ],
+    "skeleton": "含ln t项前有系数先除系数使ln t单独求导；含eᵗ项则与多项式绑定成P(t)eᵗ，借乘法法则提eᵗ判号。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "放缩尺度控制",
+      "换元与构造"
+    ],
+    "tools": [
+      "对数均值不等式",
+      "差商结构识别"
+    ],
+    "knowledgePoints": [
+      "对数均值不等式√(ab)<(a−b)/(lna−lnb)<(a+b)/2",
+      "出现(lnx₁−lnx₂)/(x₁−x₂)结构或用其倒数",
+      "由等值条件凑出差商等于常数直接放缩"
+    ],
+    "pitfalls": [
+      "对数均值不等式左右两边方向记反",
+      "未凑出标准差商结构就硬套",
+      "忽略a>b>0的大小前提"
+    ],
+    "triggerSignals": [
+      "推导中出现(x₁−x₂)/(lnx₁−lnx₂)",
+      "方程x−lnx=c有两正根",
+      "证x₁x₂<1或x₁+x₂>2型"
+    ],
+    "skeleton": "出现(x₁−x₂)/(lnx₁−lnx₂)时用√(x₁x₂)<差商<(x₁+x₂)/2一步放缩，证乘积或和型结论。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数零点与交点个数",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值",
+      "对称构造"
+    ],
+    "knowledgePoints": [
+      "f≥0分离a≤eˣ/x−lnx+x，求导得x=1取最小值e+1",
+      "f′=(x−1)(eˣ+x)/x²，两零点x₁<1<x₂",
+      "证x₁<1/x₂等价于F(x)=f(x)−f(1/x)>0(x>1)"
+    ],
+    "pitfalls": [
+      "分离a求最小值时驻点误判为x=e",
+      "忽略定义域x>0",
+      "构造差函数时未限制x>1"
+    ],
+    "triggerSignals": [
+      "2022甲卷f=eˣ/x−lnx+x−a",
+      "f≥0求a范围得a≤e+1",
+      "两零点证x₁x₂<1"
+    ],
+    "skeleton": "f≥0分离a≤eˣ/x−lnx+x，x=1取最小e+1；两零点x₁<1<x₂，证f(x)>f(1/x)得x₁x₂<1。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数零点与交点个数",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值",
+      "对称构造"
+    ],
+    "knowledgePoints": [
+      "f≥0在[1,∞)分离a≤(x−1/x)/lnx，下确界为2故a≤2",
+      "g=(1+a)x−a lnx，两极值需−e/(e−1)<a<−1",
+      "g有两零点x₁<x₂，证x₁x₂>e²"
+    ],
+    "pitfalls": [
+      "x=1处端点极限用洛必达求2",
+      "忽略g有两个零点需极大值大于0",
+      "积型偏移目标x₁x₂>e²应对x₀=e"
+    ],
+    "triggerSignals": [
+      "2026鄂州f=x−1/x−a lnx",
+      "g=f+ax+1/x有2零点",
+      "求证x₁x₂>e²"
+    ],
+    "skeleton": "x≥1时a≤(x−1/x)/lnx极限最小2；g=(1+a)x−alnx有两零点需−e/(e−1)<a<−1，对称构造证x₁x₂>e²。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 5,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数零点与交点个数",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "求导判单调",
+      "参变分离",
+      "比值换元"
+    ],
+    "knowledgePoints": [
+      "a=e+1时f′=eˣ−lnx+2x−e−2，f″>0且f′(1)=0",
+      "存在x使f≤0等价a≥eˣ/x−lnx+x最小值e+1",
+      "两零点满足2x₁≤x₂，令t=x₂/x₁≥2求1/x₁+1/x₂范围"
+    ],
+    "pitfalls": [
+      "f′中−xlnx求导写成−lnx−1+2x易漏项",
+      "存在性误转化为恒成立方向相反",
+      "忽略条件2x₁≤x₂给出的比值下界"
+    ],
+    "triggerSignals": [
+      "2026湖北新八校f=eˣ−xlnx+x²−ax",
+      "存在x使f≤0求a范围",
+      "两零点2x₁≤x₂求1/x₁+1/x₂范围"
+    ],
+    "skeleton": "a=e+1时f′(1)=0且f″>0，减(1/2,1)增(1,∞)；存在性分离得a≥e+1；两零点由2x₁≤x₂比值换元求倒数和范围。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数零点与交点个数",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值",
+      "对称构造"
+    ],
+    "knowledgePoints": [
+      "a≤0时f递增；a>0时x=ln(a/2)取最小值",
+      "两零点需a>2e",
+      "g=eˣ−(a/2)x−x²，极值点满足eˣ=2x+a/2，证e^{x₁}+e^{x₂}>4"
+    ],
+    "pitfalls": [
+      "a>0最小值算出a−aln(a/2)符号判断错",
+      "两零点条件漏写Δ或端点极限",
+      "两零点范围未分别定位x₁与x₂的大致位置"
+    ],
+    "triggerSignals": [
+      "2026咸阳二模f=2eˣ−ax",
+      "f在R上有两零点求a范围",
+      "g=f/2−x²两极值点证e^{x₁}+e^{x₂}>4"
+    ],
+    "skeleton": "a≤0递增，a>0时x=ln(a/2)取最小，两零点需a>2e；g′=eˣ−a/2−2x两根x₁<x₂，证e^{x₁}+e^{x₂}>4。",
+    "examOrigin": ""
+  },
+  {
+    "no": 5,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数零点与交点个数",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "切线方程",
+      "参变分离",
+      "对称构造"
+    ],
+    "knowledgePoints": [
+      "a=−1时f(0)=−2、f′(0)=2得切线y=2x−2",
+      "x≥0恒成立分离a≤(eˣ−x²/2−1)/x下确界1得a≤1",
+      "两零点x₁<x₂证3e^{x₁}+e^{x₂}>3a"
+    ],
+    "pitfalls": [
+      "a=−1代入f=eˣ+x−3时符号写错",
+      "x=0处分母为零需取极限1",
+      "两零点范围未分别定位x₁与x₂的大致位置"
+    ],
+    "triggerSignals": [
+      "2025天津河北区f=eˣ−ax−3",
+      "x≥0时f≥x²/2−2恒成立",
+      "两零点证3e^{x₁}+e^{x₂}>3a"
+    ],
+    "skeleton": "a=−1时f(0)=−2、f′(0)=2；分离a≤(eˣ−x²/2−1)/x下确界1得a≤1；两零点证3e^{x₁}+e^{x₂}>3a。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 2,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数零点与交点个数",
+    "supportModels": [
+      "数形结合",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "切线放缩",
+      "凸性判断",
+      "放缩卡边界"
+    ],
+    "knowledgePoints": [
+      "前问切线或不等式即单侧边界f(x)≥kx+b",
+      "或f(x)≤kx+b作为上界",
+      "借助凸函数性质放缩卡零点位置"
+    ],
+    "pitfalls": [
+      "忘记核对切线不等式的取等点",
+      "凹凸性方向弄反导致上下界用错",
+      "放缩后未说明等号取不到"
+    ],
+    "triggerSignals": [
+      "前问切线或不等式作为单侧边界",
+      "f(x)≥kx+b或f(x)≤kx+b",
+      "用凸函数性质估零点位置"
+    ],
+    "skeleton": "把前问切线或不等式当作单侧边界f(x)≥kx+b或f(x)≤kx+b，借凸性放缩卡出零点位置。",
+    "examOrigin": ""
+  }
+]

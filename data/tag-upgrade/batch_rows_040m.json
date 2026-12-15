@@ -1,0 +1,318 @@
+[
+  {
+    "no": 3,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "分类讨论",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "二阶导数判单调",
+      "经典对数放缩"
+    ],
+    "knowledgePoints": [
+      "a=−2时f′=(1+2x)/(1+x)−1+2ln(1+x)，f″>0",
+      "f′(0)=0，f在(−1,0)减、(0,+∞)增，极小值f(0)=0",
+      "x≥0时f≥0需a≤−1/2，用(1+x)ln(1+x)≥x放缩"
+    ],
+    "pitfalls": [
+      "二阶导数为正误判为f递增而漏写f′(0)=0",
+      "极小值与极大值概念混淆",
+      "第二问展开时二次项系数算成1/2−a而非−(a+1/2)"
+    ],
+    "triggerSignals": [
+      "f(x)=(1−ax)ln(1+x)−x",
+      "a=−2求极值",
+      "x≥0时f(x)≥0求a范围"
+    ],
+    "skeleton": "a=−2时f′增、f′(0)=0，f减(−1,0)增(0,∞)，极小值f(0)=0；x≥0需a≤−½，由(1+x)ln(1+x)≥x放缩。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数含参分类讨论",
+    "supportModels": [
+      "参数分离",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "求导讨论单调性",
+      "参变分离求极限"
+    ],
+    "knowledgePoints": [
+      "a=1时f=(x−1)eˣ，f′=xeˣ，减(−∞,0)增(0,+∞)",
+      "x>0时f<−1化为a<ln[(eˣ−1)/x]/x",
+      "h(x)=ln[(eˣ−1)/x]/x在x→0⁺极限1/2且为下确界"
+    ],
+    "pitfalls": [
+      "x>0两边取对数时不等号方向写反",
+      "忽略x→0⁺端点极限而是代入x=1求最值",
+      "a=1时乘积求导漏项"
+    ],
+    "triggerSignals": [
+      "f(x)=xeᵃˣ−eˣ",
+      "a=1讨论单调性",
+      "x>0时f(x)<−1求a范围"
+    ],
+    "skeleton": "a=1时f=(x−1)eˣ，f′=xeˣ，减(−∞,0)增(0,∞)；分离a<ln[(eˣ−1)/x]/x，x→0⁺极限½为下确界，a≤½。",
+    "examOrigin": ""
+  },
+  {
+    "no": 5,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "最值求参数",
+      "中心对称证明"
+    ],
+    "knowledgePoints": [
+      "b=0时f′(x)=1/x+1/(2−x)+a=2/[x(2−x)]+a",
+      "x(2−x)≤1，故f′≥0恒成立等价a≥−2",
+      "计算f(x)+f(2−x)=2a得对称中心，第三问由f(1)=a定b"
+    ],
+    "pitfalls": [
+      "定义域0<x<2遗漏",
+      "x(2−x)最大值1误写成2",
+      "中心对称只验证x=1一点"
+    ],
+    "triggerSignals": [
+      "f(x)=ln[x/(2−x)]+ax+b(x−1)³",
+      "b=0且f′(x)≥0求a最小值",
+      "证明中心对称及f(x)>−2当且仅当1<x<2求b"
+    ],
+    "skeleton": "b=0时f′=2/[x(2−x)]+a≥0，x(2−x)≤1得a≥−2；f(x)+f(2−x)=2a，中心(1,a)；f(1)=a定b范围。",
+    "examOrigin": ""
+  },
+  {
+    "no": 6,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "切线求参数",
+      "端点效应",
+      "凸性比较"
+    ],
+    "knowledgePoints": [
+      "f(0)=b，f′(0)=1+a，由切线y=−2x+1得a=−3、b=1",
+      "h=f(x+m)−f(x)−m在x→0⁺需h(0)=m(eᵐ−4)≥0定m≥ln4",
+      "第三问比较f(k±x)与2f(k)需用f″判凸性求k最小值"
+    ],
+    "pitfalls": [
+      "切线截距b误取0",
+      "端点h(0)≥0条件漏检直接求导",
+      "乘积xeˣ求导漏掉eˣ项"
+    ],
+    "triggerSignals": [
+      "f(x)=xeˣ+ax+b在(0,f(0))处切线y=−2x+1",
+      "求a、b；x>0时f(x+m)−f(x)>m求m范围",
+      "f(k+x)+f(k−x)>2f(k)求k最小值"
+    ],
+    "skeleton": "切线斜率1+a=−2得a=−3，f(0)=b=1；h=f(x+m)−f(x)−m需h(0)=m(eᵐ−4)≥0得m≥ln4，再证h′>0。",
+    "examOrigin": ""
+  },
+  {
+    "no": 7,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "分类讨论",
+      "参数分离"
+    ],
+    "tools": [
+      "单调性转导数非负",
+      "极值求最值",
+      "参变分离"
+    ],
+    "knowledgePoints": [
+      "f′(x)=2cosx−a，x∈[0,π]上最小值−2−a≥0得a≤−2",
+      "1≤a≤√3时极大点在x=arccos(a/2)，最大值M=√(4−a²)−a arccos(a/2)",
+      "f(x)≥xcosx分离a≤2sinx/x−cosx，下确界为1"
+    ],
+    "pitfalls": [
+      "增函数条件只看x=0漏掉端点x=π",
+      "最大值点处x0三角函数关系写错",
+      "分离参数后忘记检验x→0与x=π的极限"
+    ],
+    "triggerSignals": [
+      "f(x)=2sinx−ax，x∈[0,π]",
+      "f(x)为增函数求a范围",
+      "1≤a≤√3求最大值范围",
+      "f(x)≥xcosx求a范围"
+    ],
+    "skeleton": "增需a≤−2；1≤a≤√3时M=√(4−a²)−aarccos(a/2)，代端点求范围；a≤2sinx/x−cosx，下确界1。",
+    "examOrigin": ""
+  },
+  {
+    "no": 8,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数单调性与极值最值",
+    "supportModels": [
+      "恒成立转化",
+      "数形结合"
+    ],
+    "tools": [
+      "导数判单调",
+      "泰勒一次项比较"
+    ],
+    "knowledgePoints": [
+      "f′(x)=x−sinx，x<0为负、x>0为正，最小值f(0)=1",
+      "双不等式在x→0⁺时一次项分别给出a≥1与a≤1",
+      "得a=1后回代验证两个不等式"
+    ],
+    "pitfalls": [
+      "误认为f(x)有最大值而写成∞",
+      "只在x=0代入等号无法定参数",
+      "x<0时x与sinx大小关系判反"
+    ],
+    "triggerSignals": [
+      "f(x)=cosx+x²/2",
+      "求f(x)最值",
+      "eᵃˣ≥sinx−cosx+2≥−x²+ax+1对x≥0恒成立求a"
+    ],
+    "skeleton": "f′=x−sinx，x<0负、x>0正，最小值f(0)=1；x→0⁺两不等式一次项分别给a≥1与a≤1，故a=1，再验证。",
+    "examOrigin": ""
+  },
+  {
+    "no": 9,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数含参分类讨论",
+    "supportModels": [
+      "分类讨论",
+      "参数分离"
+    ],
+    "tools": [
+      "二阶导数判单调",
+      "参变分离求最值"
+    ],
+    "knowledgePoints": [
+      "a=1时f″=eˣ+2>0，f′递增且f′(0)=0",
+      "f′在(−∞,0)负、(0,+∞)正，得单调性",
+      "x>0时分离a≥[½x³+1−eˣ+x]/x²，x=2处取最大值(7−e²)/4"
+    ],
+    "pitfalls": [
+      "a=1时直接令f′=0解出显式根",
+      "分离参数时端点x=0未单独处理",
+      "最大值点误判为x=1"
+    ],
+    "triggerSignals": [
+      "f(x)=eˣ+ax²−x",
+      "a=1讨论单调性",
+      "x≥0时f(x)≥½x³+1求a范围"
+    ],
+    "skeleton": "a=1时f′增且f′(0)=0得f在(−∞,0)减、(0,∞)增；分离a≥[½x³+1−eˣ+x]/x²，x=2取最大(7−e²)/4。",
+    "examOrigin": ""
+  },
+  {
+    "no": 10,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "分类讨论",
+      "参数分离"
+    ],
+    "tools": [
+      "切线过点条件",
+      "二阶导数判号",
+      "参变分离"
+    ],
+    "knowledgePoints": [
+      "曲线在x=1/2处切线过(0,1/2)：f(1/2)−½f′(1/2)=1/2，得a=−2",
+      "f′(x)=2e^{2x}−4x+b，b≥−2时f′(0)=b+2≥0，故f递增",
+      "x>0时b≥[2x³+2x²+1−e^{2x}]/x，右式上确界为−2"
+    ],
+    "pitfalls": [
+      "切线过点公式符号写成f(1/2)+½f′",
+      "忽略b≥a这一前提",
+      "分离后把上确界当成最小值"
+    ],
+    "triggerSignals": [
+      "f(x)=e²ˣ+ax²+bx，x=1/2处切线过(0,1/2)",
+      "求a；b≥a判断单调性",
+      "x≥0时f(x)≥2x³+1求b范围"
+    ],
+    "skeleton": "f(½)−½f′(½)=½得a=−2；b≥−2，f′最小b+2≥0，f递增；分离b≥[2x³+2x²+1−e²ˣ]/x，上确界−2。",
+    "examOrigin": ""
+  },
+  {
+    "no": 11,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "参数分离",
+      "分类讨论"
+    ],
+    "tools": [
+      "切线求参数",
+      "导数判单调",
+      "参变分离"
+    ],
+    "knowledgePoints": [
+      "f(0)=a+b+1=1且f′(0)=a=1，得a=1、b=−1",
+      "g(x)=eˣ+sinx−2x，g′=eˣ+cosx−2，x<0时g′<0、x>0时g′>0",
+      "g在(−∞,0)减、(0,+∞)增",
+      "第三问xf(x)≥(3/2)x³+2λx²+x按x正负分离λ"
+    ],
+    "pitfalls": [
+      "f′(x)中x²/2求导漏成x",
+      "g′在x<0的符号只凭x=0判断",
+      "不等式两边同除x时漏讨论x=0"
+    ],
+    "triggerSignals": [
+      "f(x)=aeˣ+bcosx+x²/2+1在(0,f(0))处切线y=x+1",
+      "求a、b及g=f′−3x单调区间",
+      "xf(x)≥(3/2)x³+2λx²+x恒成立求λ"
+    ],
+    "skeleton": "f(0)=1、f′(0)=1得a=1、b=−1；g′=eˣ+cosx−2，g′在x<0负、x>0正，g减(−∞,0)增(0,∞)；末问分离λ",
+    "examOrigin": ""
+  },
+  {
+    "no": 12,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "求导求切线",
+      "分离参数求极限"
+    ],
+    "knowledgePoints": [
+      "f(0)=0，f′(x)=eˣ(sinx+cosx)，f′(0)=1，切线y=x",
+      "f(x)≥eˣg(x)化为sinx≥2ln(x+1)−ax",
+      "分离a≥[2ln(x+1)−sinx]/x，h在(0,π/2]递减，x→0⁺极限1"
+    ],
+    "pitfalls": [
+      "eˣsinx求导漏掉乘积法则",
+      "两边约去eˣ后忘记x=0端点",
+      "参数分离后取x=π/2当作最大值"
+    ],
+    "triggerSignals": [
+      "f(x)=eˣsinx，g(x)=2ln(x+1)−ax",
+      "求f(x)在(0,f(0))处切线",
+      "x∈[0,π/2]时f(x)≥eˣg(x)求a范围"
+    ],
+    "skeleton": "f(0)=0、f′(0)=1切线y=x；化为a≥[2ln(x+1)−sinx]/x，h在(0,π/2]递减，x→0⁺极限1，故a≥1。",
+    "examOrigin": ""
+  }
+]

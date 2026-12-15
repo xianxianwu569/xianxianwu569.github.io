@@ -1,0 +1,320 @@
+[
+  {
+    "no": 1,
+    "difficulty": 2,
+    "topicDomain": "数列",
+    "leadModel": "数列不等式放缩",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "逆向作差",
+      "通项还原"
+    ],
+    "knowledgePoints": [
+      "待证Sn<Tn两端均为关于n的和式",
+      "作差Sn−Sn−1得aₙ",
+      "作差Tn−Tn−1得bₙ，目标转为aₙ<bₙ"
+    ],
+    "pitfalls": [
+      "两端直接整体放缩导致目标失真",
+      "作差时下标从n−1到n对应项弄错",
+      "忽略首项n=1单独验证"
+    ],
+    "triggerSignals": [
+      "待证不等式两端都是求和式Sn<Tn",
+      "两端随n变化可分别作差",
+      "逆向作差找通项"
+    ],
+    "skeleton": "对Sn<Tn两端分别作差Sn−Sn−1与Tn−Tn−1得通项aₙ、bₙ，将目标转为证aₙ<bₙ。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 2,
+    "topicDomain": "数列",
+    "leadModel": "数列不等式放缩",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "常数裂项",
+      "求和还原",
+      "通项对应"
+    ],
+    "knowledgePoints": [
+      "一端为常数不能直接作差",
+      "把常数还原为裂项相消求和",
+      "如ln2=Σₖ₌ₙ^{2n−1}ln(1+1/k)，提炼出bₙ"
+    ],
+    "pitfalls": [
+      "常数裂项后上下限范围写错",
+      "裂项方向与目标通项不对应",
+      "忘记说明常数还原的恒等性"
+    ],
+    "triggerSignals": [
+      "待证一端为ln2、ln3、1等常数",
+      "无法直接对常数作差",
+      "需将常数裂项还原成通项和"
+    ],
+    "skeleton": "把常数端裂项还原为相消和（如ln2=Σln(1+1/k)），提炼通项bₙ后与aₙ逐项比较。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 2,
+    "topicDomain": "数列",
+    "leadModel": "数列不等式放缩",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "前问结论代换",
+      "累加法"
+    ],
+    "knowledgePoints": [
+      "利用第一问已证恒成立不等式作放缩源",
+      "令x为aₙ或与下标相关的分式",
+      "得aₙ<bₙ后累加求和"
+    ],
+    "pitfalls": [
+      "代换时x超出前问恒成立区间",
+      "放缩方向与待证aₙ<bₙ相反",
+      "累加后首末项边界写错"
+    ],
+    "triggerSignals": [
+      "第一问证有函数恒成立不等式",
+      "数列通项含分式或对数",
+      "将x代换为与n有关的量"
+    ],
+    "skeleton": "把第一问恒成立不等式中的x换成aₙ或下标分式，构造aₙ<bₙ后累加求和。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "放缩尺度控制",
+      "换元与构造"
+    ],
+    "tools": [
+      "经典放缩",
+      "切线不等式"
+    ],
+    "knowledgePoints": [
+      "eˣ≥x+1及平移变体eˣ≥ex",
+      "lnx≤x−1及ln(x+1)≤x",
+      "倒数变体lnx≥1−1/x"
+    ],
+    "pitfalls": [
+      "eˣ≥ex的取等点误写在x=0",
+      "ln(x+1)≤x忘记x>−1条件",
+      "放缩方向用反导致不等式不成立"
+    ],
+    "triggerSignals": [
+      "无前问引导需主动引入经典不等式",
+      "通项含e^{aₙ}或ln(aₙ)",
+      "eˣ≥x+1、lnx≤x−1"
+    ],
+    "skeleton": "主动引入eˣ≥x+1、eˣ≥ex、lnx≤x−1及ln(x+1)≤x等经典切线放缩，构造目标通项比较。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "分类讨论",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "求导求极值",
+      "累加法",
+      "对数放缩"
+    ],
+    "knowledgePoints": [
+      "f′=(x+1−a)/(x+1)，a≤0无极值，a>0在x=a−1取极小",
+      "证x≤(3/2)ln(x+1)即ln(x+1)≥(2/3)x",
+      "令x=1/i累加得Σ1/i<(3/2)ln2026"
+    ],
+    "pitfalls": [
+      "忽略定义域x>−1",
+      "a≤0遗漏不讨论",
+      "第二问不等式方向与放缩所需不一致"
+    ],
+    "triggerSignals": [
+      "2026泉州f=x−aln(x+1)",
+      "讨论极值及x∈[0,1]证x≤(3/2)ln(x+1)",
+      "求和Σ1/i<(3/2)ln2026"
+    ],
+    "skeleton": "f′=(x+1−a)/(x+1)，a>0在x=a−1取极小；ln(x+1)≥(2/3)x取x=1/i累加得Σ1/i<(3/2)ln2026。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "切线方程",
+      "对数放缩",
+      "累加法"
+    ],
+    "knowledgePoints": [
+      "f(0)=0、f′(0)=1得切线y=x",
+      "(x+1)f′=(x+1)ln(x+1)+1≤x²+x+1等价ln(x+1)≤x",
+      "取对数用ln(1+3^{-k})≤3^{-k}求和<1/2得乘积<√e"
+    ],
+    "pitfalls": [
+      "f′(x)=ln(x+1)+(x+2)/(x+1)−1化简漏项",
+      "证明第二问时忘记x>−1使ln(x+1)≤x",
+      "取对数后放缩上界算成1而非1/2"
+    ],
+    "triggerSignals": [
+      "2026重庆十一中f=(x+2)ln(x+1)−x",
+      "x=0处切线",
+      "连乘(1+1/3)(1+1/3²)…<√e"
+    ],
+    "skeleton": "f(0)=0、f′(0)=1，切线y=x；等价于ln(x+1)≤x；取对数用ln(1+3^{-k})≤3^{-k}求和<1/2，乘积<√e。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "参数分离",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "切线条件",
+      "参变分离",
+      "对数放缩"
+    ],
+    "knowledgePoints": [
+      "切线y=x在(0,f(0))处得f(0)=lna=0、f′(0)=1+b=1故a=1,b=0",
+      "f≤mx²+x化为m≥(ln(x+1)−x)/x²上确界0",
+      "取对数用ln(1+1/k)≤1/k证连乘积<e"
+    ],
+    "pitfalls": [
+      "f(0)=lna=0推出a=1漏写",
+      "求(ln(x+1)−x)/x²上确界时误取−1/2",
+      "分式在x>0与−1<x<0两侧求导符号分析错"
+    ],
+    "triggerSignals": [
+      "2026威海f=ln(x+a)+bx在x=0切线y=x",
+      "f(x)≤mx²+x求m范围",
+      "连乘(k+1)^{2^{-(k+1)}}<e"
+    ],
+    "skeleton": "切线y=x得a=1,b=0；f≤mx²+x分离m≥(ln(x+1)−x)/x²上确界0；取对数用ln(1+1/k)≤1/k证连乘<e。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "求导求最值",
+      "裂项放缩",
+      "累加法"
+    ],
+    "knowledgePoints": [
+      "f′=−cos(1−x)+1/x>0，f在(0,1]递增最大f(1)=0",
+      "由f≤0得sin(1−x)≤−lnx",
+      "令x=1−1/k²得sin(1/k²)≤ln(k²/(k²−1))裂项相消<ln2"
+    ],
+    "pitfalls": [
+      "f′符号判断漏掉x∈(0,1]时cos(1−x)<1与1/x>1",
+      "代换x=1−1/k²时对数端算成ln(k/(k−1))",
+      "累加后不说明部分和<ln2"
+    ],
+    "triggerSignals": [
+      "2026德州f=sin(1−x)+lnx",
+      "π+求和sin(1/2²)+…+sin(1/n²)<ln2",
+      "最值f(1)=0"
+    ],
+    "skeleton": "f(1)=0为最大值，得sin(1−x)≤−lnx；取x=1−1/k²得sin(1/k²)≤ln(k²/(k²−1))，累加裂项<ln2。",
+    "examOrigin": ""
+  },
+  {
+    "no": 5,
+    "difficulty": 4,
+    "topicDomain": "数列",
+    "leadModel": "数列不等式放缩",
+    "supportModels": [
+      "放缩尺度控制",
+      "换元与构造"
+    ],
+    "tools": [
+      "余弦放缩",
+      "裂项放缩",
+      "求和"
+    ],
+    "knowledgePoints": [
+      "cosx≥1−x²/2使a≥1/2时f≥(a−1/2)x²≥0",
+      "cos(1/k)≥1−1/(2k²)",
+      "利用Σ_{k=2}^{n}1/k²<2/3得和>n−4/3"
+    ],
+    "pitfalls": [
+      "余弦放缩符号写成cosx≤1−x²/2",
+      "只证f≥0未用到第二问",
+      "尾和Σ1/k²的上界估成1导致常数−3/2"
+    ],
+    "triggerSignals": [
+      "2026诸暨f=ax²+cosx−1",
+      "a≥1/2证f≥0",
+      "证Σcos(1/k)>n−4/3"
+    ],
+    "skeleton": "cosx≥1−x²/2使a≥1/2时f≥(a−1/2)x²≥0；由cos(1/k)≥1−1/(2k²)与Σ1/k²<2/3得和>n−4/3。",
+    "examOrigin": ""
+  },
+  {
+    "no": 6,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "参数分离",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "切线条件",
+      "参变分离",
+      "裂项放缩"
+    ],
+    "knowledgePoints": [
+      "切点(1,1)、斜率−1/2得a−b=1、a+b=3/2，解得a=5/4,b=1/4",
+      "b=1时f>0对x>1恒成立分离a≥1/x²+2lnx/x上确界1",
+      "由ln((2i+1)/(2i−1))<2/√(4i²−1)累加得Σ>ln(2n+1)"
+    ],
+    "pitfalls": [
+      "切线斜率x+2y−3=0写成−2",
+      "f(1)=a−b=1与f′(1)=a+b−2符号弄错",
+      "根式放缩与对数裂项对应不上"
+    ],
+    "triggerSignals": [
+      "2026石家庄f=ax−b/x−2lnx",
+      "x=1切线x+2y−3=0求a,b",
+      "b=1时x>1f>0恒成立",
+      "证Σ1/√(i²−1/4)>ln(2n+1)"
+    ],
+    "skeleton": "切线得a=5/4,b=1/4；b=1恒成立分离a≥1；由ln((2i+1)/(2i−1))<2/√(4i²−1)累加证和>ln(2n+1)。",
+    "examOrigin": ""
+  }
+]

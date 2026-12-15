@@ -1,0 +1,315 @@
+[
+  {
+    "no": 1,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值"
+    ],
+    "knowledgePoints": [
+      "x>1时mx−ln(x/2)≥0等价m≥ln(x/2)/x",
+      "h(x)=ln(x/2)/x，h′=[1−ln(x/2)]/x²",
+      "x=2e时h取最大值1/(2e)"
+    ],
+    "pitfalls": [
+      "分离参数时忽略x>0不改变不等号",
+      "h′零点解得x=e而不是2e",
+      "把最大值与最小值判断颠倒"
+    ],
+    "triggerSignals": [
+      "对任意x>1不等式mx−ln(x/2)≥0恒成立",
+      "求实数m取值范围",
+      "选项均为含e的区间"
+    ],
+    "skeleton": "参变分离m≥ln(x/2)/x；h′=[1−ln(x/2)]/x²，x=2e取最大1/(2e)，故m≥1/(2e)，选C。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "存在性转最值",
+      "求导判单调"
+    ],
+    "knowledgePoints": [
+      "存在x₀∈[e,+∞)使f(x₀)<0等价e^{x₀−a}<lnx₀",
+      "化为a>x−ln(lnx)",
+      "φ(x)=x−ln(lnx)在[e,+∞)递增，最小值φ(e)=e"
+    ],
+    "pitfalls": [
+      "取对数时忘记x≥e保证lnx≥1",
+      "存在性问题误转为恒成立",
+      "φ′(x)求导漏掉链式法则"
+    ],
+    "triggerSignals": [
+      "f(x)=e^{x−a}−lnx",
+      "存在x₀∈[e,+∞)使f(x₀)<0",
+      "求参数a的取值范围"
+    ],
+    "skeleton": "f<0等价eˣ⁻ᵃ<lnx，a>x−ln(lnx)；φ=x−ln(lnx)，φ′=1−1/(xlnx)>0，φmin=φ(e)=e，a>e。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "商函数求最值"
+    ],
+    "knowledgePoints": [
+      "不等式化为m>(lnx+1)/x²在x>0恒成立",
+      "h(x)=(lnx+1)/x²，h′=(−1−2lnx)/x³",
+      "x=e^{−1/2}时h取最大值e/2"
+    ],
+    "pitfalls": [
+      "分离后把m>最大值误写成最小值",
+      "求导时分子分母商法则符号出错",
+      "h′零点解成x=e^{1/2}"
+    ],
+    "triggerSignals": [
+      "f(x)=lnx/x²，f(x)<m−1/x²在(0,+∞)恒成立",
+      "求实数m取值范围",
+      "选项含e/2、e、√e"
+    ],
+    "skeleton": "移项m>(lnx+1)/x²；h′=(−1−2lnx)/x³，x=e⁻¹/²取最大e/2，故m>e/2，选B。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "参数分离",
+      "数形结合"
+    ],
+    "tools": [
+      "参变分离",
+      "端点极限比较"
+    ],
+    "knowledgePoints": [
+      "f(x)<a即a(x²−1)<2lnx",
+      "x>1时化为a<2lnx/(x²−1)",
+      "x→1⁺比值→1且x>1时比值小于1，下确界1不能取等"
+    ],
+    "pitfalls": [
+      "把下确界1直接取成a≤1",
+      "忘记检验a=1时x接近1是否满足",
+      "分离时x²−1正负判断错"
+    ],
+    "triggerSignals": [
+      "f(x)=ax²−2lnx(x>1)，f(x)<a恒成立",
+      "求实数a取值范围",
+      "选项含端点0、1、2、1/2"
+    ],
+    "skeleton": "化为a<2lnx/(x²−1)；x→1⁺比值→1且x>1时2lnx<x²−1故比值<1，下确界1不取等，得a<1，选B。",
+    "examOrigin": ""
+  },
+  {
+    "no": 5,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "分类讨论",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "参变分离",
+      "隐零点估计"
+    ],
+    "knowledgePoints": [
+      "f(x)≥−1化为a xlnx≥x−1",
+      "因x∈(0,1/2]时xlnx<0，得a≤(x−1)/(xlnx)",
+      "a=1时g=ln(x+1)+x−xlnx，g′=1/(x+1)−lnx，隐零点估最大值"
+    ],
+    "pitfalls": [
+      "除以xlnx时漏变号",
+      "h(x)单调性判错导致端点取错",
+      "g′零点无法显式求解不敢设x₀"
+    ],
+    "triggerSignals": [
+      "f(x)=axlnx−x",
+      "x∈(0,1/2]时f(x)≥−1恒成立求a",
+      "a=1时g=ln(x+1)−f(x)最大值为M证M<19/10"
+    ],
+    "skeleton": "分离a≤(x−1)/(xlnx)，h递减故a≤1/ln2；a=1时g′=1/(x+1)−lnx，隐零点x₀代入估M<1.9。",
+    "examOrigin": ""
+  },
+  {
+    "no": 6,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数含参分类讨论",
+    "supportModels": [
+      "分类讨论",
+      "参数分离"
+    ],
+    "tools": [
+      "二阶导数判单调",
+      "参变分离求最值"
+    ],
+    "knowledgePoints": [
+      "a=1时f″=eˣ+2>0，f′递增且f′(0)=0",
+      "f′在(−∞,0)负、(0,+∞)正，得单调性",
+      "x>0时分离a≥[½x³+1−eˣ+x]/x²，x=2处取最大值"
+    ],
+    "pitfalls": [
+      "a=1时直接令f′=0解出显式根",
+      "分离参数时端点x=0未单独处理",
+      "最大值点误判为x=1"
+    ],
+    "triggerSignals": [
+      "f(x)=eˣ+ax²−x",
+      "a=1讨论单调性",
+      "x≥0时f(x)≥½x³+1求a范围"
+    ],
+    "skeleton": "a=1时f′增且f′(0)=0得f在(−∞,0)减、(0,∞)增；分离a≥[½x³+1−eˣ+x]/x²，x=2取最大(7−e²)/4。",
+    "examOrigin": ""
+  },
+  {
+    "no": 7,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "分类讨论",
+      "参数分离"
+    ],
+    "tools": [
+      "切线过点条件",
+      "二阶导数判号",
+      "参变分离"
+    ],
+    "knowledgePoints": [
+      "曲线在x=1/2处切线过(0,1/2)：f(1/2)−½f′(1/2)=1/2，得a=−2",
+      "f′(x)=2e^{2x}−4x+b，f″=4(e^{2x}−1)，b≥−2时f′(0)=b+2≥0",
+      "x>0时b≥[2x³+2x²+1−e^{2x}]/x，右式上确界为−2"
+    ],
+    "pitfalls": [
+      "切线过点公式符号写成f(1/2)+½f′",
+      "忽略b≥a这一前提",
+      "分离后把上确界当成最小值"
+    ],
+    "triggerSignals": [
+      "f(x)=e²ˣ+ax²+bx，x=1/2处切线过(0,1/2)",
+      "求a；b≥a判断单调性",
+      "x≥0时f(x)≥2x³+1求b范围"
+    ],
+    "skeleton": "f(½)−½f′(½)=½得a=−2；b≥−2，f′最小b+2≥0，f递增；分离b≥[2x³+2x²+1−e²ˣ]/x，上确界−2。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 3,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数零点与交点个数",
+    "supportModels": [
+      "数形结合",
+      "参数分离"
+    ],
+    "tools": [
+      "切线方程",
+      "零点存在性",
+      "整数最值"
+    ],
+    "knowledgePoints": [
+      "f(1)=−1、f′(1)=0得切线y=−1",
+      "f′(x)=(x−1)/x，x=1取最小值−1<0，两端趋于+∞，故两个零点",
+      "分离k<x(lnx+1)/(x−1)，求最小值约为3.14，整数kmax=3"
+    ],
+    "pitfalls": [
+      "切线斜率f′(1)误算为1",
+      "只由f(1)<0判断零点个数漏掉两端趋势",
+      "整数k取成不小于最小值的4"
+    ],
+    "triggerSignals": [
+      "f(x)=x−lnx−2",
+      "求(1,f(1))切线并判断零点个数",
+      "x∈(1,+∞)时xlnx+x>k(x−1)求整数k最大值"
+    ],
+    "skeleton": "f(1)=−1、f′(1)=0，y=−1；f最小−1<0两端趋∞，两零点；k<x(lnx+1)/(x−1)，最小≈3.14，kmax=3。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "单调性转导数恒非负",
+      "参变分离"
+    ],
+    "knowledgePoints": [
+      "f(x)单调递增等价f′(x)=lnx+4+a/x≥0在x>0恒成立",
+      "分离a≥−x(lnx+4)，右式最大值e⁻⁵，得a≥e⁻⁵",
+      "a=2时分离k<(1+2/x)(lnx+3)，求导得最小值约6.34，kmax=6"
+    ],
+    "pitfalls": [
+      "求导时(x+a)/x项漏写",
+      "−x(lnx+4)最值点解成x=e⁻⁴",
+      "第二问把k<最小值取等导致k=7"
+    ],
+    "triggerSignals": [
+      "f(x)=(x+a)(lnx+3)",
+      "在定义域内单调递增求a范围",
+      "a=2时f(x)>kx在(1,+∞)恒成立求整数k最大值"
+    ],
+    "skeleton": "f′≥0化为a≥−x(lnx+4)，右式最大e⁻⁵；a=2分离k<(1+2/x)(lnx+3)，最小值约6.34，kmax=6。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数含参分类讨论",
+    "supportModels": [
+      "分类讨论",
+      "换元与构造"
+    ],
+    "tools": [
+      "单调性比较大小",
+      "指数换元",
+      "参变分离"
+    ],
+    "knowledgePoints": [
+      "f′(x)=(1−lnx)/x²，f在(0,e)增、(e,+∞)减",
+      "由f(2020)>f(2021)得2020²⁰²¹>2021²⁰²⁰",
+      "令t=eˣ将恒成立化为k<(1+tlnt)/(t−1)，最小值约2.14，kmax=2"
+    ],
+    "pitfalls": [
+      "比较大小时构造f(x)=lnx/x方向颠倒",
+      "指数换元后忘记t>1",
+      "k取成小于最小值的最大整数时端点判断错"
+    ],
+    "triggerSignals": [
+      "f(x)=lnx/x",
+      "判断单调性并比较2020²⁰²¹与2021²⁰²⁰",
+      "含f(e⁻ˣ)的不等式恒成立求整数k最大值"
+    ],
+    "skeleton": "f′符号判f在(e,∞)减，得2020²⁰²¹>2021²⁰²⁰；t=eˣ化k<(1+tlnt)/(t−1)，最小≈2.14，kmax=2。",
+    "examOrigin": ""
+  }
+]

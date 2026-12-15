@@ -1,0 +1,308 @@
+[
+  {
+    "no": 89,
+    "difficulty": 3,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "天体与卫星",
+    "supportModels": [
+      "相对运动"
+    ],
+    "tools": [
+      "会合周期",
+      "角位移关系"
+    ],
+    "knowledgePoints": [
+      "两次满月间隔29.5天为会合周期，期间地球绕日转过θ",
+      "θ=2π×29.5/365",
+      "月球相对地球多转θ，T=2π×29.5/(2π+θ)≈27.3天"
+    ],
+    "pitfalls": [
+      "把29.5天直接当月球公转周期",
+      "忽略地球同时绕日公转",
+      "角度关系写成2π−θ"
+    ],
+    "triggerSignals": [
+      "月球公转与地球公转同向近似圆轨道共面",
+      "相邻两次满月间隔29.5天",
+      "求月球绕地球一周时间T"
+    ],
+    "skeleton": "满月周期29.5天为会合周期；地球公转θ=2π×29.5/365，月球相对多转θ，T=2π×29.5/(2π+θ)≈27.3天。",
+    "examOrigin": ""
+  },
+  {
+    "no": 90,
+    "difficulty": 4,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "一般圆周运动",
+    "supportModels": [
+      "临界条件"
+    ],
+    "tools": [
+      "运动独立性",
+      "圆周运动周期性"
+    ],
+    "knowledgePoints": [
+      "竖直方向自由落体h=½gt²",
+      "水平面内匀速圆周，绕n圈：v0t=2πnR",
+      "筒壁压力提供向心力FN=mv0²/R"
+    ],
+    "pitfalls": [
+      "沿直线从A到B列水平位移",
+      "漏掉绕圈数n的整数取值",
+      "压力随竖直速度变化而改变"
+    ],
+    "triggerSignals": [
+      "竖直光滑圆筒半径R，顶部入口A正下方h有出口B",
+      "小球沿切线水平槽以v0射入并从B飞出",
+      "求v0满足条件及球对筒压力"
+    ],
+    "skeleton": "h=½gt²，水平转n圈v0t=2πnR，得v0=2πnR√(g/2h)；压力FN=mv0²/R=2π²n²Rmg/h（n=1,2,…）。",
+    "examOrigin": ""
+  },
+  {
+    "no": 91,
+    "difficulty": 4,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "一般圆周运动",
+    "supportModels": [
+      "临界条件",
+      "受力分析"
+    ],
+    "tools": [
+      "静摩擦临界",
+      "向心力方程"
+    ],
+    "knowledgePoints": [
+      "B静止，绳拉力T=mBg=mg",
+      "A将外滑时最大静摩擦指向圆心：mg+μmg=mω1²r",
+      "A将内滑时最大静摩擦背离圆心：mg−μmg=mω2²r"
+    ],
+    "pitfalls": [
+      "漏掉外侧或内侧一个临界",
+      "摩擦力方向与拉力方向判断反",
+      "把μ<1误认为不可能转动"
+    ],
+    "triggerSignals": [
+      "水平转盘A经绳跨中心筒连B，A距中心r，A与B质量相同",
+      "最大静摩擦力为正压力μ倍且μ<1",
+      "求A随盘转动的角速度范围"
+    ],
+    "skeleton": "B静止T=mg；外滑mg+μmg=mω1²r，内滑mg−μmg=mω2²r，得ω1=√[g(1+μ)/r]、ω2=√[g(1−μ)/r]。",
+    "examOrigin": ""
+  },
+  {
+    "no": 92,
+    "difficulty": 4,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "一般圆周运动",
+    "supportModels": [
+      "临界条件",
+      "受力分析"
+    ],
+    "tools": [
+      "向心力方程",
+      "整体与隔离"
+    ],
+    "knowledgePoints": [
+      "绳出现张力：B最大静摩擦刚好提供向心力μmg=mω²·2L",
+      "A将滑动时A、B摩擦均达最大，绳张力F",
+      "对A：μmg−F=mω1²L，对B：μmg+F=mω1²·2L"
+    ],
+    "pitfalls": [
+      "B半径误用L而非2L",
+      "绳张力出现前就列F项",
+      "A、B向心加速度相同而半径不同"
+    ],
+    "triggerSignals": [
+      "水平转台两物块A、B质量m，A距轴L，A、B间绳长L",
+      "A、B与转台动摩擦因数均μ",
+      "求绳出现张力及A开始滑动时的角速度"
+    ],
+    "skeleton": "现张力：B的μmg=mω²·2L得ω=√(μg/2L)；A滑：μmg−F=mω1²L、μmg+F=mω1²·2L得ω1=√(2μg/3L)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 93,
+    "difficulty": 3,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "竖直面圆周",
+    "supportModels": [
+      "临界条件"
+    ],
+    "tools": [
+      "竖直面圆周最高最低点",
+      "牛顿第三定律"
+    ],
+    "knowledgePoints": [
+      "凹桥最低点超重：N1−mg=mv²/R≤2.0×10⁵N",
+      "得最大允许速率vm≈7.1m/s",
+      "凸桥顶点失重：mg−N2=mvm²/R，得N2=1.0×10⁵N"
+    ],
+    "pitfalls": [
+      "凹桥与凸桥受力方程写反",
+      "忘记最大压力限制对应凹桥最低点",
+      "求桥面压力未用牛顿第三定律"
+    ],
+    "triggerSignals": [
+      "汽车质量1.5×10⁴kg以不变速率过半径15m凹形和凸形桥",
+      "桥面最大承受压力2.0×10⁵N，g=10m/s²",
+      "求允许最大速率及对桥面最小压力"
+    ],
+    "skeleton": "凹桥最低N1−mg=mv²/R≤2e5N得vmax≈7.1m/s；凸桥最高mg−N2=mvmax²/R得N2=1e5N即最小压力。",
+    "examOrigin": ""
+  },
+  {
+    "no": 94,
+    "difficulty": 4,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "竖直面圆周",
+    "supportModels": [
+      "临界条件",
+      "受力分析"
+    ],
+    "tools": [
+      "向心力方程",
+      "整体法隔离法"
+    ],
+    "knowledgePoints": [
+      "偏心轮重心在正上方时对地压力为零，轮对电机向上拉力Mg",
+      "轮受向下力Mg与重力：F+mg=mω²r，得r=(M+m)g/(mω²)",
+      "重心在最低点时对地压力最大，FN=2(M+m)g"
+    ],
+    "pitfalls": [
+      "向心力方程漏掉重力mg",
+      "误认为压力为零时轮不受力",
+      "最大压力点取在最高点"
+    ],
+    "triggerSignals": [
+      "质量M电动机上装质量m偏心轮，角速度ω",
+      "飞轮重心在转轴正上方时电动机对地压力刚好为零",
+      "求重心到转轴距离及转动中最大压力"
+    ],
+    "skeleton": "重心正上方时轮对电机向上拉力Mg，轮受向下F=Mg：F+mg=mω²r得r=(M+m)g/(mω²)；最低点时对地最大压力2(M+m)g。",
+    "examOrigin": ""
+  },
+  {
+    "no": 95,
+    "difficulty": 3,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "一般圆周运动",
+    "supportModels": [
+      "临界条件",
+      "受力分析"
+    ],
+    "tools": [
+      "向心力公式",
+      "正交分解"
+    ],
+    "knowledgePoints": [
+      "水平场地：v=20m/s时所需向心力mv²/r=400N<600N",
+      "外高内低倾角30°：FNsinθ+Fmcosθ=mvm²/r",
+      "竖直平衡FNcosθ−Fmsinθ−mg=0，解得vm≈35.6m/s"
+    ],
+    "pitfalls": [
+      "把最大静摩擦直接当向心力列式",
+      "倾角分解时正弦余弦对应错",
+      "第二问漏掉重力参与竖直平衡"
+    ],
+    "triggerSignals": [
+      "圆形赛车场半径100m，车与乘客总质量100kg，最大静摩擦600N",
+      "车速72km/h判断是否侧移",
+      "场地建成外高内低30°求最大安全速度"
+    ],
+    "skeleton": "v=20需F向400N<600N不滑；30°：FNsinθ+Fmcosθ=mvm²/r、FNcosθ−Fmsinθ=mg，vm≈35.6。",
+    "examOrigin": ""
+  },
+  {
+    "no": 96,
+    "difficulty": 4,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "一般圆周运动",
+    "supportModels": [
+      "临界条件",
+      "受力分析"
+    ],
+    "tools": [
+      "圆锥摆临界",
+      "向心力方程"
+    ],
+    "knowledgePoints": [
+      "临界N=0：mgtan30°=mv0²/(Lsin30°)",
+      "得v0²=√3gL/6，题给v²=3gL/2更大，球已飘离锥面",
+      "成为圆锥摆：Tsinθ=mv²/(Lsinθ)，Tcosθ=mg，得T=2mg"
+    ],
+    "pitfalls": [
+      "未判断给定速度是否超过临界速度",
+      "仍按接触锥面三力平衡列式",
+      "圆锥摆半径误用L而非Lsinθ"
+    ],
+    "triggerSignals": [
+      "光滑圆锥顶用长L细线悬挂小球，母线与轴线夹角30°",
+      "小球以v=√(3gL/2)绕轴线水平匀速圆周运动",
+      "求绳对物体拉力"
+    ],
+    "skeleton": "临界N=0得v0²=√3gL/6<3gL/2，球飘离锥面；由Tsinθ=mv²/(Lsinθ)、Tcosθ=mg得T=2mg。",
+    "examOrigin": ""
+  },
+  {
+    "no": 97,
+    "difficulty": 4,
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "绳杆滑轮连接体",
+    "supportModels": [
+      "受力分析"
+    ],
+    "tools": [
+      "绳张力相等",
+      "几何关系",
+      "向心力方程"
+    ],
+    "knowledgePoints": [
+      "环穿在光滑绳上，两段绳张力相等均为F",
+      "B端在C轨道平面时BC水平，r=BC；由r²+(L/2)²=(1.5L−r)²得r=2L/3",
+      "竖直Fsinα=mg，水平Fcosα+F=mω²r，得F=5mg/3、ω=3√(g/2L)"
+    ],
+    "pitfalls": [
+      "误认为两段绳拉力不等",
+      "r误取L/2或L",
+      "水平向心力漏掉一段绳的拉力"
+    ],
+    "triggerSignals": [
+      "长1.5L轻绳穿光滑圆环C，两端A、B固定竖直轴上相距L/2",
+      "竖直轴转动带动C环水平匀速圆周，B端恰在C轨道平面",
+      "求角速度及绳拉力"
+    ],
+    "skeleton": "r²+(L/2)²=(1.5L−r)²得r=2L/3；F等Fsinα=mg，Fcosα+F=mω²r，F=5mg/3、ω=3√(g/2L)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 98,
+    "difficulty": 4,
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "一般圆周运动",
+    "supportModels": [
+      "临界条件"
+    ],
+    "tools": [
+      "弯道限速",
+      "过程时间比较"
+    ],
+    "knowledgePoints": [
+      "转弯向心力由静摩擦提供：μmg=mv²/r，限速v=√(μgr)",
+      "外道半径大限速大，以最高速过弯",
+      "总时间t=2vmax/(μg)−(2−π/2)√(r/μg)，故t2<t1"
+    ],
+    "pitfalls": [
+      "只比较弯道弧长时间忽略加减速",
+      "认为内道路程短一定更省时",
+      "时间差漏掉加减速与直线补偿"
+    ],
+    "triggerSignals": [
+      "赛车水平赛道90°转弯，内外道半径r1、r2",
+      "动摩擦因数和静摩擦因数均为μ",
+      "判断选内道还是外道及赢得时间"
+    ],
+    "skeleton": "弯道限速v=√(μgr)，外道v大；总时间t∝−√r，故t2<t1选外道；赢Δt=(2−π/2)(√r2−√r1)/√(μg)。",
+    "examOrigin": ""
+  }
+]

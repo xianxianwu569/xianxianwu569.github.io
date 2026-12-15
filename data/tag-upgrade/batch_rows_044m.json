@@ -1,0 +1,313 @@
+[
+  {
+    "no": 1,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值"
+    ],
+    "knowledgePoints": [
+      "f(x)≥1−sinx化为a≥(1+2x−sinx)/eˣ",
+      "h′(x)eˣ=1−2x+sinx−cosx，h′(0)=0",
+      "x=0为极大值点且h(0)=1，故a≥1"
+    ],
+    "pitfalls": [
+      "分离后把a≥最大值方向写反",
+      "h′符号分析漏掉x<0一侧",
+      "误将h(0)=1当作最小值"
+    ],
+    "triggerSignals": [
+      "f(x)=aeˣ−2x",
+      "f(x)≥1−sinx恒成立求a范围",
+      "含指数与三角函数差"
+    ],
+    "skeleton": "分离a≥(1+2x−sinx)/eˣ；令h该式，h′eˣ=1−2x+sinx−cosx，x=0为极大点且h(0)=1，故a≥1。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "求导求最值"
+    ],
+    "knowledgePoints": [
+      "整理为a(eˣ−2+1/x)≥2−1/x",
+      "a>0时系数为正，分离a≥(2−1/x)/(eˣ−2+1/x)",
+      "h′(1)=0且x=1取最大值1/(e−1)"
+    ],
+    "pitfalls": [
+      "未确认eˣ−2+1/x为正就除过去",
+      "求导商法则分子符号出错",
+      "把a最小值写成e−1"
+    ],
+    "triggerSignals": [
+      "对任意x>0有aeˣ+(a+1)/x−2a−2≥0",
+      "a为正数",
+      "求a的最小值"
+    ],
+    "skeleton": "整理a(eˣ−2+1/x)≥2−1/x；令h=(2−1/x)/(eˣ−2+1/x)，求导判x=1取最大1/(e−1)，故a≥1/(e−1)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "端点极限"
+    ],
+    "knowledgePoints": [
+      "x>0时eˣ−x²−ax−1≥0化为a≤(eˣ−x²−1)/x",
+      "h(x)=(eˣ−x²−1)/x，x=1处h′=0",
+      "h(1)=e−2为最小值，x→0⁺极限为1"
+    ],
+    "pitfalls": [
+      "x=0不能直接除x需单独检验",
+      "h′(1)=0误判为最大值",
+      "把端点极限1当成最小值"
+    ],
+    "triggerSignals": [
+      "x≥0时eˣ−x²−ax−1≥0恒成立",
+      "求实数a取值范围",
+      "选项含e−2、(e²−5)/2等"
+    ],
+    "skeleton": "x>0分离a≤(eˣ−x²−1)/x；令h求导，x=1取最小e−2，x→0⁺极限1，故a≤e−2，选A。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "端点心去必要条件",
+      "切线放缩验证"
+    ],
+    "knowledgePoints": [
+      "取x=1代入得eᵃ⁻¹≥1+1/a，即a eᵃ⁻¹≥a+1",
+      "由取等点附近必要条件先锁定a≥1",
+      "再用eᵗ≥t+1与lnx≤x−1验证a≥1时恒成立"
+    ],
+    "pitfalls": [
+      "取x=1后未化简出a≥1",
+      "必要性成立直接当充分性结束",
+      "放缩eᵃˣ⁻¹时指数替换错"
+    ],
+    "triggerSignals": [
+      "a>0，对任意x>0有eᵃˣ⁻¹≥lnx+1/a",
+      "求a取值范围",
+      "指数与对数混合恒成立"
+    ],
+    "skeleton": "取x=1得eᵃ⁻¹≥1/a，即a eᵃ⁻¹≥1；令φ(a)=a eᵃ⁻¹在a>0递增且φ(1)=1，得a≥1，再验证充分性。",
+    "examOrigin": ""
+  },
+  {
+    "no": 5,
+    "difficulty": 4,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数零点与交点个数",
+    "supportModels": [
+      "分类讨论",
+      "参数分离"
+    ],
+    "tools": [
+      "切线方程",
+      "零点存在性",
+      "参变分离"
+    ],
+    "knowledgePoints": [
+      "f(0)=1，f′(x)=2(x+1)eˣ−2mx，f′(0)=2得切线y=2x+1",
+      "m=2时分析f′符号确定单调性及极小值",
+      "结合x→−∞与x→+∞趋势证明唯一零点；第三问分离m"
+    ],
+    "pitfalls": [
+      "2xeˣ求导漏掉(1+x)因子",
+      "只算f(0)>0就判断无零点",
+      "第三问忽略x=−1端点"
+    ],
+    "triggerSignals": [
+      "f(x)=2xeˣ−mx²+1",
+      "求x=0处切线；m=2证明R上唯一零点",
+      "x∈[−1,+∞)时f(x)≤((1−m)/m)e²ˣ求m"
+    ],
+    "skeleton": "f(0)=1、f′(0)=2切线y=2x+1；m=2时分析f′零点判f先减后增，极小值<0且两端−∞、+∞，唯一零点；第三问分离m求最值。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "结构观察",
+      "同构变形"
+    ],
+    "knowledgePoints": [
+      "eˣ、lnx与多项式混合的超越式直接求导复杂",
+      "导函数同时含eˣ与1/x导致极值点不可显式求解",
+      "先观察结构作同构或放缩消去超越外壳"
+    ],
+    "pitfalls": [
+      "上来直接求导陷入隐零点方程",
+      "忽略同构前的指对分离",
+      "把同构母函数选成非单调函数"
+    ],
+    "triggerSignals": [
+      "解释为何需要同构",
+      "超越不等式含eˣ、lnx与x、x²",
+      "直接求导无法解极值点"
+    ],
+    "skeleton": "含eˣ、lnx与多项式的超越不等式直接求导会出现eˣ与1/x并存导致极值点不可解，应先观察结构作同构变形或放缩。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "换元与构造",
+      "恒成立转化"
+    ],
+    "tools": [
+      "提取母函数",
+      "单调性脱壳"
+    ],
+    "knowledgePoints": [
+      "将不等式恒等变形为f(A)≥f(B)",
+      "提取外层母函数f(t)并求导证单调递增",
+      "由单调性等价转化为A≥B"
+    ],
+    "pitfalls": [
+      "变形后两边母函数不一致",
+      "未证明母函数单调就脱壳",
+      "A、B定义域不在母函数单调区间"
+    ],
+    "triggerSignals": [
+      "同构的数学本质",
+      "构造f(A)≥f(B)并证明单调",
+      "单调脱壳等价转化"
+    ],
+    "skeleton": "将不等式变形为f(A)≥f(B)，提取母函数f(t)并求导证明单调递增，由单调性脱去外壳等价转化为A≥B。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "指对互化",
+      "母函数模型"
+    ],
+    "knowledgePoints": [
+      "指化桥梁x=e^{lnx}、ax=e^{lna+lnx}",
+      "乘积指化xeˣ=e^{x+lnx}",
+      "常用母函数eᵗ+t、teᵗ、eᵗ/t的单调性"
+    ],
+    "pitfalls": [
+      "指对互化时忽略x>0定义域",
+      "母函数teᵗ在t<−1误用递增",
+      "系数吸收进对数时漏掉指数"
+    ],
+    "triggerSignals": [
+      "同构核心变形技巧",
+      "多项式升阶为指数或降阶为对数",
+      "三大黄金母函数模型"
+    ],
+    "skeleton": "常用桥梁x=eˡⁿˣ、xeˣ=e^{x+lnx}及母函数eᵗ+t、teᵗ、eᵗ/t；先指对分离再补齐结构，提取母函数求导脱壳。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "同构换元",
+      "基本不等式"
+    ],
+    "knowledgePoints": [
+      "将e^{2λx}与ln√x分离，令v=2λ化简",
+      "化为ve^{veʷ}≥w的指数同构形式",
+      "临界w=1处取等得v≥1/e，即λ≥1/(2e)"
+    ],
+    "pitfalls": [
+      "ln√x误展开成2lnx",
+      "换元后忘记回代λ=v/2",
+      "选项e与1/(2e)混淆"
+    ],
+    "triggerSignals": [
+      "x>0时e^{2λx}−(1/λ)ln√x≥0恒成立",
+      "λ为正数",
+      "求λ范围，选项含1/e、1/(2e)、2e、e"
+    ],
+    "skeleton": "同构令v=2λ，原式化为ve^{veʷ}≥w；w≤0成立，w>0时由eᵗ≥t+1放缩需v≥1/e，w=1取等，故λ≥1/(2e)，选B。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 3,
+    "topicDomain": "函数基本性质",
+    "leadModel": "函数零点与交点个数",
+    "supportModels": [
+      "换元与构造",
+      "数形结合"
+    ],
+    "tools": [
+      "同构重组",
+      "零点代换"
+    ],
+    "knowledgePoints": [
+      "x₀为零点满足x₀²e^{x₀}+e²lnx₀−2e²=0",
+      "将x₀²e^{x₀}与lnx₀重组为同构式",
+      "令t=x₀+lnx₀化简求得t=2"
+    ],
+    "pitfalls": [
+      "把x₀²e^{x₀}误写成e^{2x₀+lnx₀}",
+      "忽略x₀>0定义域",
+      "未利用零点同时满足方程的条件"
+    ],
+    "triggerSignals": [
+      "x₀为f(x)=x²eˣ+e²lnx−2e²的零点",
+      "求x₀+lnx₀的值",
+      "选项为1、2、3、4"
+    ],
+    "skeleton": "设x₀为零点，将x₀²e^{x₀}与e²lnx₀重组为同构式，令t=x₀+lnx₀，代入方程化简得t=2，选B。",
+    "examOrigin": ""
+  }
+]

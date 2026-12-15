@@ -1,0 +1,318 @@
+[
+  {
+    "no": 7,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "分类讨论",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "求导判单调",
+      "因式分解",
+      "裂项放缩"
+    ],
+    "knowledgePoints": [
+      "a=1时f=(x−1)eˣ，f′=xeˣ，减(−∞,0)增(0,∞)",
+      "x>0时f<−1分离或同构求a范围",
+      "由1/√(k²+k)>ln((k+1)/k)累加得Σ>ln(n+1)"
+    ],
+    "pitfalls": [
+      "f=xe^{ax}−eˣ求导时ae^{ax}项漏乘x",
+      "第二问x>0时−1边界取等处理错",
+      "根式放缩方向写反成小于"
+    ],
+    "triggerSignals": [
+      "2022新高考II卷f=xe^{ax}−eˣ",
+      "a=1讨论单调",
+      "x>0时f<−1求a范围",
+      "Σ1/√(k²+k)>ln(n+1)"
+    ],
+    "skeleton": "a=1时f=(x−1)eˣ，f′=xeˣ；x>0时f<−1求a范围；由1/√(k²+k)>ln((k+1)/k)累加证和>ln(n+1)。",
+    "examOrigin": ""
+  },
+  {
+    "no": 8,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "supportModels": [
+      "分类讨论",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "同构变形",
+      "对数放缩",
+      "累加法"
+    ],
+    "knowledgePoints": [
+      "a=b=1时f=lnx−x³−1，方程化为同构形式求解",
+      "a>1、b∈(0,1)时用ln(ax)放缩证f+2<0",
+      "数列题由1/ln(2k)放缩累加得Σ>√(n+1)−1"
+    ],
+    "pitfalls": [
+      "同构时ln(ax)与ax配对不完整",
+      "a>1、b<1两个范围条件用错方向",
+      "根式累加放缩时首末项边界写错"
+    ],
+    "triggerSignals": [
+      "2026赣州f=bln(ax)−x³−a",
+      "a=b=1解方程",
+      "a>1,b∈(0,1)证f+2<0",
+      "Σ1/ln(2k)>√(n+1)−1"
+    ],
+    "skeleton": "f=b ln(ax)−x³−a；a=b=1同构解；a>1,b∈(0,1)用ln(ax)放缩证f+2<0；由1/ln(2k)放缩累加证Σ下界。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 1,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "换元与构造"
+    ],
+    "tools": [
+      "求导",
+      "点斜式切线"
+    ],
+    "knowledgePoints": [
+      "y′=5+8/x",
+      "在x=1处斜率13",
+      "y−5=13(x−1)得y=13x−8"
+    ],
+    "pitfalls": [
+      "8lnx求导误写成8/x²",
+      "切点(1,5)代入移位符号出错",
+      "选项对应错"
+    ],
+    "triggerSignals": [
+      "2026全国1卷y=5x+8lnx在(1,5)切线",
+      "含lnx一次项求导",
+      "选择题斜率13"
+    ],
+    "skeleton": "y′=5+8/x，x=1处斜率13，切线y−5=13(x−1)即y=13x−8。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "换元与构造"
+    ],
+    "tools": [
+      "商法则求导",
+      "截距求面积"
+    ],
+    "knowledgePoints": [
+      "u=eˣ+2sinx、v=1+x²在x=0处u=1,u′=3,v=1,v′=0",
+      "f′(0)=3得切线y=3x+1",
+      "截距1与−1/3围面积1/2·1·1/3=1/6"
+    ],
+    "pitfalls": [
+      "商法则求导漏减u v′项",
+      "2sinx求导符号或系数写成−2cosx",
+      "三角形面积忘记乘1/2"
+    ],
+    "triggerSignals": [
+      "2026全国1卷f=(eˣ+2sinx)/(1+x²)在(0,1)",
+      "切线与两坐标轴围成面积",
+      "选项1/6、1/3、1/2、2/3"
+    ],
+    "skeleton": "u=eˣ+2sinx、v=1+x²，x=0处u′=3、v′=0得f′(0)=3，切线y=3x+1，截距1与−1/3，面积1/6。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "换元与构造"
+    ],
+    "tools": [
+      "切线方程",
+      "公切线条件"
+    ],
+    "knowledgePoints": [
+      "y=eˣ+x在(0,1)处y′=2得切线y=2x+1",
+      "y=ln(x+1)+a切线斜率1/(x+1)=2得x=−1/2",
+      "切点(−1/2,a−ln2)代入y=2x+1得a=ln2"
+    ],
+    "pitfalls": [
+      "ln(x+1)+a求导漏链式1/(x+1)",
+      "公切线切点横坐标误取0",
+      "代入直线时a−ln2与0关系写错"
+    ],
+    "triggerSignals": [
+      "2026全国1卷eˣ+x在(0,1)切线与ln(x+1)+a相切",
+      "求a的值",
+      "公切线问题"
+    ],
+    "skeleton": "y=eˣ+x在(0,1)处切线y=2x+1；令ln(x+1)+a切线斜率1/(x+1)=2得x=−1/2，切点代入直线得a=ln2。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "数形结合",
+      "换元与构造"
+    ],
+    "tools": [
+      "切线条件",
+      "点到直线距离",
+      "方程求解"
+    ],
+    "knowledgePoints": [
+      "y=√x在x=1/(4k²)处切线y=kx+1/(4k)",
+      "与圆x²+y²=1/5相切则b²=(1+k²)/5",
+      "联立解得k=1/2、b=1/2即y=x/2+1/2"
+    ],
+    "pitfalls": [
+      "√x求导得1/(2√x)后切点横坐标解错",
+      "圆切线距离公式漏绝对值或分母√(1+k²)",
+      "解四次方程时漏k²=1/4"
+    ],
+    "triggerSignals": [
+      "2020新课标III直线与y=√x和圆x²+y²=1/5都相切",
+      "选项含2x+1或x/2+1/2",
+      "切线+圆相切"
+    ],
+    "skeleton": "设y=kx+b切y=√x得b=1/(4k)；与圆相切得b²=(1+k²)/5；联立解得k=1/2,b=1/2，直线y=x/2+1/2。",
+    "examOrigin": ""
+  },
+  {
+    "no": 5,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "换元与构造",
+      "基本不等式"
+    ],
+    "tools": [
+      "切线条件",
+      "求导求最值",
+      "换元消元"
+    ],
+    "knowledgePoints": [
+      "ln(2x+b)切线斜率2/(2x+b)=2得切点x=(1−b)/2",
+      "切点在直线y=2x+a上得b−a=1",
+      "2/b−1/a=(a−1)/(a(a+1))求导得a=1+√2时最大3−2√2"
+    ],
+    "pitfalls": [
+      "ln(2x+b)求导漏链式系数2",
+      "切点纵坐标ln1=0代入直线符号错",
+      "换元b=a+1后不化简直接求导易错"
+    ],
+    "triggerSignals": [
+      "2026聊城直线y=2x+a与y=ln(2x+b)相切",
+      "求2/b−1/a最大值",
+      "a,b为正实数"
+    ],
+    "skeleton": "由2/(2x+b)=2得x=(1−b)/2，代入直线b=a+1；2/b−1/a=(a−1)/(a(a+1))在a=1+√2取最大3−2√2。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "数形结合",
+      "换元与构造"
+    ],
+    "tools": [
+      "反函数对称",
+      "点到直线距离",
+      "求导求最值"
+    ],
+    "knowledgePoints": [
+      "y=eˣ与y=lnx关于y=x对称",
+      "最优点对称取P(t,eᵗ)、Q(eᵗ,t)",
+      "距离√2(eᵗ−t)在t=0取最小√2"
+    ],
+    "pitfalls": [
+      "忽略两曲线关于y=x对称直接用横坐标相同",
+      "把距离写成eᵗ−t漏乘√2",
+      "求导eᵗ−1=0解得t=1"
+    ],
+    "triggerSignals": [
+      "2026六盘山f=eˣ与反函数g图像动点距离最小",
+      "互为反函数两曲线",
+      "距离最小值含√2"
+    ],
+    "skeleton": "两曲线关于y=x对称，取对称点P(t,eᵗ)、Q(eᵗ,t)，距离√2(eᵗ−t)在t=0取最小√2。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "数形结合",
+      "换元与构造"
+    ],
+    "tools": [
+      "圆与曲线距离",
+      "求导求最值",
+      "距离转化"
+    ],
+    "knowledgePoints": [
+      "Q在单位圆右半部分，PQ最小为|OP|−1",
+      "P(x,lnx−1)，|OP|²=x²+(lnx−1)²",
+      "求导得x²+lnx−1=0，x=1取最小√2，故PQ=√2−1"
+    ],
+    "pitfalls": [
+      "忘记|y|=√(1−x²)表示上下两段圆弧",
+      "距离圆上点误直接用|OP|不减半径",
+      "驻点方程x²+lnx−1=0不会观察x=1"
+    ],
+    "triggerSignals": [
+      "2026六盘山P在y=lnx−1、Q在|y|=√(1−x²)",
+      "线段PQ最小值",
+      "曲线到圆弧距离"
+    ],
+    "skeleton": "Q在单位圆上故PQ最小为|OP|−1；|OP|²=x²+(lnx−1)²求导得x²+lnx−1=0，x=1取最小√2，PQ=√2−1。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线",
+    "supportModels": [
+      "数形结合",
+      "换元与构造"
+    ],
+    "tools": [
+      "距离转化",
+      "求导求最值",
+      "单调性分析"
+    ],
+    "knowledgePoints": [
+      "|x₀−y₀|=|x−(lnx)/x|=|x²−lnx|/x",
+      "令h=x−lnx/x，h′=(x²−1+lnx)/x²",
+      "x²−1+lnx递增且x=1为零，h(1)=1最小"
+    ],
+    "pitfalls": [
+      "去绝对值时未判断x²−lnx正负",
+      "h(x)=x−lnx/x求导商法则符号错",
+      "忽略x>0定义域"
+    ],
+    "triggerSignals": [
+      "2026苏州P在y=lnx/x求|x₀−y₀|最小值",
+      "选项1、√2、2、2√2",
+      "绝对差最小值"
+    ],
+    "skeleton": "|x−y|=|x²−lnx|/x=x−lnx/x，h′=(x²−1+lnx)/x²，x=1时x²−1+lnx=0且取最小h(1)=1。",
+    "examOrigin": ""
+  }
+]

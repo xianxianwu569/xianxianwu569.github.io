@@ -1,0 +1,318 @@
+[
+  {
+    "no": 1,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "supportModels": [
+      "换元与构造",
+      "数形结合"
+    ],
+    "tools": [
+      "求导判单调",
+      "对称构造",
+      "符号比较"
+    ],
+    "knowledgePoints": [
+      "f′由eˣ−x+a=0得两零点满足x₁<0<x₂且a<−1",
+      "f″=eˣ−1，f′在(−∞,0)减、(0,+∞)增",
+      "证x₁<−x₂：f′(x)−f′(−x)=eˣ−e^{−x}−2x>0(x>0)，得f′(−x₂)<0"
+    ],
+    "pitfalls": [
+      "误把f的两个极值点当成f′=0在R上有解对a无限制",
+      "对称构造时忘记x>0时eˣ−e^{−x}−2x>0",
+      "判f′单调区间时f″的零点写成x=1"
+    ],
+    "triggerSignals": [
+      "f=eˣ−x²/2+ax+a有两个极值点",
+      "证明x₁+x₂<0",
+      "f″=eˣ−1在x=0变号"
+    ],
+    "skeleton": "f′=eˣ−x+a两根x₁<0<x₂；f′在0极小，f′(−x₂)−f′(x₂)=e^{−x₂}−e^{x₂}+2x₂<0，故x₁<−x₂。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "supportModels": [
+      "换元与构造"
+    ],
+    "tools": [
+      "对称构造",
+      "求导判单调",
+      "对数运算"
+    ],
+    "knowledgePoints": [
+      "a=1时f=2x(lnx−1)，f′=2lnx，在(0,1)减、(1,+∞)增",
+      "x₁<1<x₂，x₂≥2时结论显然",
+      "1<x₂<2时构造F(x)=f(x)−f(2−x)，F′=2ln[x(2−x)]<0"
+    ],
+    "pitfalls": [
+      "求导f′时漏掉括号内lnx的导数得2lnx−2",
+      "忘记先讨论x₂≥2使2−x₂≤0的平凡情形",
+      "F′符号判断时忽略1<x<2时x(2−x)<1"
+    ],
+    "triggerSignals": [
+      "f(x)=x(2lnx+1−3a)且a=1",
+      "f(x₁)=f(x₂)证x₁+x₂>2",
+      "极值点x=1两侧偏移"
+    ],
+    "skeleton": "a=1时f′=2lnx极值点1；x₂≥2显然，1<x₂<2构造F=f(x)−f(2−x)，F′=2ln[x(2−x)]<0得x₁>2−x₂。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "supportModels": [
+      "换元与构造",
+      "分类讨论"
+    ],
+    "tools": [
+      "对称构造",
+      "零点存在性",
+      "求导判单调"
+    ],
+    "knowledgePoints": [
+      "第一问由f(1)=−e<0、f(2)=a>0及极限得a>0",
+      "f′=(x−1)(eˣ+2a)，f在x=1取最小值",
+      "两零点满足1<x₂<2，构造F(x)=f(x)−f(2−x)，F′=(x−1)(eˣ−e^{2−x})>0"
+    ],
+    "pitfalls": [
+      "把极小值点x=1误当成零点x=1",
+      "对称差函数求导时f′(2−x)取负号出错",
+      "忽略x₂<2才能保证2−x₂>0"
+    ],
+    "triggerSignals": [
+      "2016全国卷f=(x−2)eˣ+a(x−1)²有两零点",
+      "证明x₁+x₂<2",
+      "f′因式分解含(x−1)"
+    ],
+    "skeleton": "a>0时f′=(x−1)(eˣ+2a)，1<x₂<2；构造F=f(x)−f(2−x)，求导F′>0⇒x₁<2−x₂。",
+    "examOrigin": ""
+  },
+  {
+    "no": 4,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "参变分离",
+      "对称构造",
+      "求导判单调"
+    ],
+    "knowledgePoints": [
+      "f≥0分离a≤eˣ/x−lnx+x，求导得x=1取最小值e+1",
+      "f′=(x−1)(eˣ+x)/x²，两零点x₁<1<x₂",
+      "证x₁<1/x₂等价于F(x)=f(x)−f(1/x)>0(x>1)"
+    ],
+    "pitfalls": [
+      "分离a求最小值时把驻点误判在x=e",
+      "忽略定义域x>0及x=1处f′变号",
+      "构造差函数时忘记x>1保证1/x∈(0,1)"
+    ],
+    "triggerSignals": [
+      "2022甲卷f=eˣ/x−lnx+x−a",
+      "f≥0求a范围得a≤e+1",
+      "两零点证明x₁x₂<1"
+    ],
+    "skeleton": "f≥0分离a≤eˣ/x−lnx+x，x=1最小得e+1；两零点x₁<1<x₂，证F=f(x)−f(1/x)>0得x₁x₂<1。",
+    "examOrigin": ""
+  },
+  {
+    "no": 5,
+    "difficulty": 4,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "supportModels": [
+      "参数分离",
+      "换元与构造"
+    ],
+    "tools": [
+      "求导判单调",
+      "参变分离",
+      "对称构造"
+    ],
+    "knowledgePoints": [
+      "f′=x(2−x)e^{−x}，x=2取最大值4/e²",
+      "恒成立分离k≥x²e^{−x}/(x+1)求最大值",
+      "a²e^b=b²e^a化f(a)=f(b)，极值点2两侧，证ab<4"
+    ],
+    "pitfalls": [
+      "恒成立分离k时分母x+1>0才不变号",
+      "a²e^b=b²e^a未同除e^{a+b}化同构",
+      "积型偏移目标ab<4应对x₀²=4"
+    ],
+    "triggerSignals": [
+      "f(x)=x²e^{−x}的单调极值与x²e^{−x}/(x+1)",
+      "a²e^b=b²e^a两正数",
+      "证明ab<4"
+    ],
+    "skeleton": "f′=x(2−x)e^{−x}，x=2取最大4/e²；恒成立k≥x²e^{−x}/(x+1)；由f(a)=f(b)对称构造证ab<4。",
+    "examOrigin": ""
+  },
+  {
+    "no": 6,
+    "difficulty": 5,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "supportModels": [
+      "换元与构造",
+      "放缩尺度控制"
+    ],
+    "tools": [
+      "同构变形",
+      "对称构造",
+      "换元转化"
+    ],
+    "knowledgePoints": [
+      "f′=1−lnx−1=−lnx，f在x=1取最大值1",
+      "b lna−a lnb=a−b化为(1+lna)/a=(1+lnb)/b",
+      "令x=1/a,y=1/b化f(x)=f(y)，证2<x+y<e"
+    ],
+    "pitfalls": [
+      "化简条件时两边除以ab漏项或符号反",
+      "不会换元x=1/a把目标变成和型偏移",
+      "上界e一侧放缩方向弄反"
+    ],
+    "triggerSignals": [
+      "2021新高考I卷f=x(1−lnx)",
+      "b lna−a lnb=a−b证2<1/a+1/b<e",
+      "目标同时有下界2与上界e"
+    ],
+    "skeleton": "f′=1−lnx−1=−lnx，f在1取最大1；条件化为f(1/a)=f(1/b)，令x=1/a,y=1/b，对称构造证2<x+y<e。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "supportModels": [
+      "换元与构造",
+      "数形结合"
+    ],
+    "tools": [
+      "拐点定位",
+      "二阶导符号",
+      "对称构造"
+    ],
+    "knowledgePoints": [
+      "拐点偏移条件：存在x₁≠x₂使f(x₁)+f(x₂)=C",
+      "唯一拐点x₀满足f″(x₀)=0且两侧二阶导变号",
+      "f往往单调，预设x₁<x₀<x₂"
+    ],
+    "pitfalls": [
+      "把拐点f″=0误当极值点f′=0处理",
+      "忽略f(x₁)+f(x₂)=C中C=2f(x₀)",
+      "设元时未固定x₁<x₀<x₂顺序"
+    ],
+    "triggerSignals": [
+      "拐点偏移题设三条件",
+      "f(x₁)+f(x₂)=C且f″(x₀)=0",
+      "函数本身单调但二阶导变号"
+    ],
+    "skeleton": "识别和值点f(x₁)+f(x₂)=C、唯一拐点f″(x₀)=0且两侧变号、预设x₁<x₀<x₂三条件。",
+    "examOrigin": ""
+  },
+  {
+    "no": 2,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "supportModels": [
+      "换元与构造"
+    ],
+    "tools": [
+      "形式归类",
+      "目标转化"
+    ],
+    "knowledgePoints": [
+      "拐点偏移待证形式为和型",
+      "x₁+x₂与c=2x₀比较大小",
+      "不等号方向由拐点两侧凹凸性决定"
+    ],
+    "pitfalls": [
+      "把拐点偏移和型误当积型处理",
+      "忘记c通常等于2x₀",
+      "未根据二阶导符号确定结论方向"
+    ],
+    "triggerSignals": [
+      "待证x₁+x₂>c或x₁+x₂<c",
+      "c=2x₀为拐点横坐标二倍",
+      "拐点偏移结论形式辨认"
+    ],
+    "skeleton": "把拐点偏移目标归为和型x₁+x₂与c=2x₀比较，方向由拐点两侧凹凸性确定。",
+    "examOrigin": ""
+  },
+  {
+    "no": 3,
+    "difficulty": 3,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "supportModels": [
+      "换元与构造"
+    ],
+    "tools": [
+      "移项转化",
+      "同套函数壳",
+      "和值替换",
+      "辅助函数构造"
+    ],
+    "knowledgePoints": [
+      "移项化为x₁<2x₀−x₂",
+      "由f单调同套f得f(x₁)<f(2x₀−x₂)",
+      "用f(x₁)=C−f(x₂)替换，构造F(x)=f(x)+f(2x₀−x)−C"
+    ],
+    "pitfalls": [
+      "和值替换时把C−f(x₂)写成f(x₂)−C",
+      "套函数时未按f单调性确定不等号方向",
+      "构造F后忘记定义域x>x₀"
+    ],
+    "triggerSignals": [
+      "拐点偏移五步证明流程",
+      "f(x₁)+f(x₂)=C的和值替换",
+      "构造F=f(x)+f(2x₀−x)−C"
+    ],
+    "skeleton": "移项x₁<2x₀−x₂，套f并由f(x₁)=C−f(x₂)替换，化为证F(x)=f(x)+f(2x₀−x)−C>0（x>x₀）。",
+    "examOrigin": ""
+  },
+  {
+    "no": 1,
+    "difficulty": 2,
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "supportModels": [
+      "换元与构造"
+    ],
+    "tools": [
+      "端点代入",
+      "一阶导判号",
+      "二阶导分析"
+    ],
+    "knowledgePoints": [
+      "F(x₀)=2f(x₀)−C=0",
+      "要证x>x₀时F(x)>0只需F′≥0",
+      "拐点偏移需对F′再求一次导判断符号"
+    ],
+    "pitfalls": [
+      "忘记先算F(x₀)=0作符号基准",
+      "只求一次导就断言F′≥0",
+      "忽略F定义域限制在x>x₀"
+    ],
+    "triggerSignals": [
+      "拐点偏移收尾先算F(x₀)",
+      "由F(x)>0转化为F′≥0",
+      "需多求一次导判F′符号"
+    ],
+    "skeleton": "算得F(x₀)=2f(x₀)−C=0，要证x>x₀时F(x)>0只需证F′(x)≥0，必要时对F′再求导定号。",
+    "examOrigin": ""
+  }
+]

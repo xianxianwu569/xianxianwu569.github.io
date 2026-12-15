@@ -186,6 +186,10 @@ export const DIFFICULTY_LEVELS = Object.freeze(DIFFICULTY_SCALE.map((item) => it
 
 /**
  * 外置只读覆盖层允许校准的字段（10 项白名单）。覆盖层永不写回 full_md_books.json。
+ *
+ * 其中 skeleton / pitfalls / triggerSignals 三项必须使用高中一线教学的平实大白话：
+ * 写清具体物理过程或代数变形动作（如「把 cos(1/k) 放大成 1−1/(2k²) 再相加」），
+ * 严禁生造「尾和上界估值」「下界放缩」「逐项累加」等晦涩的大学学术缩写词或名词堆砌。
  */
 export const BANK_OVERLAY_FIELDS = Object.freeze([
   'topicDomain',
