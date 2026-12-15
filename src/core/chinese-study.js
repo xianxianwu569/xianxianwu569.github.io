@@ -1883,8 +1883,14 @@ export function formatDisplayTitle(rawTitle, { clean = true, fallback = '未命�
 /**
  * 从篇目的结构化数据（`graph.nodes` / `graph.edges` / `paragraphs[].highlights`）中
  * 兜底提取「同结构照骨对比」4 维骨架，确保无需重录旧篇目也能填满对比表。
- * 仅当 `boneProfile` / `thesis` / `thread` 等原始落盘字段缺失时才启用本兜底；
+ * 仅当 `skeleton` / `boneProfile` / `thesis` / `thread` 等原始落盘字段缺失时才启用本兜底；
  * 每维独立兜底，绝不伪造截首尾句硬拼。
+ *
+ * 极简骨架提炼风硬规则：
+ * 1. 破题立靶只输出 1 句无圆点精炼文本（≤28 字），严禁拆成「标题 + 长梗概」两条；
+ * 2. 核心总论点只取 thesis 高亮原文句（≤36 字），不附加白话解释；
+ * 3. 中段展开套路统一「短主干（括号关键词）」格式（每条 ≤32 字），彻底废除双重冒号套娃；
+ * 4. 结尾落脚点用 `inferEndingLabel` 动态专属 4 字标签（绝不写死「归结警示」）。
  *
  * 每个维度返回**字符串数组 `string[]`**（每条是一个独立要点，渲染为分点列表）。
  */
@@ -1920,62 +1926,144 @@ export function extractClassicalSkeleton(passage = {}) {
   const nodeText = (n) =>
     [String(n?.title || '').trim(), String(n?.summary || '').trim()].filter(Boolean).join('：');
 
-  // 4-1 破题立靶：首节点（或第 1 段起兴/破题/叙事节点）标题与简述，拆 1~2 条
+  /** 单句截断：按标点优先断句，整句超长才硬截；返回 ≤ max 字的干净单句 */
+  const clipSentence = (raw, max) => {
+    const s = String(raw || '').replace(/^\s*[•·●◦▪‣]\s*/, '').trim();
+    if (!s) return '';
+    if (s.length <= max) return s;
+    const segs = s.split(/[。！？；;]/);
+    let acc = '';
+    for (const seg of segs) {
+      const t = seg.trim();
+      if (!t) continue;
+      if ((acc + t).length > max) break;
+      acc += (acc.endsWith('。') || acc.endsWith('！') || acc.endsWith('？') ? '' : '。') + t;
+    }
+    return acc ? acc.slice(0, max) : s.slice(0, max);
+  };
+
+  // 4-1 破题立靶：仅 1 句无圆点精炼文本（优先标题，其次 summary 首句压缩），严禁两条并列
   const opening = [];
   if (firstNode) {
-    const t = String(firstNode.title || '').trim();
-    const s = String(firstNode.summary || '').trim();
+    const t = clipSentence(firstNode.title || firstNode.summary, 28);
     if (t) opening.push(t);
-    if (s && s !== t) opening.push(s);
   }
 
-  // 4-2 核心总论点：匹配 category === 'thesis' 的高亮句，或角色含「总论点/中心论点/立论」的节点
+  // 4-2 核心总论点：取 thesis 高亮原文句（≤36 字），不附加白话解释、不拼多句
   const thesis = [];
   const thesisHit = highlights.find((hl) => catOf(hl) === 'thesis');
-  if (thesisHit) thesis.push(`核心句：${textOf(thesisHit)}`);
+  if (thesisHit) {
+    const t = clipSentence(textOf(thesisHit), 36);
+    if (t) thesis.push(`核心句：${t}`);
+  }
   if (!thesis.length) {
     const thesisNode = nodes.find((n) => /总论点|中心论点|立论/.test(String(n?.role || '')));
-    if (thesisNode) thesis.push(`核心句：${nodeText(thesisNode)}`);
+    if (thesisNode) {
+      const t = clipSentence(thesisNode.title || thesisNode.summary, 36);
+      if (t) thesis.push(`核心句：${t}`);
+    }
   }
-  if (!thesis.length && firstNode) thesis.push(`核心句：${nodeText(firstNode)}`);
+  if (!thesis.length && firstNode) {
+    const t = clipSentence(firstNode.title || firstNode.summary, 36);
+    if (t) thesis.push(`核心句：${t}`);
+  }
 
-  // 4-4 结尾落脚点：category === 'conclusion' 的高亮，或角色含「归结/警示/回应/结论」的节点，或末节点
+  // 4-4 结尾落脚点：inferEndingLabel 动态专属 4 字标签（绝不写死「归结警示」）
+  // 仅当存在结尾来源（conclusion 高亮或结尾节点）才产出，无数据时保持空，避免凭空造「归结收束」
   const ending = [];
   const conclHit = highlights.find((hl) => catOf(hl) === 'conclusion');
-  if (conclHit) ending.push(`归结警示：${textOf(conclHit)}`);
-  if (!ending.length) {
-    const endingNode = nodes.find((n) => /归结|警示|回应|结论|讽今/.test(String(n?.role || '')));
-    if (endingNode) ending.push(`归结警示：${nodeText(endingNode)}`);
+  const endingNode = nodes.find((n) => /归结|警示|回应|结论|讽今|升华|收束/.test(String(n?.role || '')));
+  const endingSrcNode = endingNode || (lastNode && lastNode !== firstNode ? lastNode : null);
+  if (conclHit || endingSrcNode) {
+    const endingLabel = inferEndingLabel(endingSrcNode, passage);
+    const endingTextRaw = conclHit ? textOf(conclHit) : (endingSrcNode ? nodeText(endingSrcNode) : '');
+    const endingText = clipSentence(endingTextRaw, 28);
+    ending.push(`${endingLabel || '归结收束'}：${endingText || '收束全文'}`);
   }
-  if (!ending.length && lastNode && lastNode !== firstNode) ending.push(`归结警示：${nodeText(lastNode)}`);
 
-  // 4-3 中段展开套路：剔除首尾节点后，逐节点 + 论据/论证方法标签拆分为带序小点
+  // 4-3 中段展开套路：强制「短主干（括号关键词）」格式（每条 ≤32 字），废除双重冒号
   const middleNodes = ordered.filter((n) => n !== firstNode && n !== lastNode);
   const relationWords = edges
     .map((e) => String(e?.relation || '').trim())
     .filter((r) => r && /由事入理|总分|并列|对比|递进|因果|破立|层进|推演|分论点/.test(r));
   const uniqueRels = [...new Set(relationWords)];
   const middlePattern = [];
+  // 从节点提取：主干压缩到 ≤8 字，括号内保留 edge 关系词或极简手法/人名关键词（≤18 字）
   middleNodes.forEach((n, i) => {
-    const t = String(n.title || '').trim();
-    const s = String(n.summary || '').trim();
-    const rel = uniqueRels[i] ? `（${uniqueRels[i]}）` : '';
-    if (t || s) middlePattern.push(`展开${i + 1}${rel}：${[t, s].filter(Boolean).join('：')}`);
+    const t = clipSentence(n.title || n.summary, 8);
+    if (!t) return;
+    const rel = uniqueRels[i] ? String(uniqueRels[i]).slice(0, 18) : '';
+    const keyword = rel ? `（${rel}）` : '';
+    middlePattern.push(`论据${i + 1}：${t}${keyword}`);
   });
-  // 若节点不足以表达中段，补充论据/论证标注要点
+  // 节点不足时，补充论据/论证标注要点（同样短主干 + 括号关键词）
   if (!middlePattern.length) {
     const evHls = highlights.filter((hl) => ['evidence', 'method', 'subThesis'].includes(catOf(hl)));
     evHls.forEach((hl, i) => {
       const cat = catOf(hl);
-      const tag = cat === 'evidence' ? '史例佐证' : cat === 'method' ? '论证方法' : '分论点';
-      middlePattern.push(`展开${i + 1}（${tag}）：${textOf(hl)}`);
+      const tag = cat === 'evidence' ? '史例' : cat === 'method' ? '论证' : '分论';
+      const t = clipSentence(textOf(hl), 8);
+      if (!t) return;
+      middlePattern.push(`论据${i + 1}：${t}（${tag}）`);
     });
   }
   if (!middlePattern.length && uniqueRels.length) {
-    middlePattern.push(`展开路径：${uniqueRels.join(' → ')}`);
+    middlePattern.push(`推演：${uniqueRels.join('→').slice(0, 24)}`);
   }
 
   return { opening, thesis, middlePattern, ending };
+}
+
+/**
+ * 动态结尾定性函数：根据末节点 role/title 及文章主旨关键词精准匹配专属 4 字动作标签。
+ * 铁律：绝不把非警示类文章错标成「归结警示」；兜底统一「归结收束」。
+ *
+ * 匹配优先级（由具体到一般）：
+ * 1. 讽/今/朝/戒/覆辙/警示/劝/危/亡/弑 → 借古讽今 / 借史劝谏；
+ * 2. 励/勉/赠/后学/师道/风气 → 赠文励学；
+ * 3. 立场/决心/变法/不恤/明志 → 亮明立场；
+ * 4. 琴/音/艺/审美/愈疾/感人/幽思/志趣/余韵/抒怀 → 由艺悟道 / 余韵抒怀；
+ * 5. 呼应/点题/收束/总结/明理 → 收束明理 / 呼应点题；
+ * 6. 兜底：归结收束。
+ */
+export function inferEndingLabel(node, entry = {}) {
+  const nodeTextRaw = [String(node?.role || ''), String(node?.title || ''), String(node?.summary || '')]
+    .filter(Boolean)
+    .join(' ');
+  const thesisRaw = String(entry?.thesis || entry?.thread || entry?.summary || '');
+
+  const match = (text, re) => re.test(text);
+  const any = (...res) => (text) => res.some((re) => re.test(text));
+
+  const hasNode = any(/讽/, /今/, /朝/, /戒/, /覆辙/, /警示/, /劝/, /危/, /亡/, /弑/);
+  const hasEncourage = any(/励/, /勉/, /赠/, /后学/, /师道/, /风气/);
+  const hasStance = any(/立场/, /决心/, /变法/, /不恤/, /明志/);
+  const hasArt = any(/琴/, /音/, /艺/, /审美/, /愈疾/, /感人/, /幽思/, /志趣/, /余韵/, /抒怀/);
+  const hasClose = any(/呼应/, /点题/, /收束/, /总结/, /明理/);
+
+  const scope = `${nodeTextRaw} ${thesisRaw}`;
+
+  if (hasNode(scope)) {
+    // 区分「借史劝谏」（侧重劝谏动作）与「借古讽今」（侧重以古讽今/以史为鉴）
+    // 「谏/劝」为直接劝谏动作；「讽/今/朝/戒/覆辙/警示/危/亡/弑」为借古讽今/借史劝谏的警示基调
+    return /劝|谏/.test(scope) ? '借史劝谏' : '借古讽今';
+  }
+  if (hasEncourage(scope)) return '赠文励学';
+  if (hasStance(scope)) return '亮明立场';
+  if (hasArt(scope)) {
+    // 有明确「余韵/抒怀」倾向取「余韵抒怀」，否则「由艺悟道」
+    return /余韵|抒怀|幽思|志趣/.test(scope) ? '余韵抒怀' : '由艺悟道';
+  }
+  if (hasClose(scope)) {
+    return /点题|呼应/.test(scope) ? '呼应点题' : '收束明理';
+  }
+
+  // 兜底：从末节点 title 提取 4 字动词性短语，否则「归结收束」（绝不「归结警示」）
+  const title4 = String(node?.title || '').trim().slice(0, 4);
+  if (title4 && /[讽今劝谏励学立场悟道收束明理抒怀警示]/.test(title4)) {
+    return title4;
+  }
+  return '归结收束';
 }
 
 /**
@@ -1986,6 +2074,10 @@ export function extractClassicalSkeleton(passage = {}) {
  */
 export function buildClassicalBoneProfile(passage = {}) {
   const model = inferClassicalStructureModel(passage);
+  // 极简照骨骨架（skeleton）：AI 直接产出的极简骨架，优先直接渲染，绝不兜底补叙
+  const skeleton = normalizeClassicalSkeleton(
+    passage?.skeleton || passage?.structure?.skeleton || passage?.boneProfile?.skeleton
+  );
   const saved = passage?.boneProfile && typeof passage.boneProfile === 'object' ? passage.boneProfile : {};
   const fallback = extractClassicalSkeleton(passage);
 
@@ -1995,10 +2087,20 @@ export function buildClassicalBoneProfile(passage = {}) {
     const arr = Array.isArray(fallbackVal) ? fallbackVal : [fallbackVal].filter(Boolean);
     return arr.map((s) => String(s || '').trim()).filter(Boolean);
   };
-  const opening = asPoints(saved.opening, fallback.opening);
-  const thesis = asPoints(saved.thesis || passage?.thesis, fallback.thesis);
-  const middlePattern = asPoints(saved.middlePattern, fallback.middlePattern);
-  const ending = asPoints(saved.ending, fallback.ending);
+
+  // skeleton 存在时：opening/thesis 直接用、development 拆条、ending 用 label+text 拼一句（专属 4 字标签）
+  const opening = skeleton?.opening
+    ? [skeleton.opening]
+    : asPoints(saved.opening, fallback.opening);
+  const thesis = skeleton?.thesis
+    ? [`核心句：${skeleton.thesis}`]
+    : asPoints(saved.thesis || passage?.thesis, fallback.thesis);
+  const middlePattern = skeleton && Array.isArray(skeleton.development) && skeleton.development.length
+    ? skeleton.development
+    : asPoints(saved.middlePattern, fallback.middlePattern);
+  const ending = skeleton?.ending && (skeleton.ending.label || skeleton.ending.text)
+    ? [`${skeleton.ending.label || '归结收束'}：${skeleton.ending.text || '收束全文'}`]
+    : asPoints(saved.ending, fallback.ending);
 
   const thread = String(passage?.thread || passage?.summary || '').trim();
   const hasData = Boolean(opening.length || thesis.length || middlePattern.length || ending.length);
@@ -2021,6 +2123,47 @@ export function buildClassicalBoneProfile(passage = {}) {
     ending,
     thread,
     stageTags: model?.tags || [],
+  };
+}
+
+/**
+ * 规范化 AI 输出的极简照骨骨架 `skeleton` 对象（可选字段，严格规整，任何越界都优雅降级）：
+ * - 输入 `{ opening, thesis, development[], ending: { label, text } }`；
+ * - `opening` / `thesis` / `ending.text` 为字符串，超长时按红线截断（不硬编码原值）；
+ * - `development` 归一化为 `string[]`；
+ * - `ending.label` 为 4 字收尾动作标签，**严禁默认写死「归结警示」**——若 AI 未给 label，则返回空字符串，
+ *   由下游按结构类型与结尾语义推导专属动作，而不是硬填「归结警示」。
+ * - 任何字段缺失/类型错误时返回 `null`（表示无可信骨架，回退兜底提取）。
+ */
+export function normalizeClassicalSkeleton(raw = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+  const clamp = (v, max) => {
+    const s = String(v || '').trim();
+    return s.length > max ? s.slice(0, max) : s;
+  };
+  const opening = clamp(raw.opening, 28);
+  const thesis = clamp(raw.thesis, 32);
+  const development = (Array.isArray(raw.development) ? raw.development : [])
+    .map((d) => clamp(d, 30))
+    .filter(Boolean);
+  const rawEnding = raw.ending && typeof raw.ending === 'object' && !Array.isArray(raw.ending) ? raw.ending : {};
+  // 结尾动作标签：仅接受 2~4 字的非「归结警示」专属标签；AI 若硬填「归结警示」则视为无效并清空，交下游推导。
+  const labelRaw = clamp(rawEnding.label, 4);
+  const endingLabel = /归结警示|归结|警示/.test(labelRaw) ? '' : labelRaw;
+  const endingText = clamp(rawEnding.text, 25);
+
+  const hasAny = Boolean(opening || thesis || development.length || endingLabel || endingText);
+  if (!hasAny) return null;
+
+  return {
+    opening,
+    thesis,
+    development,
+    ending: {
+      label: endingLabel,
+      text: endingText,
+    },
   };
 }
 
@@ -3895,6 +4038,16 @@ export function buildClassicalStructurePrompt(passage = '', options = {}) {
     '  * **横向并列分叉硬要求**：凡属并列分论、正反对比或破立对照的节点，必须放在**相同 `row`、不同 `col`**（例如 `row: 1, col: 0` 与 `row: 1, col: 1`）实现左右横向分叉，并在两节点间连一条 `style: "dashed"` 的 `并列`、`对比` 或 `破立对照` 横边，**严禁把并列/对比文章画成单列竖条**！',
     '  * 跨行连线 `edges[]` 标注标准语文逻辑关系（`总分`、`并列`、`对比`、`破立对照`、`转折`、`递进`、`因果推演`、`由事入理`、`借古讽今`），`style` 取 `"solid"` 或 `"dashed"`。',
     '',
+    '【七、极简照骨骨架（skeleton 字段，供「同结构照骨对比」极简骨架提炼，铁律必须逐条遵守）】',
+    '- 每份议论文材料必须在 JSON 顶层（与 paragraphs/graph 平级）额外输出一个可选 `skeleton` 对象，用于横向照骨对比的**极简骨架提炼风**；它必须独立于 graph 的 title/summary 长句，**严禁照抄 graph 节点的 title 或 summary 长梗概**。',
+    '- `skeleton` 严格四个字段，字数与句式红线如下（逐条硬性，超标视为不合格）：',
+    '  * `opening`（破题立靶）：动词起手（驳 / 借 / 述 / 立 / 设 / 问）+ 靶子或由头 + 一句落点，**单句严格 ≤ 28 字**，禁止复述事件经过。',
+    '  * `thesis`（核心总论点）：原文最凝练的核心论点句，**12~32 字**，只写论点本身，**不附带白话翻译、不写「意为……」**。',
+    '  * `development`（中段展开）：**字符串数组**，每条为「论据1」「论据2」……，格式为「4~6 字短主干（括号内用极简关键词写手法或事例，总长 ≤ 30 字）」，**禁止写完整叙事长句、禁止逐句复述史实经过**。',
+    '  * `ending`（结尾落脚点）：**对象**，含 `label` 与 `text` 两个字段：',
+    '    - `label`：**专属 4 字收尾动作标签**（如 借古讽今 / 赠文励学 / 亮明立场 / 借史劝谏 / 由艺悟道 / 收束明理 / 余韵抒怀 / 直陈利害），必须贴合本篇结尾的真实动作，**严禁默认写死「归结警示」四字**；',
+    '    - `text`：一句话点破结尾目的或落脚点，**≤ 25 字**。',
+    '',
     '【严格 JSON 输出格式（仅结构与高亮，不含字词考点数组）】',
     '{',
     '  "materials": [',
@@ -3904,6 +4057,15 @@ export function buildClassicalStructurePrompt(passage = '', options = {}) {
     '      "source": "作者/朝代或出处（如 苏洵 / 欧阳修）",',
     '      "isArgumentative": true,',
     `      "structureType": "${lockedMeta ? lockedMeta.key : 'total_parallel | refute_establish | contrast | story_to_reason | progressive'}",`,
+    '      "skeleton": {',
+    '        "opening": "借+由头+落点（单句≤28字，如：借六国赂秦之失警当世勿为积威所劫）",',
+    '        "thesis": "原文最凝练核心论点句（12~32字，如：六国破灭，弊在赂秦）",',
+    '        "development": [',
+    '          "论据1：赂秦力亏（对比·百倍得失）",',
+    '          "论据2：不赂者丧（史例·齐燕赵）"',
+    '        ],',
+    '        "ending": { "label": "借古讽今", "text": "警示北宋当政者勿蹈六国覆辙" }',
+    '      },',
     '      "paragraphs": [',
     '        {',
     '          "paraIndex": 1,',
@@ -4021,6 +4183,7 @@ export function parseClassicalStructureResponse(rawText, physicalParagraphsInput
             physicalParagraphs: refPhys,
             paragraphs: calibratedParagraphs,
             graph: calibratedGraph,
+            skeleton: base.skeleton,
           }
         : null;
 
@@ -4035,8 +4198,7 @@ export function parseClassicalStructureResponse(rawText, physicalParagraphsInput
         structure: calibratedStructure,
         // 结构通道绝不夹带实词考点
         points: [],
-      };
-    });
+      };    });
 
   if (!materials.length) {
     return { ok: false, error: '未解析到有效的文言文结构分析内容（materials 为空）' };
@@ -4072,6 +4234,7 @@ export function parseClassicalStructureResponse(rawText, physicalParagraphsInput
       thesisObj: primary.thesisObj,
       thread: primary.thread,
       boneProfile: primary.boneProfile,
+      skeleton: primary.skeleton,
       physicalParagraphs: primary.physicalParagraphs,
       paragraphs: primary.paragraphs,
       graph: primary.graph,
@@ -4279,6 +4442,11 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
   const boneProfile = preserveStruct && srcStruct.boneProfile && typeof srcStruct.boneProfile === 'object'
     ? srcStruct.boneProfile
     : null;
+  // 极简照骨骨架（skeleton 字段）：可选，仅在议论文且 AI 显式输出时落盘；
+  // 严格规整为 { opening, thesis, development[], ending: { label, text } }，任何字段缺失/越界都优雅降级。
+  const skeleton = preserveStruct && srcStruct.skeleton && typeof srcStruct.skeleton === 'object'
+    ? normalizeClassicalSkeleton(srcStruct.skeleton)
+    : null;
 
   const layers = preserveStruct ? normalizeClassicalLayersV21(srcStruct.layers, structureType) : [];
   const paragraphs = preserveStruct
@@ -4332,6 +4500,7 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
         thread,
         flowChain,
         boneProfile,
+        skeleton,
         paragraphs,
         graph,
         layers,
@@ -4364,6 +4533,7 @@ function normalizeDiagnosisMaterial(rawMat, idx, fallbackMats = []) {
     thread,
     flowChain,
     boneProfile,
+    skeleton,
     paragraphs,
     graph,
     layers,
@@ -4419,6 +4589,7 @@ export function parseClassicalDiagnosisJson(rawText, fallbackRawProse = '') {
       thesisObj: primary.thesisObj,
       thread: primary.thread,
       boneProfile: primary.boneProfile,
+      skeleton: primary.skeleton,
       paragraphs: primary.paragraphs,
       graph: primary.graph,
       layers: primary.layers,

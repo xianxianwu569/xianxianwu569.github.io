@@ -82,15 +82,32 @@ await t('核心总论点优先匹配 category === thesis 的高亮句（带「�
   assert.ok(sk.thesis[0].startsWith('核心句：'), 'thesis 应带「核心句：」前缀');
 });
 
-await t('结尾落脚点优先匹配 category === conclusion 的高亮句（带「归结警示：」前缀）', () => {
+await t('结尾落脚点用动态专属 4 字标签（绝不含写死「归结警示：」前缀）', () => {
   const sk = extractClassicalSkeleton(makeLegacyPassage());
   assert.ok(sk.ending[0].includes('归结句'), 'ending 应含 conclusion 高亮句原文');
-  assert.ok(sk.ending[0].startsWith('归结警示：'), 'ending 应带「归结警示：」前缀');
+  assert.ok(!sk.ending[0].startsWith('归结警示：'), '结尾严禁写死「归结警示：」前缀');
+  assert.ok(sk.ending[0].includes('：'), '结尾应为「4字标签：落脚描述」结构');
 });
 
 await t('中段展开套路串接 edges 关系词（总分 → 递进）', () => {
   const sk = extractClassicalSkeleton(makeLegacyPassage());
   assert.ok(sk.middlePattern.some((s) => s.includes('总分')), '中段套路应含关系词「总分」');
+});
+
+await t('中段展开套路无双重冒号套娃（统一「短主干（括号关键词）」）', () => {
+  const sk = extractClassicalSkeleton(makeLegacyPassage());
+  for (const s of sk.middlePattern) {
+    assert.ok(!s.includes('：：'), '中段严禁双重冒号套娃');
+    assert.ok(!/：.*：/.test(s), `中段应为单冒号格式，实际：${s}`);
+    assert.ok(s.length <= 32, `中段每条应 ≤32 字，实际 ${s.length}：${s}`);
+  }
+});
+
+await t('破题立靶仅 1 句且 ≤ 30 字（严禁拆成标题+梗概两条）', () => {
+  const sk = extractClassicalSkeleton(makeLegacyPassage());
+  assert.equal(sk.opening.length, 1, '破题立靶应仅 1 句');
+  assert.ok(sk.opening[0].length <= 30, `破题立靶应 ≤30 字，实际 ${sk.opening[0].length}`);
+  assert.ok(!/^[•·●◦▪‣]/.test(sk.opening[0]), '破题立靶首字符不应带圆点');
 });
 
 await t('buildClassicalBoneProfile 旧篇目 hasData=true 且 4 维非空数组', () => {
@@ -203,6 +220,53 @@ await t('JS：syncLinkedSelectionDom 联动原文 cn-hl-span 的 is-active 态',
   const js = read('src/views/read/study-room.js');
   assert.ok(js.includes('[data-testid="cn-hl-span"]'), '缺少对 cn-hl-span 的联动选择');
   assert.ok(js.includes("hlEl.classList.toggle('is-active'"), '缺少 is-active 切换');
+});
+
+console.log('\n[2.5] 极简照骨骨架 skeleton 字段 + inferEndingLabel 动态标签');
+
+const { inferEndingLabel, normalizeClassicalSkeleton } =
+  await import('../src/core/chinese-study.js');
+
+await t('含新版 skeleton 字段的数据直接无损渲染（buildClassicalBoneProfile 优先读 skeleton）', () => {
+  const p = {
+    id: 'p-sk',
+    title: '六国论',
+    source: '苏洵',
+    graph: { layout: 'total_parallel', nodes: [] },
+    skeleton: {
+      opening: '借六国赂秦之失警当世勿为积威所劫',
+      thesis: '六国破灭，弊在赂秦',
+      development: ['论据1：赂秦力亏（对比·百倍得失）', '论据2：不赂者丧（史例·齐燕赵）'],
+      ending: { label: '借古讽今', text: '警示北宋当政者勿蹈六国覆辙' },
+    },
+  };
+  const pf = buildClassicalBoneProfile(p);
+  assert.equal(pf.opening[0], '借六国赂秦之失警当世勿为积威所劫', 'opening 应直接无损渲染');
+  assert.ok(pf.thesis[0].startsWith('核心句：'), 'thesis 应带核心句前缀');
+  assert.ok(pf.thesis[0].includes('六国破灭，弊在赂秦'), 'thesis 应无损渲染原文论点');
+  assert.equal(pf.middlePattern.length, 2, 'development 应拆 2 条');
+  assert.ok(pf.middlePattern[0].includes('赂秦力亏'), '论据1 应无损渲染');
+  assert.equal(pf.ending[0], '借古讽今：警示北宋当政者勿蹈六国覆辙', 'ending 应用 label+text 拼一句');
+});
+
+await t('inferEndingLabel 对《琴说》绝不返回「归结警示」（返回由艺悟道/余韵抒怀等）', () => {
+  const node = { role: '归结', title: '由琴悟道', summary: '借琴音之雅论修身之道，余韵悠长' };
+  const label = inferEndingLabel(node, { thesis: '琴者，所以养心也' });
+  assert.ok(!label.includes('警示'), `结尾标签绝不含「警示」，实际 ${label}`);
+  assert.notEqual(label, '归结警示', '结尾标签绝不为「归结警示」');
+  assert.ok(['由艺悟道', '余韵抒怀', '收束明理', '呼应点题', '借古讽今', '赠文励学', '亮明立场', '借史劝谏', '归结收束'].includes(label), `标签应为合法 4 字动作标签，实际 ${label}`);
+});
+
+await t('inferEndingLabel 警示类文章返回借古讽今/借史劝谏', () => {
+  assert.equal(inferEndingLabel({ role: '警示', title: '以史为鉴', summary: '以亡国覆辙警当世' }, {}), '借古讽今');
+  assert.equal(inferEndingLabel({ role: '劝谏', title: '谏太宗', summary: '劝君纳谏远危' }, {}), '借史劝谏');
+});
+
+await t('normalizeClassicalSkeleton 硬填「归结警示」label 时清空并交下游推导', () => {
+  const raw = { opening: 'x', thesis: 'y', development: [], ending: { label: '归结警示', text: '收束' } };
+  const norm = normalizeClassicalSkeleton(raw);
+  assert.equal(norm.ending.label, '', 'AI 硬填「归结警示」应被清空');
+  assert.equal(norm.ending.text, '收束', 'text 应保留');
 });
 
 console.log('\n[3] 红线核验');

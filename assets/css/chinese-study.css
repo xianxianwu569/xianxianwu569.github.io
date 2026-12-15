@@ -1866,6 +1866,8 @@
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   border-radius: 10px;
+  /* 手机端外层容器绝不硬裁切右侧文字，横向滑动流畅 */
+  overscroll-behavior-x: contain;
 }
 .cn-compare-table {
   border-collapse: separate;
@@ -1931,16 +1933,31 @@
   }
   .cn-compare-table thead th.cn-cmp-dim-col,
   .cn-compare-table td.cn-cmp-dim-cell {
-    width: 102px;
-    min-width: 102px;
+    width: 96px;
+    min-width: 88px;
+    max-width: 96px;
     padding: 9px 8px;
-    font-size: 12.5px;
+    font-size: 13px;
+    /* 维度列允许两行折行，避免长标题硬裁切 */
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.5;
   }
   .cn-compare-table th:not(.cn-cmp-dim-col),
   .cn-compare-table td:not(.cn-cmp-dim-cell) {
-    min-width: 185px;
+    min-width: 210px;
+    max-width: 260px;
     padding: 9px 10px;
     font-size: 13px;
+    /* 对比列一屏内文字完整显示不截断 */
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  /* 分点列表在窄屏下加强折行保护 */
+  .cn-compare-cell .compare-bullet-list li {
+    word-break: break-word;
+    overflow-wrap: anywhere;
   }
   .cn-model-pills {
     flex-wrap: nowrap;

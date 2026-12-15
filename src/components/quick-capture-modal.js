@@ -1539,6 +1539,7 @@ export function openQuickCaptureModal({
     let candidatePoints = [];
     let selectedStructureKey = ''; // 未诊断前默认空值，显示「待 AI 自动判定（亦可手动选择）」
     let parsedBoneProfile = null;
+    let parsedSkeleton = null;
     let parsedSummary = '';
     let parsedThesisObj = null;
     let parsedFlowSummary = '';
@@ -1709,6 +1710,7 @@ export function openQuickCaptureModal({
       if (d.thesis) thesisInput.value = d.thesisQuote || d.thesis;
       if (d.flowSummary || d.thread) threadInput.value = d.flowSummary || d.thread;
       if (d.boneProfile) parsedBoneProfile = d.boneProfile;
+      if (d.skeleton) parsedSkeleton = d.skeleton;
       parsedSummary = d.summary || d.thesisSummary || '';
       parsedThesisObj = d.thesisObj || (d.thesisQuote ? { quote: d.thesisQuote, summary: d.thesisSummary || d.summary || '' } : null);
       parsedFlowSummary = d.flowSummary || d.thread || '';
@@ -2454,6 +2456,7 @@ export function openQuickCaptureModal({
                 diagram: isSingle ? (parsedDiagram || null) : (mat.structure?.diagram || null),
                 argumentGraph: isSingle ? (parsedArgumentGraph || null) : (mat.structure?.argumentGraph || null),
                 boneProfile: isSingle ? (parsedBoneProfile || undefined) : (mat.structure?.boneProfile || undefined),
+                skeleton: isSingle ? (parsedSkeleton || undefined) : (mat.structure?.skeleton || undefined),
                 points: matPts,
                 text: matPhys.length ? matPhys.join('\n\n') : (mat.text || raw),
               };
@@ -2474,6 +2477,7 @@ export function openQuickCaptureModal({
                 flowSummary: threadInput.value.trim() || parsedFlowSummary,
                 thread: threadInput.value.trim() || parsedFlowSummary,
                 boneProfile: parsedBoneProfile || undefined,
+                skeleton: parsedSkeleton || undefined,
                 summary: parsedSummary || thesisInput.value.trim() || '',
                 flowChain: parsedFlowChain.length ? parsedFlowChain : undefined,
                 physicalParagraphs: parsedPhysicalParagraphs.length ? parsedPhysicalParagraphs : segmentClassicalPhysicalParagraphs(raw),

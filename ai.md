@@ -167,12 +167,27 @@
 | **V2.3.20 同结构照骨对比表骨架兜底提取 + 文言文原文默认无底色 hover 亮色** | ① 修复「同结构照骨对比」表 4 行全 `—`：新增 `extractClassicalSkeleton(entry)` 兜底函数，从 `graph.nodes`/`graph.edges`/`paragraphs[].highlights` 提取破题立靶/核心总论点/中段展开套路/结尾落脚点 4 维（优先读 `boneProfile`/`thesis`/`thread`，为空时兜底），旧篇目无需重录即可填满；对比表表头接入 `formatDisplayTitle` 加书名号；② 文言文原文标注改为「默认无底色 + 悬停/网图节点选中才亮色」：`cn-hl-span` 默认 `background-color: transparent`，hover/`.is-active` 时亮 5 类分类底色（`transition 0.18s`），小标 `cn-hl-badge` 保留深一阶浅彩底不变，`syncLinkedSelectionDom` 联动段落内 `cn-hl-span` 的 `.is-active` 态 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.20」 |
 | **V2.3.21 书本题库后台静默化 + 同模型变式推送** | ① 「原题与答案库」默认只渲染「个人自录」，移除「全部来源」几百道原书题平铺（`source-bank.js` 视图 `sourceFilter` 默认 `personal`、来源筛选仅保留「个人自录/书本题库」两档）；书本题库作为后台静默弹药库，仅当输入书名/印刷页码/题号时才按需检索直达（`bookNeedsQuery` 无检索词不整本平铺，命中保留高清原图 + 折叠原书解析 + 「收进个人错题」）；② 新增纯函数 `recommendReserveVariants`（`source-bank.js`）：按 `leadModel`/`subPattern`（章节）匹配 reserve pool、参考难度等级（相近 Δ≤1 优先、高一阶次之）、自动排除已收录进个人自录的同页同号题；③ 「错题攻克（按模型）」新增「同模型变式巩固（原书题库）」推荐区（`model-bank.js` `renderVariantZone`）：展示 2~3 道精选变式 + 「换一批」轮换 + 「做错收录进个人错题」（`savePastPaperToWrongBank` 入库 1/7/30 复习轨） | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.21」 |
 | **V2.3.22 照骨对比表分点式升级 + 文言文原文标注收口 4 色系** | ① 「同结构照骨对比」表升级为分点式横向对照：`extractClassicalSkeleton` 4 维改返回 `string[]`（每条独立要点，核心句/展开N/归结警示带加粗前缀），`buildClassicalBoneProfile` 新增 `author`/`structureShort`（结构类型小标），`buildBoneComparisonMatrix` cells 改 `points[]` 数组；视图表头分两行（`《篇名》·作者` + 结构小标如「借事寓理」），单元格渲染 `<ul class="compare-bullet-list">` 分点列表（柔和圆点 + 呼吸行距 + 冒号前小标题加粗），维度列浅暖灰底 `#F7F6F2`、单元格 `padding 14px 16px`/`border 1px #E6E4DE`；`inferClassicalStructureModel` 补读 `graph.layout`（V2.2 旧数据无需重录即可显示结构小标）；② 文言文原文标注收口 4 色系：`resolveHighlightColorClass` 将 `subThesis` 并入 green（总/分论点统一绿）、`method` 改 `purple`、`evidence` 改 `amber`；原文标注改造为 `classical-anno-unit`（带 `data-color-group`）+ `classical-anno-text`（默认透明、hover/is-active 亮色 0.16s）+ `classical-anno-badge`（深色字 + 浅色底 + 柔和细框，绝不用纯黑字），图例同步 4 项 `总/分论点/论据/论证方法/逻辑词` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.22」 |
+| **V2.3.23 照骨对比彻底极简骨架提炼风 + 手机端表格列宽截断修复** | ① 新增 `inferEndingLabel` 动态结尾 4 字动作标签（借古讽今/借史劝谏/赠文励学/亮明立场/由艺悟道/余韵抒怀/收束明理/呼应点题，兜底「归结收束」，**严禁写死「归结警示」**）；② 重构 `extractClassicalSkeleton` 为极简骨架风：破题立靶仅 1 句无圆点 ≤28 字（禁 title+summary 两条）、核心总论点取 thesis 原文句 ≤36 字、中段改「短主干（括号关键词）」≤32 字废除双重冒号套娃、结尾移除写死「归结警示：」改用动态标签；③ `buildClassicalBoneProfile` 优先读 `skeleton` 字段（opening/thesis/development/ending.label+text 无损渲染，无 skeleton 才兜底）；④ 手机端对比表列宽：维度列 88~96px 字号 13px 允许两行折行、对比列 min-width 210/max-width 260 + `white-space: normal`/`word-break: break-word`、外层容器 `overscroll-behavior-x: contain` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.23」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 13:45] V2.3.23 照骨对比彻底极简骨架提炼风 + 手机端表格列宽截断修复（WorkBuddy）
+
+* **背景**：「同结构照骨对比」表仍残留叙事长句、标题与长梗概重复输出、结尾写死「归结警示」四字标签；手机端表格列宽存在文字被容器硬裁切问题。
+
+* **改造**：
+  * **新增 `inferEndingLabel(node, entry)` 动态结尾定性函数**（`chinese-study.js`）：按末节点 role/title/内容关键词及文章主旨精准匹配专属 4 字动作标签——讽/今/朝/戒/覆辙/警示/劝/危/亡/弑 → `借古讽今`/`借史劝谏`（含「劝/谏」动作取借史劝谏，否则借古讽今）；励/勉/赠/后学/师道/风气 → `赠文励学`；立场/决心/变法/不恤/明志 → `亮明立场`；琴/音/艺/审美/愈疾/感人/幽思/志趣/余韵/抒怀 → `由艺悟道`/`余韵抒怀`；呼应/点题/收束/总结/明理 → `收束明理`/`呼应点题`；兜底 `归结收束`（**绝不把非警示类文章错标成「归结警示」**）。
+  * **重构 `extractClassicalSkeleton` 为极简骨架风**：① 破题立靶仅输出 1 句无圆点精炼文本（`clipSentence` 按标点优先断句、整句超 28 字才硬截），严禁拆成「标题 + 长梗概」两条；② 核心总论点只取 `category === 'thesis'` 高亮原文句（≤36 字），不附加白话解释；③ 中段展开套路统一「论据N：短主干（括号内 edge 关系词或极简手法/人名关键词）」格式（主干 ≤8 字、关键词 ≤18 字、每条 ≤32 字），**彻底废除「展开N（关系）：title：summary」双重冒号套娃**；④ 结尾落脚点移除写死「归结警示：」前缀，改用 `inferEndingLabel` 动态标签拼「4字标签：落脚描述」，且**仅在存在结尾来源（conclusion 高亮或结尾节点）时才产出**，无数据保持空避免凭空造「归结收束」。
+  * **`buildClassicalBoneProfile` 优先读 skeleton**：`normalizeClassicalSkeleton(passage.skeleton || passage.structure.skeleton || passage.boneProfile.skeleton)`，有 skeleton 时 opening/thesis 直接用、development 拆条、ending 用 `label + text` 拼一句（专属 4 字标签），绝不兜底补叙。
+  * **手机端对比表列宽修复**（`chinese-study.css` `@media (max-width: 430px)`）：外层容器 `.cn-compare-scroll` 补 `overscroll-behavior-x: contain`（配合已有 `overflow-x: auto` + `-webkit-overflow-scrolling: touch`，横向滑动流畅不硬裁切右侧文字）；维度列 `width: 96px / min-width: 88px / max-width: 96px` + 字号 13px + `white-space: normal`/`word-break: break-word`（允许两行折行）；对比列 `min-width: 210px / max-width: 260px` + `white-space: normal`/`word-break: break-word`/`overflow-wrap: anywhere`；分点列表 li 同步 `word-break` 折行保护。
+
+* **验收**：新增/更新 `tests/classical-bone-skeleton-and-hl.test.mjs`（skeleton 无损渲染、破题 1 句 ≤30 字、中段无双重冒号 ≤32 字、`inferEndingLabel` 对《琴说》绝不返回「归结警示」、警示类返回借古讽今/借史劝谏、`normalizeClassicalSkeleton` 硬填「归结警示」清空）；同步更新 `tests/v20-batch1-detox`（`buildClassicalBoneProfile` 无数据仍 `hasData:false`）、`tests/chinese-study-room` 与 `tests/v25-classical-morandi-palette` 版本号断言。`node --test tests/*.test.mjs` → **68 套 / 0 失败 100% 全绿**。
+
+* **红线与缓存**：`full_md_books.json` SHA256 `CAC2A631…F957D00F` 未变、614 张 `.webp` 原图与 `src/core/merge.js` 零改动；刷新缓存 `chinese-study.css?v=44→45`、`study-room.js?v=38→39`。
 
 ### [2026-12-15 13:15] V2.3.22 照骨对比表分点式升级 + 文言文原文标注收口 4 色系（WorkBuddy）
 
