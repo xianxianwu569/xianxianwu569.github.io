@@ -64,9 +64,10 @@ t('文言精读采用左右 50%/50% 单一联动结构网图屏（左栏原文�
   assert.ok(cssSrc.includes('#FDFBF7'));
 });
 
-t('原文五色身份高亮（绿/琥珀/沙/紫/蓝）与现代文 58%/42% 全文精读', () => {
+t('原文四色系身份高亮（绿/琥珀/紫/蓝）与现代文 58%/42% 全文精读', () => {
   assert.ok(viewSrc.includes('cn-hl-span') && viewSrc.includes('cn-hl-badge'));
-  assert.ok(cssSrc.includes('.cn-hl-green') && cssSrc.includes('.cn-hl-amber') && cssSrc.includes('.cn-hl-sand') && cssSrc.includes('.cn-hl-violet') && cssSrc.includes('.cn-hl-blue'));
+  assert.ok(cssSrc.includes('classical-anno-unit') && cssSrc.includes('.classical-anno-text') && cssSrc.includes('.classical-anno-badge'));
+  assert.ok(cssSrc.includes('data-color-group="green"') && cssSrc.includes('data-color-group="amber"') && cssSrc.includes('data-color-group="purple"') && cssSrc.includes('data-color-group="blue"'));
   assert.ok(viewSrc.includes('cn-mod-grid'));
   assert.ok(cssSrc.includes('grid-template-columns: 58% 42%'));
 });

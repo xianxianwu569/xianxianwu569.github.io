@@ -105,8 +105,8 @@ await test('文言文：全套本地造假函数彻底清零（零假实词 / �
   assert.equal(flow.tree, null);
   const bone = buildClassicalBoneProfile({ id: 'p0', rawText: prose });
   assert.equal(bone.hasData, false);
-  assert.equal(bone.opening, '');
-  assert.equal(bone.ending, '');
+  assert.deepEqual(bone.opening, []);
+  assert.deepEqual(bone.ending, []);
   assert.equal(inferClassicalStructureModel({ title: '任意未定类篇目', rawText: prose }), null);
 });
 

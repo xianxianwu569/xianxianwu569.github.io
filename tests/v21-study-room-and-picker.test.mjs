@@ -466,7 +466,7 @@ await test('V2.1《六国论》完整 JSON 解析落库 → 双视图精准渲�
   assert.equal(html.includes('cn-mode-seg'), false, 'V2.2 严禁渲染双视图切换按钮');
   assert.ok(html.includes('data-testid="cn-kg-split"'), '应渲染左右 50%/50% 单一联动结构网图屏');
   assert.ok(html.includes('总论点中心句'), '应精确标中总论点行内小标');
-  assert.ok(html.includes('cn-hl-green') && html.includes('cn-hl-sand') && html.includes('cn-hl-blue'), '应渲染分色高亮与小标');
+  assert.ok(html.includes('cn-hl-green') && html.includes('cn-hl-amber') && html.includes('cn-hl-blue'), '应渲染分色高亮与小标');
   assert.ok(html.includes('data-testid="cn-knowledge-graph"'), '旧 V2.1 diagram 应自动平滑适配渲染为 V2.2 结构网图');
   assert.ok(html.includes('为国者无使为积威之所劫哉'), '底卡应展示归结警示核心句');
   assert.equal(html.includes('cn-graph-empty-state'), false);

@@ -1506,8 +1506,8 @@
 }
 .cn-compare-table th,
 .cn-compare-table td {
-  padding: 11px 13px;
-  border: 1px solid var(--line, rgba(29, 77, 60, 0.11));
+  padding: 14px 16px;
+  border: 1px solid #E6E4DE;
   vertical-align: top;
   text-align: left;
   line-height: 1.65;
@@ -1517,20 +1517,37 @@
   color: var(--ink, #1C2220);
   font-weight: 700;
 }
-.cn-compare-dim-col {
-  width: 138px;
-  background: var(--canvas, #F7F5F0);
+.cn-compare-dim-col,
+.cn-cmp-dim-cell {
+  width: 148px;
+  min-width: 140px;
+  max-width: 160px;
+  background: #F7F6F2;
   color: var(--pine, #1D4D3C);
   font-weight: 700;
   white-space: nowrap;
+  text-align: left;
 }
 .cn-compare-th-title {
   font-family: var(--serif);
   font-size: 15px;
   color: var(--pine, #1D4D3C);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 12px 16px 6px;
+  font-weight: 700;
 }
-.cn-compare-th-sub {
-  margin-top: 2px;
+.cn-compare-th-author {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2, #5E6864);
+}
+.cn-compare-th-subrow th.cn-compare-th-sub {
+  padding: 0 16px 12px;
+  border-top: none;
+  background: transparent;
   font-size: 11.5px;
   font-weight: 500;
   color: var(--ink-2, #5E6864);
@@ -1538,6 +1555,31 @@
 .cn-compare-cell {
   background: var(--surface, #FCFBF9);
   color: var(--ink, #1C2220);
+}
+/* 分点列表：柔和圆点 + 呼吸感行距，冒号前小标题加粗 */
+.compare-bullet-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.compare-bullet-list li {
+  position: relative;
+  padding-left: 16px;
+  margin-bottom: 8px;
+}
+.compare-bullet-list li:last-child {
+  margin-bottom: 0;
+}
+.compare-bullet-list li::before {
+  content: '•';
+  position: absolute;
+  left: 2px;
+  color: var(--pine, #1D4D3C);
+  font-weight: 700;
+}
+.compare-bullet-list .compare-point-prefix {
+  font-weight: 600;
+  color: #1F2937;
 }
 .cn-bone-compare-hint {
   padding: 14px 16px;
@@ -3447,11 +3489,10 @@
   height: 9px;
   border-radius: 3px;
 }
-.cn-hl-dot.is-green { background: #268058; }
-.cn-hl-dot.is-amber { background: #C98A16; }
-.cn-hl-dot.is-sand { background: #3E8BC7; }
-.cn-hl-dot.is-violet { background: #795BB0; }
-.cn-hl-dot.is-blue { background: #B57884; }
+.cn-hl-dot.is-green { background: #286446; }
+.cn-hl-dot.is-amber { background: #945D18; }
+.cn-hl-dot.is-purple { background: #624391; }
+.cn-hl-dot.is-blue { background: #2F5B7C; }
 
 /* 左栏纯净古文分段块 */
 .cn-prose-list {
@@ -3495,6 +3536,22 @@
    - 鼠标悬停在「原文文字」或「旁边小标」上，或经右侧结构网图节点选中（.is-active）时，
      仅该处原文平滑亮起（transition 0.18s）对应的 5 类分类浅彩底色；
    - 小标始终保留深一阶浅彩底 + 深黑字（#111827）不变。 */
+/* 标注单元包裹容器（原文 + 行内小标同属一个交互体） */
+.classical-anno-unit {
+  display: inline;
+  cursor: pointer;
+}
+
+/* 原文默认无高亮底色，保持纯黑清爽古文 */
+.classical-anno-text {
+  background-color: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 1px 2px;
+  color: #1F2937;
+  transition: background-color 0.16s ease;
+}
+
 .cn-hl-span {
   display: inline;
   padding: 2px 4px;
@@ -3505,62 +3562,66 @@
   cursor: pointer;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  transition: background-color 0.18s ease;
-}
-.cn-hl-span:hover,
-.cn-hl-span.is-active {
-  background-color: #E8F5EE;
-}
-.cn-hl-span.cn-hl-green:hover,
-.cn-hl-span.cn-hl-green.is-active {
-  background-color: #E8F5EE;
-}
-.cn-hl-span.cn-hl-amber:hover,
-.cn-hl-span.cn-hl-amber.is-active {
-  background-color: #FEF6DC;
-}
-.cn-hl-span.cn-hl-sand:hover,
-.cn-hl-span.cn-hl-sand.is-active {
-  background-color: #EAF5FF;
-}
-.cn-hl-span.cn-hl-violet:hover,
-.cn-hl-span.cn-hl-violet.is-active {
-  background-color: #F4EFFB;
-}
-.cn-hl-span.cn-hl-blue:hover,
-.cn-hl-span.cn-hl-blue.is-active {
-  background-color: #F9EBEE;
 }
 
+/* 行内小标：深色字 + 同色系浅底 + 细边框（绝不用纯黑字） */
 .cn-hl-badge {
   display: inline-block;
-  margin: 0 4px 0 3px;
-  padding: 1px 6px;
-  border: none;
+  margin: 0 3px;
+  padding: 0 6px;
   border-radius: 4px;
   font-family: var(--sans);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.5;
-  vertical-align: 1px;
+  font-size: 12px;
+  line-height: 1.55;
+  font-weight: 500;
+  vertical-align: baseline;
   white-space: nowrap;
-  color: #111827;
   cursor: pointer;
+  transition: filter 0.16s ease, box-shadow 0.16s ease;
 }
-.cn-hl-badge.cn-hl-green {
-  background: #BCE3CE;
+
+/* 1. 绿色系：总论点 / 分论点 / 归结 */
+.classical-anno-unit[data-color-group="green"] .classical-anno-badge {
+  color: #286446;
+  background-color: #E1F1E8;
+  border: 1px solid #B8DEC9;
 }
-.cn-hl-badge.cn-hl-amber {
-  background: #F8DF96;
+.classical-anno-unit[data-color-group="green"]:hover .classical-anno-text,
+.classical-anno-unit[data-color-group="green"].is-active .classical-anno-text {
+  background-color: #E3F3EA;
 }
-.cn-hl-badge.cn-hl-sand {
-  background: #BEE0FA;
+
+/* 2. 暖黄色系：论据 */
+.classical-anno-unit[data-color-group="amber"] .classical-anno-badge {
+  color: #945D18;
+  background-color: #FBF0D9;
+  border: 1px solid #EBD3A2;
 }
-.cn-hl-badge.cn-hl-violet {
-  background: #DDD1F3;
+.classical-anno-unit[data-color-group="amber"]:hover .classical-anno-text,
+.classical-anno-unit[data-color-group="amber"].is-active .classical-anno-text {
+  background-color: #FCF2DC;
 }
-.cn-hl-badge.cn-hl-blue {
-  background: #ECCCD3;
+
+/* 3. 柔紫色系：论证方法 */
+.classical-anno-unit[data-color-group="purple"] .classical-anno-badge {
+  color: #624391;
+  background-color: #EFE9FA;
+  border: 1px solid #D3C4EE;
+}
+.classical-anno-unit[data-color-group="purple"]:hover .classical-anno-text,
+.classical-anno-unit[data-color-group="purple"].is-active .classical-anno-text {
+  background-color: #F3EEFC;
+}
+
+/* 4. 浅蓝色系：逻辑词 */
+.classical-anno-unit[data-color-group="blue"] .classical-anno-badge {
+  color: #2F5B7C;
+  background-color: #E2EFF9;
+  border: 1px solid #BFD9EE;
+}
+.classical-anno-unit[data-color-group="blue"]:hover .classical-anno-text,
+.classical-anno-unit[data-color-group="blue"].is-active .classical-anno-text {
+  background-color: #E8F3FB;
 }
 
 /* 右栏全篇结构网图 */

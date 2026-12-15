@@ -1739,6 +1739,7 @@ export function inferClassicalStructureModel(passage = {}) {
   const candidates = [
     passage?.structureType,
     passage?.diagram?.layout,
+    passage?.graph?.layout,
     passage?.structureModel,
     passage?.archetypeKey,
     passage?.genre,
@@ -1884,6 +1885,8 @@ export function formatDisplayTitle(rawTitle, { clean = true, fallback = '未命�
  * 兜底提取「同结构照骨对比」4 维骨架，确保无需重录旧篇目也能填满对比表。
  * 仅当 `boneProfile` / `thesis` / `thread` 等原始落盘字段缺失时才启用本兜底；
  * 每维独立兜底，绝不伪造截首尾句硬拼。
+ *
+ * 每个维度返回**字符串数组 `string[]`**（每条是一个独立要点，渲染为分点列表）。
  */
 export function extractClassicalSkeleton(passage = {}) {
   const graph = normalizeClassicalGraphV22(
@@ -1909,10 +1912,6 @@ export function extractClassicalSkeleton(passage = {}) {
 
   const catOf = (hl) => normalizeClassicalHighlightCategory(hl?.category || hl?.role);
   const textOf = (hl) => String(hl?.quote || hl?.text || '').trim();
-  const firstHighlightByCat = (cats) => {
-    const hit = highlights.find((hl) => cats.includes(catOf(hl)));
-    return hit ? textOf(hit) : '';
-  };
 
   // 节点按 paraIndex 升序排序（首节点 / 末节点判定用）
   const ordered = [...nodes].sort((a, b) => (Number(a.paraIndex) || 0) - (Number(b.paraIndex) || 0));
@@ -1921,43 +1920,60 @@ export function extractClassicalSkeleton(passage = {}) {
   const nodeText = (n) =>
     [String(n?.title || '').trim(), String(n?.summary || '').trim()].filter(Boolean).join('：');
 
-  // 4-2 核心总论点：匹配 category === 'thesis' 的高亮句，或角色含「总论点/中心论点/立论」的节点
-  let thesis = firstHighlightByCat(['thesis']);
-  if (!thesis) {
-    const thesisNode = nodes.find((n) => /总论点|中心论点|立论|论点/.test(String(n?.role || '')));
-    if (thesisNode) thesis = nodeText(thesisNode);
+  // 4-1 破题立靶：首节点（或第 1 段起兴/破题/叙事节点）标题与简述，拆 1~2 条
+  const opening = [];
+  if (firstNode) {
+    const t = String(firstNode.title || '').trim();
+    const s = String(firstNode.summary || '').trim();
+    if (t) opening.push(t);
+    if (s && s !== t) opening.push(s);
   }
-  if (!thesis && firstNode) thesis = nodeText(firstNode);
+
+  // 4-2 核心总论点：匹配 category === 'thesis' 的高亮句，或角色含「总论点/中心论点/立论」的节点
+  const thesis = [];
+  const thesisHit = highlights.find((hl) => catOf(hl) === 'thesis');
+  if (thesisHit) thesis.push(`核心句：${textOf(thesisHit)}`);
+  if (!thesis.length) {
+    const thesisNode = nodes.find((n) => /总论点|中心论点|立论/.test(String(n?.role || '')));
+    if (thesisNode) thesis.push(`核心句：${nodeText(thesisNode)}`);
+  }
+  if (!thesis.length && firstNode) thesis.push(`核心句：${nodeText(firstNode)}`);
 
   // 4-4 结尾落脚点：category === 'conclusion' 的高亮，或角色含「归结/警示/回应/结论」的节点，或末节点
-  let ending = firstHighlightByCat(['conclusion']);
-  if (!ending) {
+  const ending = [];
+  const conclHit = highlights.find((hl) => catOf(hl) === 'conclusion');
+  if (conclHit) ending.push(`归结警示：${textOf(conclHit)}`);
+  if (!ending.length) {
     const endingNode = nodes.find((n) => /归结|警示|回应|结论|讽今/.test(String(n?.role || '')));
-    if (endingNode) ending = nodeText(endingNode);
+    if (endingNode) ending.push(`归结警示：${nodeText(endingNode)}`);
   }
-  if (!ending && lastNode && lastNode !== firstNode) ending = nodeText(lastNode);
+  if (!ending.length && lastNode && lastNode !== firstNode) ending.push(`归结警示：${nodeText(lastNode)}`);
 
-  // 4-1 破题立靶：首节点（或第 1 段起兴/破题/叙事节点）标题与简述
-  let opening = '';
-  if (firstNode) {
-    opening = nodeText(firstNode);
-  }
-
-  // 4-3 中段展开套路：剔除首尾节点后，结合 edges 关系词 + 论据/论证方法标签串接展开路径
-  let middlePattern = '';
+  // 4-3 中段展开套路：剔除首尾节点后，逐节点 + 论据/论证方法标签拆分为带序小点
   const middleNodes = ordered.filter((n) => n !== firstNode && n !== lastNode);
   const relationWords = edges
     .map((e) => String(e?.relation || '').trim())
     .filter((r) => r && /由事入理|总分|并列|对比|递进|因果|破立|层进|推演|分论点/.test(r));
-  const relationHint = relationWords.length ? [...new Set(relationWords)].join(' → ') : '';
-  const evidenceOrMethod = highlights.filter((hl) => ['evidence', 'method', 'subThesis'].includes(catOf(hl))).length;
-  const middleParts = [];
-  if (middleNodes.length) {
-    middleParts.push(middleNodes.map(nodeText).filter(Boolean).join(' → '));
+  const uniqueRels = [...new Set(relationWords)];
+  const middlePattern = [];
+  middleNodes.forEach((n, i) => {
+    const t = String(n.title || '').trim();
+    const s = String(n.summary || '').trim();
+    const rel = uniqueRels[i] ? `（${uniqueRels[i]}）` : '';
+    if (t || s) middlePattern.push(`展开${i + 1}${rel}：${[t, s].filter(Boolean).join('：')}`);
+  });
+  // 若节点不足以表达中段，补充论据/论证标注要点
+  if (!middlePattern.length) {
+    const evHls = highlights.filter((hl) => ['evidence', 'method', 'subThesis'].includes(catOf(hl)));
+    evHls.forEach((hl, i) => {
+      const cat = catOf(hl);
+      const tag = cat === 'evidence' ? '史例佐证' : cat === 'method' ? '论证方法' : '分论点';
+      middlePattern.push(`展开${i + 1}（${tag}）：${textOf(hl)}`);
+    });
   }
-  if (relationHint) middleParts.push(`关系：${relationHint}`);
-  if (evidenceOrMethod > 0) middleParts.push(`${evidenceOrMethod} 处论据/论证标注`);
-  middlePattern = middleParts.join('；');
+  if (!middlePattern.length && uniqueRels.length) {
+    middlePattern.push(`展开路径：${uniqueRels.join(' → ')}`);
+  }
 
   return { opening, thesis, middlePattern, ending };
 }
@@ -1972,16 +1988,31 @@ export function buildClassicalBoneProfile(passage = {}) {
   const model = inferClassicalStructureModel(passage);
   const saved = passage?.boneProfile && typeof passage.boneProfile === 'object' ? passage.boneProfile : {};
   const fallback = extractClassicalSkeleton(passage);
-  const opening = String(saved.opening || fallback.opening || '').trim();
-  const thesis = String(saved.thesis || passage?.thesis || fallback.thesis || '').trim();
-  const middlePattern = String(saved.middlePattern || fallback.middlePattern || '').trim();
-  const ending = String(saved.ending || fallback.ending || '').trim();
+
+  // 每维优先读落盘字段（字符串）或兜底数组，统一归一化为 string[] 分点数组
+  const asPoints = (savedVal, fallbackVal, labelPrefix = '') => {
+    if (savedVal && String(savedVal).trim()) return [String(savedVal).trim()];
+    const arr = Array.isArray(fallbackVal) ? fallbackVal : [fallbackVal].filter(Boolean);
+    return arr.map((s) => String(s || '').trim()).filter(Boolean);
+  };
+  const opening = asPoints(saved.opening, fallback.opening);
+  const thesis = asPoints(saved.thesis || passage?.thesis, fallback.thesis);
+  const middlePattern = asPoints(saved.middlePattern, fallback.middlePattern);
+  const ending = asPoints(saved.ending, fallback.ending);
+
   const thread = String(passage?.thread || passage?.summary || '').trim();
-  const hasData = Boolean(opening || thesis || middlePattern || ending);
+  const hasData = Boolean(opening.length || thesis.length || middlePattern.length || ending.length);
+
+  // 作者/出处：取 source 首段（作者名或书名），用于表头副标题
+  const cleanSrc = cleanClassicalDisplaySource(passage?.source || '');
+  const authorPart = cleanSrc ? cleanSrc.split(/[·・\s/]/).map((s) => s.trim()).filter(Boolean)[0] || '' : '';
+  const structureShort = model?.shortLabel || model?.diagramName || '';
 
   return {
     passageId: passage.id || '',
     title: formatDisplayTitle(cleanClassicalDisplayTitle(passage.title || '未命名篇目')),
+    author: authorPart,
+    structureShort,
     model,
     hasData,
     opening,
@@ -1993,7 +2024,7 @@ export function buildClassicalBoneProfile(passage = {}) {
   };
 }
 
-/** 构造横向「同结构照骨对比」4 行结构矩阵 */
+/** 构造横向「同结构照骨对比」4 行结构矩阵（每单元格为 string[] 分点数组） */
 export function buildBoneComparisonMatrix(passages = [], pointsByPassage = new Map()) {
   const profiles = (Array.isArray(passages) ? passages : [])
     .filter(Boolean)
@@ -2012,11 +2043,14 @@ export function buildBoneComparisonMatrix(passages = [], pointsByPassage = new M
     rows: dimensions.map((dim) => ({
       key: dim.key,
       label: dim.label,
-      cells: profiles.map((pf) => ({
-        passageId: pf.passageId,
-        title: pf.title,
-        text: pf[dim.key] || '—',
-      })),
+      cells: profiles.map((pf) => {
+        const arr = Array.isArray(pf[dim.key]) ? pf[dim.key].filter(Boolean) : [];
+        return {
+          passageId: pf.passageId,
+          title: pf.title,
+          points: arr.length ? arr : ['—'],
+        };
+      }),
     })),
   };
 }
@@ -2181,10 +2215,10 @@ function locateTolerantQuoteSpan(paraText, rawQuote) {
  */
 export function resolveHighlightColorClass(categoryOrRole) {
   const cat = normalizeClassicalHighlightCategory(categoryOrRole);
-  if (cat === 'thesis' || cat === 'conclusion') return 'green';
-  if (cat === 'subThesis') return 'amber';
-  if (cat === 'evidence') return 'sand';
-  if (cat === 'method') return 'violet';
+  // 4 色系：总论点/分论点/归结 → green；论据 → amber；论证方法 → purple；逻辑词 → blue
+  if (cat === 'thesis' || cat === 'subThesis' || cat === 'conclusion') return 'green';
+  if (cat === 'evidence') return 'amber';
+  if (cat === 'method') return 'purple';
   if (cat === 'logicWord') return 'blue';
   return 'green';
 }

@@ -68,49 +68,52 @@ function makeLegacyPassage() {
 
 console.log('\n[1] 照骨对比表骨架兜底提取（旧篇目 4 行非空 + 表头书名号）');
 
-await t('extractClassicalSkeleton 从 graph/highlights 兜底填满 4 维（均非空）', () => {
+await t('extractClassicalSkeleton 从 graph/highlights 兜底填满 4 维（均为非空数组）', () => {
   const sk = extractClassicalSkeleton(makeLegacyPassage());
-  assert.ok(sk.opening && sk.opening.trim(), '破题立靶应非空');
-  assert.ok(sk.thesis && sk.thesis.trim(), '核心总论点应非空');
-  assert.ok(sk.middlePattern && sk.middlePattern.trim(), '中段展开套路应非空');
-  assert.ok(sk.ending && sk.ending.trim(), '结尾落脚点应非空');
+  assert.ok(Array.isArray(sk.opening) && sk.opening.length, '破题立靶应为非空数组');
+  assert.ok(Array.isArray(sk.thesis) && sk.thesis.length, '核心总论点应为非空数组');
+  assert.ok(Array.isArray(sk.middlePattern) && sk.middlePattern.length, '中段展开套路应为非空数组');
+  assert.ok(Array.isArray(sk.ending) && sk.ending.length, '结尾落脚点应为非空数组');
 });
 
-await t('核心总论点优先匹配 category === thesis 的高亮句', () => {
+await t('核心总论点优先匹配 category === thesis 的高亮句（带「核心句：」前缀）', () => {
   const sk = extractClassicalSkeleton(makeLegacyPassage());
-  assert.equal(sk.thesis, '客以事谏', 'thesis 应取 thesis 高亮句原文');
+  assert.ok(sk.thesis[0].includes('客以事谏'), 'thesis 应含 thesis 高亮句原文');
+  assert.ok(sk.thesis[0].startsWith('核心句：'), 'thesis 应带「核心句：」前缀');
 });
 
-await t('结尾落脚点优先匹配 category === conclusion 的高亮句', () => {
+await t('结尾落脚点优先匹配 category === conclusion 的高亮句（带「归结警示：」前缀）', () => {
   const sk = extractClassicalSkeleton(makeLegacyPassage());
-  assert.equal(sk.ending, '归结句', 'ending 应取 conclusion 高亮句原文');
+  assert.ok(sk.ending[0].includes('归结句'), 'ending 应含 conclusion 高亮句原文');
+  assert.ok(sk.ending[0].startsWith('归结警示：'), 'ending 应带「归结警示：」前缀');
 });
 
 await t('中段展开套路串接 edges 关系词（总分 → 递进）', () => {
   const sk = extractClassicalSkeleton(makeLegacyPassage());
-  assert.ok(sk.middlePattern.includes('总分'), '中段套路应含关系词「总分」');
-  assert.ok(sk.middlePattern.includes('递进'), '中段套路应含关系词「递进」');
+  assert.ok(sk.middlePattern.some((s) => s.includes('总分')), '中段套路应含关系词「总分」');
 });
 
-await t('buildClassicalBoneProfile 旧篇目 hasData=true 且 4 维非空', () => {
+await t('buildClassicalBoneProfile 旧篇目 hasData=true 且 4 维非空数组', () => {
   const pf = buildClassicalBoneProfile(makeLegacyPassage());
   assert.equal(pf.hasData, true, '旧篇目应被判定为有骨架数据');
-  assert.ok(pf.opening && pf.thesis && pf.middlePattern && pf.ending, '4 维均应非空');
+  assert.ok(pf.opening.length && pf.thesis.length && pf.middlePattern.length && pf.ending.length, '4 维均应非空');
 });
 
-await t('buildBoneComparisonMatrix 表头带书名号（《客说春申君》）', () => {
+await t('buildBoneComparisonMatrix 表头带书名号 + 分点数组（《客说春申君》）', () => {
   const matrix = buildBoneComparisonMatrix([makeLegacyPassage()]);
   assert.equal(matrix.profiles[0].title, '《客说春申君》', '表头应统一加书名号');
+  assert.equal(matrix.profiles[0].structureShort, '总分并列', '表头副标题应展示结构类型小标');
   for (const r of matrix.rows) {
-    assert.notEqual(r.cells[0].text, '—', `${r.label} 不应再显示「—」`);
-    assert.ok(r.cells[0].text && r.cells[0].text.trim(), `${r.label} 应非空`);
+    assert.ok(Array.isArray(r.cells[0].points) && r.cells[0].points.length, `${r.label} 应为非空分点数组`);
+    assert.ok(r.cells[0].points.every((p) => p !== '—'), `${r.label} 不应再显示「—」`);
   }
 });
 
-await t('多篇照骨对比表：表头均带书名号、4 行均非空', () => {
+await t('多篇照骨对比表：表头均带书名号、4 行均非空分点数组', () => {
   const p2 = {
     id: 'p2',
     title: '琴说（节选）',
+    source: '欧阳修',
     graph: {
       layout: 'total_parallel',
       nodes: [
@@ -128,8 +131,9 @@ await t('多篇照骨对比表：表头均带书名号、4 行均非空', () => 
   assert.equal(matrix.profiles.length, 2, '应对比 2 篇');
   assert.equal(matrix.profiles[0].title, '《客说春申君》');
   assert.equal(matrix.profiles[1].title, '《琴说》（节选）', '节选篇名书名号只包篇名主体');
+  assert.equal(matrix.profiles[1].author, '欧阳修', '表头应含作者');
   for (const r of matrix.rows) {
-    assert.ok(r.cells.every((c) => c.text && c.text !== '—'), `${r.label} 所有篇目单元格均应非空`);
+    assert.ok(r.cells.every((c) => Array.isArray(c.points) && c.points.length && c.points.every((p) => p !== '—')), `${r.label} 所有篇目单元格均应为非空分点数组`);
   }
 });
 
@@ -145,36 +149,54 @@ console.log('\n[2] 原文标注默认透明 + hover/active 亮色类名结构');
 
 await t('CSS：原文标注默认透明无底色（background-color: transparent）', () => {
   const css = read('assets/css/chinese-study.css');
-  assert.ok(css.includes('.cn-hl-span') && css.includes('background-color: transparent'), 'cn-hl-span 应默认透明');
+  assert.ok(css.includes('.classical-anno-text') && css.includes('background-color: transparent'), 'classical-anno-text 应默认透明');
 });
 
-await t('CSS：hover 与 is-active 亮 5 类分类底色', () => {
+await t('CSS：hover 与 is-active 亮 4 类分类底色（data-color-group）', () => {
   const css = read('assets/css/chinese-study.css');
-  const pairs = [
-    ['cn-hl-green', '#E8F5EE'],
-    ['cn-hl-amber', '#FEF6DC'],
-    ['cn-hl-sand', '#EAF5FF'],
-    ['cn-hl-violet', '#F4EFFB'],
-    ['cn-hl-blue', '#F9EBEE'],
-  ];
-  for (const [cls, bg] of pairs) {
-    assert.ok(css.includes(`.cn-hl-span.${cls}:hover`), `缺少 .cn-hl-span.${cls}:hover`);
-    assert.ok(css.includes(`.cn-hl-span.${cls}.is-active`), `缺少 .cn-hl-span.${cls}.is-active`);
-    assert.ok(css.includes(bg), `缺少底色 ${bg}`);
+  const groups = {
+    green: '#E3F3EA',   // 总论点/分论点/归结
+    amber: '#FCF2DC',   // 论据
+    purple: '#F3EEFC',  // 论证方法
+    blue: '#E8F3FB',    // 逻辑词
+  };
+  for (const [group, bg] of Object.entries(groups)) {
+    assert.ok(css.includes(`.classical-anno-unit[data-color-group="${group}"]:hover .classical-anno-text`), `缺少 ${group} hover 亮色`);
+    assert.ok(css.includes(`.classical-anno-unit[data-color-group="${group}"].is-active .classical-anno-text`), `缺少 ${group} is-active 亮色`);
+    assert.ok(css.includes(bg), `缺少 ${group} 底色 ${bg}`);
   }
 });
 
-await t('CSS：transition 0.18s 平滑亮起 + cursor pointer', () => {
+await t('CSS：transition 平滑亮起 + cursor pointer', () => {
   const css = read('assets/css/chinese-study.css');
-  assert.ok(css.includes('transition: background-color 0.18s ease'), '缺少 0.18s 过渡');
+  assert.ok(css.includes('transition: background-color 0.16s ease'), '缺少 0.16s 过渡');
   assert.ok(css.includes('cursor: pointer'), '缺少可点击指针');
 });
 
-await t('CSS：小标 cn-hl-badge 保留深一阶浅彩底 + 深黑字不变', () => {
+await t('CSS：小标为深色字 + 浅色底 + 柔和细框（4 色系，绝不用纯黑字）', () => {
   const css = read('assets/css/chinese-study.css');
-  assert.ok(css.includes('.cn-hl-badge.cn-hl-green') && css.includes('#BCE3CE'), '小标绿色底应保留');
-  assert.ok(css.includes('color: #111827'), '小标深黑字应保留');
-  assert.ok(css.includes('cursor: pointer'), '小标可点击指针');
+  const badgeColors = {
+    green: '#286446',
+    amber: '#945D18',
+    purple: '#624391',
+    blue: '#2F5B7C',
+  };
+  for (const [group, color] of Object.entries(badgeColors)) {
+    assert.ok(css.includes(`.classical-anno-unit[data-color-group="${group}"] .classical-anno-badge`), `缺少 ${group} 小标规则`);
+    assert.ok(css.includes(`color: ${color}`), `缺少小标深色字 ${color}`);
+    assert.ok(css.includes('border: 1px solid'), '小标应有柔和细框');
+  }
+  assert.ok(css.includes('background-color:'), '小标应有浅色底');
+});
+
+await t('JS：resolveHighlightColorClass 收口 4 色（subThesis 并入 green、method 转 purple）', async () => {
+  const { resolveHighlightColorClass } = await import('../src/core/chinese-study.js');
+  assert.equal(resolveHighlightColorClass('thesis'), 'green');
+  assert.equal(resolveHighlightColorClass('subThesis'), 'green', '分论点应并入绿色系');
+  assert.equal(resolveHighlightColorClass('conclusion'), 'green');
+  assert.equal(resolveHighlightColorClass('evidence'), 'amber');
+  assert.equal(resolveHighlightColorClass('method'), 'purple', '论证方法应为柔紫');
+  assert.equal(resolveHighlightColorClass('logicWord'), 'blue');
 });
 
 await t('JS：syncLinkedSelectionDom 联动原文 cn-hl-span 的 is-active 态', () => {

@@ -169,15 +169,14 @@ await test('五色高亮、零红线约束、无冗余总纲与双模式按钮�
   assert.equal(studySrc.includes('导出离线 HTML'), false, '顶栏严禁带回旧版导出离线 HTML');
   assert.equal(studySrc.includes('重做本篇自检'), false, '顶栏严禁带回旧版重做本篇自检');
 
-  // 段号独立编号 + 五色高亮样式 + 双向点击联动
+  // 段号独立编号 + 四色系高亮样式 + 双向点击联动
   assert.ok(studySrc.includes('第${paraNo}段'), '左文应带「第1段 / 第2段…」左栏段号');
   assert.ok(studySrc.includes('computeClassicalParagraphNumbers'), '段号须按材料独立编号（材料二重新从第 1 段起算）');
   assert.ok(studySrc.includes('selectParagraph') && studySrc.includes('syncLinkedSelectionDom'));
-  assert.ok(cssSrc.includes('.cn-hl-span.cn-hl-green'));
-  assert.ok(cssSrc.includes('.cn-hl-span.cn-hl-amber'));
-  assert.ok(cssSrc.includes('.cn-hl-span.cn-hl-sand'));
-  assert.ok(cssSrc.includes('.cn-hl-span.cn-hl-violet'));
-  assert.ok(cssSrc.includes('.cn-hl-span.cn-hl-blue'));
+  assert.ok(cssSrc.includes('.classical-anno-unit[data-color-group="green"]'));
+  assert.ok(cssSrc.includes('.classical-anno-unit[data-color-group="amber"]'));
+  assert.ok(cssSrc.includes('.classical-anno-unit[data-color-group="purple"]'));
+  assert.ok(cssSrc.includes('.classical-anno-unit[data-color-group="blue"]'));
 });
 
 console.log('[3] 改造 3：现代文彻底取消 7 天复习机制 + 顶栏/首页/训练台统计解耦 + 旧数据静默兼容');

@@ -166,6 +166,7 @@
 | **V2.3.19 现代文精读两级结构 + 标题统一书名号 + 删除整篇补全** | ① 现代文精读改为「目录列表 → 点击进入完整精读室」两级结构（`renderModernLibraryView` + `renderModernDetailView`，新增 `modernSubView` 状态），录入保存后默认停留在列表视图，每篇展示干净标题/出处/母题摘要 +「进入精读 →」+「删除」，详情顶栏提供「← 返回列表」+「删除整篇」；② 新增统一 `formatDisplayTitle` 函数（`chinese-study.js`）：加书名号《》不套双层、`（节选）`只包篇名、自动清除 `·材料一`/`（材料一）` 后缀，同时作用于文言文与现代文新旧数据、列表页与精读室顶栏；③ 根除标题残留底色/边框：`cn-lib-title-btn` 无 `.btn` 类继承原生 button 灰底边框，新增 CSS 重置（`background/border/box-shadow` 全清，悬停仅变色/下划线）；④ 删除整篇按钮统一覆盖现代文列表卡片、现代文精读室顶栏、文言文列表卡片、文言文精读室顶栏，删除后 localStorage 同步清空 + 墓碑防云端回弹 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.19」 |
 | **V2.3.20 同结构照骨对比表骨架兜底提取 + 文言文原文默认无底色 hover 亮色** | ① 修复「同结构照骨对比」表 4 行全 `—`：新增 `extractClassicalSkeleton(entry)` 兜底函数，从 `graph.nodes`/`graph.edges`/`paragraphs[].highlights` 提取破题立靶/核心总论点/中段展开套路/结尾落脚点 4 维（优先读 `boneProfile`/`thesis`/`thread`，为空时兜底），旧篇目无需重录即可填满；对比表表头接入 `formatDisplayTitle` 加书名号；② 文言文原文标注改为「默认无底色 + 悬停/网图节点选中才亮色」：`cn-hl-span` 默认 `background-color: transparent`，hover/`.is-active` 时亮 5 类分类底色（`transition 0.18s`），小标 `cn-hl-badge` 保留深一阶浅彩底不变，`syncLinkedSelectionDom` 联动段落内 `cn-hl-span` 的 `.is-active` 态 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.20」 |
 | **V2.3.21 书本题库后台静默化 + 同模型变式推送** | ① 「原题与答案库」默认只渲染「个人自录」，移除「全部来源」几百道原书题平铺（`source-bank.js` 视图 `sourceFilter` 默认 `personal`、来源筛选仅保留「个人自录/书本题库」两档）；书本题库作为后台静默弹药库，仅当输入书名/印刷页码/题号时才按需检索直达（`bookNeedsQuery` 无检索词不整本平铺，命中保留高清原图 + 折叠原书解析 + 「收进个人错题」）；② 新增纯函数 `recommendReserveVariants`（`source-bank.js`）：按 `leadModel`/`subPattern`（章节）匹配 reserve pool、参考难度等级（相近 Δ≤1 优先、高一阶次之）、自动排除已收录进个人自录的同页同号题；③ 「错题攻克（按模型）」新增「同模型变式巩固（原书题库）」推荐区（`model-bank.js` `renderVariantZone`）：展示 2~3 道精选变式 + 「换一批」轮换 + 「做错收录进个人错题」（`savePastPaperToWrongBank` 入库 1/7/30 复习轨） | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.21」 |
+| **V2.3.22 照骨对比表分点式升级 + 文言文原文标注收口 4 色系** | ① 「同结构照骨对比」表升级为分点式横向对照：`extractClassicalSkeleton` 4 维改返回 `string[]`（每条独立要点，核心句/展开N/归结警示带加粗前缀），`buildClassicalBoneProfile` 新增 `author`/`structureShort`（结构类型小标），`buildBoneComparisonMatrix` cells 改 `points[]` 数组；视图表头分两行（`《篇名》·作者` + 结构小标如「借事寓理」），单元格渲染 `<ul class="compare-bullet-list">` 分点列表（柔和圆点 + 呼吸行距 + 冒号前小标题加粗），维度列浅暖灰底 `#F7F6F2`、单元格 `padding 14px 16px`/`border 1px #E6E4DE`；`inferClassicalStructureModel` 补读 `graph.layout`（V2.2 旧数据无需重录即可显示结构小标）；② 文言文原文标注收口 4 色系：`resolveHighlightColorClass` 将 `subThesis` 并入 green（总/分论点统一绿）、`method` 改 `purple`、`evidence` 改 `amber`；原文标注改造为 `classical-anno-unit`（带 `data-color-group`）+ `classical-anno-text`（默认透明、hover/is-active 亮色 0.16s）+ `classical-anno-badge`（深色字 + 浅色底 + 柔和细框，绝不用纯黑字），图例同步 4 项 `总/分论点/论据/论证方法/逻辑词` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.22」 |
 
 ---
 
@@ -173,7 +174,16 @@
 
 *(每次工作结束请按时间倒序追加一条记录)*
 
-### [2026-12-15 12:35] V2.3.21 书本题库后台静默化 + 同模型变式推送（WorkBuddy）
+### [2026-12-15 13:15] V2.3.22 照骨对比表分点式升级 + 文言文原文标注收口 4 色系（WorkBuddy）
+
+* **背景**：「同结构照骨对比」表此前每格为一大段字符串，阅读不清晰；文言文原文标注此前为 5 色（总论点绿/分论点黄/论据沙/论证方法紫/逻辑词粉），且小标为纯黑字 `#111827` + 无框浅彩底，视觉层次不足。
+
+* **改动**：
+  * 对比表升级分点式：`extractClassicalSkeleton` 4 维改返回 `string[]` 数组（破题立靶拆 1~2 条、核心句带「核心句：」前缀、中段按节点逐条 `展开N（关系词）：…`、结尾带「归结警示：」前缀）；`buildClassicalBoneProfile` 新增 `author` 与 `structureShort`；`buildBoneComparisonMatrix` 单元格改 `points[]`；视图表头两行（`《篇名》· 作者` + 结构小标），单元格渲染 `compare-bullet-list` 分点列表；`inferClassicalStructureModel` 补读 `graph.layout`。
+  * 原文标注 4 色系：`resolveHighlightColorClass` 将 `subThesis` 并入 `green`、`method` → `purple`、`evidence` → `amber`；渲染改造为 `classical-anno-unit[data-color-group]` + `classical-anno-text` + `classical-anno-badge`（深色字 + 浅底 + 细框）；图例同步 4 项。
+
+* **验收**：新增/更新 6 个测试文件断言；`node --test tests/*.test.mjs` → 68 套全绿；红线 `full_md_books.json`/614 图/`merge.js` 未动。
+
 
 * **背景**：数理「书本题库」（几百道原书题）此前与「个人自录」在「原题与答案库」主列表平铺混排，个人错题易被海量生题淹没，且一次性加载大量原图；书本题库未被「错题攻克（按模型）」用于变式巩固。
 

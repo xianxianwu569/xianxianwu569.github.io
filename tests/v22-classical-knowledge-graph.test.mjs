@@ -387,8 +387,8 @@ await test('matchHighlightSpans：含 ①②③ 注释号与标点微差仍 100%
   assert.equal(hls.length, 4, '4 处带 ①②③ / 引号微差的高亮必须 100% 命中');
   assert.deepEqual(
     hls.map((t) => t.highlight.colorClass),
-    ['green', 'blue', 'violet', 'sand'],
-    '应正确映射为绿/蓝/紫/沙色高亮类'
+    ['green', 'blue', 'purple', 'amber'],
+    '应正确映射为绿/蓝/紫/黄四色高亮类'
   );
 });
 
@@ -516,9 +516,9 @@ await test('V2.2 JSON 解析落库 → 单屏 50%/50% 渲染 + 双向点击联�
   assert.equal(html.includes('抽骨透视'), false);
   assert.equal(/排雷|前后钩子|句间咬合/.test(html), false);
 
-  // 左栏 5 色高亮与极简小标 + 右栏全篇结构网图并列虚线
+  // 左栏 4 色高亮与极简小标 + 右栏全篇结构网图并列虚线
   assert.ok(html.includes('data-testid="cn-kg-split"') && html.includes('原文联动精读') && html.includes('全篇结构网图'));
-  assert.ok(html.includes('cn-hl-green') && html.includes('cn-hl-amber') && html.includes('cn-hl-sand') && html.includes('cn-hl-violet') && html.includes('cn-hl-blue'), '左栏应渲染全部 5 色身份高亮');
+  assert.ok(html.includes('cn-hl-green') && html.includes('cn-hl-amber') && html.includes('cn-hl-purple') && html.includes('cn-hl-blue'), '左栏应渲染全部 4 色身份高亮');
   assert.ok(html.includes('cn-kg-h-edge is-dashed') && html.includes('并列'), '右栏应渲染第2/3段并列虚线连线');
 
   // 验证左段点击触发右侧高亮同步且不跳转页顶

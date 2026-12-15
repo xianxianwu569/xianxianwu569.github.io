@@ -1008,8 +1008,22 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                 h(
                   'tr',
                   null,
-                  h('th', { className: 'cn-cmp-dim-col' }, '行文骨架维度'),
-                  ...matrix.profiles.map((pf) => h('th', null, pf.title))
+                  h('th', { className: 'cn-cmp-dim-col', rowSpan: 2 }, '行文骨架维度'),
+                  ...matrix.profiles.map((pf) =>
+                    h('th', { className: 'cn-compare-th-title', 'data-testid': 'cn-compare-th-title' },
+                      pf.title,
+                      pf.author && pf.author.length <= 6 && !pf.title.includes(pf.author)
+                        ? h('span', { className: 'cn-compare-th-author' }, ` · ${pf.author}`)
+                        : null
+                    )
+                  )
+                ),
+                h(
+                  'tr',
+                  { className: 'cn-compare-th-subrow' },
+                  ...matrix.profiles.map((pf) =>
+                    h('th', { className: 'cn-compare-th-sub', 'data-testid': 'cn-compare-th-sub' }, pf.structureShort || pf.stageTags?.[0] || '—')
+                  )
                 )
               ),
               h(
@@ -1020,7 +1034,26 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                     'tr',
                     null,
                     h('td', { className: 'cn-cmp-dim-cell' }, r.label),
-                    ...r.cells.map((c) => h('td', null, c.text))
+                    ...r.cells.map((c) =>
+                      h(
+                        'td',
+                        { className: 'cn-compare-cell', 'data-testid': 'cn-compare-cell' },
+                        h(
+                          'ul',
+                          { className: 'compare-bullet-list' },
+                          ...c.points.map((pt) => {
+                            // 冒号前的小标题（核心句/展开N/归结警示等）加粗
+                            const m = /^([^：:]{1,12}?)[：:]/.exec(pt);
+                            if (m) {
+                              const prefix = m[1];
+                              const rest = pt.slice(m[0].length);
+                              return h('li', null, h('strong', { className: 'compare-point-prefix' }, `${prefix}：`), rest);
+                            }
+                            return h('li', null, pt);
+                          })
+                        )
+                      )
+                    )
                   )
                 )
               )
@@ -1160,10 +1193,9 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     const legendBar = h(
       'div',
       { className: 'cn-hl-legend', 'data-testid': 'cn-hl-legend' },
-      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-green' }), '总论点 / 归结'),
-      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-amber' }), '分论点'),
-      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-sand' }), '论据'),
-      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-violet' }), '论证方法'),
+      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-green' }), '总/分论点'),
+      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-amber' }), '论据'),
+      h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-purple' }), '论证方法'),
       h('span', { className: 'cn-hl-legend-item' }, h('i', { className: 'cn-hl-dot is-blue' }), '逻辑词')
     );
 
@@ -1205,14 +1237,16 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
               const hl = tok.highlight;
               const colorCls = hl.colorClass || 'green';
               const badgeText = String(hl.badge || hl.tag || '').trim();
+              const colorGroup = colorCls === 'purple' ? 'purple' : colorCls === 'amber' ? 'amber' : colorCls === 'blue' ? 'blue' : 'green';
               return h(
                 'span',
                 {
-                  className: `cn-hl-span cn-hl-${colorCls}`,
+                  className: `cn-hl-span classical-anno-unit cn-hl-${colorCls}`,
                   'data-testid': 'cn-hl-span',
                   dataset: {
                     category: hl.category || 'thesis',
                     color: colorCls,
+                    colorGroup,
                     paraIndex: String(paraNo),
                     hlIdx: String(tIdx),
                   },
@@ -1221,9 +1255,9 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                     selectParagraph(paraNo, { scrollGraph: true });
                   },
                 },
-                tok.text,
+                h('span', { className: 'classical-anno-text' }, tok.text),
                 badgeText
-                  ? h('span', { className: `cn-hl-badge cn-hl-${colorCls}`, 'data-testid': 'cn-hl-badge' }, badgeText)
+                  ? h('span', { className: `cn-hl-badge classical-anno-badge cn-hl-${colorCls}`, 'data-testid': 'cn-hl-badge' }, badgeText)
                   : null
               );
             })
