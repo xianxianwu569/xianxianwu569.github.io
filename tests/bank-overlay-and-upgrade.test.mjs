@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +39,11 @@ import {
   AUDIT_CSV_HEADERS,
   runUpgradePipeline,
   DEFAULT_BANK_PATH,
+  VERTEX_EXPRESS_BASE_URL,
+  isVertexExpressKey,
+  buildGeminiEndpoint,
+  resolveApiConfig,
+  postJsonWithOptionalProxy,
 } from '../scripts/upgrade-bank-tags.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -641,8 +647,120 @@ await t('full_md_books.json SHA256 与 src/core/merge.js 完好无损', async ()
   );
 });
 
+console.log('\n[6] AQ. Vertex AI Express 路由、.env.local 读取与 HTTPS_PROXY 支持');
+await t('自动识别 AQ. 密钥走 aiplatform.googleapis.com/v1/publishers/google/models/... 并兼容 AIzaSy 与自定义 Base URL', async () => {
+  assert.equal(isVertexExpressKey('AQ.Ab8RN6TestKey'), true);
+  assert.equal(isVertexExpressKey('AIzaSyTestKey'), false);
+
+  const epAqDefault = buildGeminiEndpoint({
+    apiKey: 'AQ.Ab8RN6TestKey',
+    model: 'gemini-2.5-flash',
+  });
+  assert.equal(epAqDefault.mode, 'vertex-express');
+  assert.equal(epAqDefault.baseUrl, VERTEX_EXPRESS_BASE_URL);
+  assert.equal(
+    epAqDefault.url,
+    'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=AQ.Ab8RN6TestKey'
+  );
+  assert.equal(epAqDefault.headers['x-goog-api-key'], undefined);
+
+  // 即使默认传入 generativelanguage.googleapis.com，AQ. 密钥也应自动切到 aiplatform.googleapis.com
+  const epAqFallback = buildGeminiEndpoint({
+    apiKey: 'AQ.Ab8RN6TestKey',
+    baseUrl: 'https://generativelanguage.googleapis.com',
+    model: 'gemini-2.5-flash',
+  });
+  assert.equal(epAqFallback.baseUrl, VERTEX_EXPRESS_BASE_URL);
+
+  // 自定义代理 GEMINI_BASE_URL 时保留自定义前缀
+  const epAqProxy = buildGeminiEndpoint({
+    apiKey: 'AQ.Ab8RN6TestKey',
+    baseUrl: 'https://vertex-proxy.example.com/',
+    model: 'gemini-2.5-flash',
+  });
+  assert.equal(
+    epAqProxy.url,
+    'https://vertex-proxy.example.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=AQ.Ab8RN6TestKey'
+  );
+
+  // 标准 AIzaSy 密钥走 v1beta + x-goog-api-key
+  const epStd = buildGeminiEndpoint({
+    apiKey: 'AIzaSyDemo123',
+    model: 'gemini-2.5-flash',
+  });
+  assert.equal(epStd.mode, 'gemini-dev');
+  assert.equal(
+    epStd.url,
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+  );
+  assert.equal(epStd.headers['x-goog-api-key'], 'AIzaSyDemo123');
+});
+
+await t('resolveApiConfig 从 .env.local 与环境变量读取 GEMINI_API_KEY / HTTPS_PROXY，且命令行 env 优先', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'siyan-env-'));
+  try {
+    fs.writeFileSync(
+      path.join(tmpDir, '.env.local'),
+      'GEMINI_API_KEY="AQ.FromEnvLocal"\nHTTPS_PROXY=http://127.0.0.1:7890\nGEMINI_MODEL=gemini-2.5-flash\n',
+      'utf8'
+    );
+
+    const fromFile = resolveApiConfig({ rootDir: tmpDir, env: {} });
+    assert.equal(fromFile.apiKey, 'AQ.FromEnvLocal');
+    assert.equal(fromFile.isVertexExpress, true);
+    assert.equal(fromFile.baseUrl, VERTEX_EXPRESS_BASE_URL);
+    assert.equal(fromFile.httpsProxy, 'http://127.0.0.1:7890');
+    assert.equal(fromFile.model, 'gemini-2.5-flash');
+
+    const overridden = resolveApiConfig({
+      rootDir: tmpDir,
+      env: {
+        GEMINI_API_KEY: 'AIzaSyOverride',
+        HTTPS_PROXY: 'http://127.0.0.1:10809',
+        GEMINI_BASE_URL: 'https://custom.proxy.local',
+      },
+    });
+    assert.equal(overridden.apiKey, 'AIzaSyOverride');
+    assert.equal(overridden.isVertexExpress, false);
+    assert.equal(overridden.baseUrl, 'https://custom.proxy.local');
+    assert.equal(overridden.httpsProxy, 'http://127.0.0.1:10809');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+await t('postJsonWithOptionalProxy 配置 HTTPS_PROXY 时通过 CONNECT 隧道发起请求', async () => {
+  const connectTargets = [];
+  const server = http.createServer();
+  server.on('connect', (req, clientSocket) => {
+    connectTargets.push(req.url);
+    clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+    clientSocket.end();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address();
+    await assert.rejects(
+      () =>
+        postJsonWithOptionalProxy(
+          'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=AQ.Test',
+          {
+            headers: { 'Content-Type': 'application/json' },
+            bodyText: '{}',
+            httpsProxy: `http://127.0.0.1:${port}`,
+            timeoutMs: 3000,
+          }
+        ),
+      /代理隧道建立失败/
+    );
+    assert.deepEqual(connectTargets, ['aiplatform.googleapis.com:443']);
+  } finally {
+    server.close();
+  }
+});
+
 console.log(`\n通过 ${pass} 项断言`);
-if (pass < 8) {
+if (pass < 11) {
   console.error(`断言数低于预期：${pass}`);
   process.exitCode = 1;
 }

@@ -13,7 +13,10 @@
  *   node scripts/upgrade-bank-tags.mjs --subject all --only-weak --batch-size 8
  */
 import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
+import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -201,9 +204,10 @@ function printHelp() {
   --model <modelId>             指定 Gemini 模型（默认读取 GEMINI_MODEL 或 gemini-2.5-flash）
   --help, -h                    打印帮助信息
 
-环境变量 / 本地配置（非 --dry-run 时读取）：
-  GEMINI_API_KEY（或 GOOGLE_API_KEY / .env.local / data/tag-upgrade/api-config.json）
-  GEMINI_BASE_URL（默认 ${DEFAULT_BASE_URL}）
+环境变量 / 本地配置（非 --dry-run 时读取，支持 .env / .env.local / 环境变量）：
+  GEMINI_API_KEY（自动识别 AQ. 开头 Vertex AI Express 密钥与 AIzaSy 密钥）
+  HTTPS_PROXY（可选 HTTP/HTTPS 代理，如 http://127.0.0.1:7890）
+  GEMINI_BASE_URL（可选自定义网关，未设置时 AQ. 默认 ${VERTEX_EXPRESS_BASE_URL}，其余默认 ${DEFAULT_BASE_URL}）
   GEMINI_MODEL（默认 gemini-2.5-flash）
 `.trim());
 }
@@ -227,6 +231,49 @@ export function parseDotEnvText(text) {
     if (k) out[k] = v;
   }
   return out;
+}
+
+export const VERTEX_EXPRESS_BASE_URL = 'https://aiplatform.googleapis.com';
+
+export function isVertexExpressKey(apiKey) {
+  return String(apiKey || '').trim().startsWith('AQ.');
+}
+
+/**
+ * 根据 API Key 类型与 Base URL 构造实际请求地址与请求头：
+ * - `AQ.` 开头（Google Vertex AI Express 密钥）：默认走 `https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key=...`
+ * - `AIzaSy...` 等标准 Gemini Developer API 密钥：走 `{baseUrl}/v1beta/models/{model}:generateContent` + `x-goog-api-key` 请求头
+ * - 若显式配置了自定义 `GEMINI_BASE_URL`（非默认 `generativelanguage.googleapis.com`），保留自定义代理前缀
+ */
+export function buildGeminiEndpoint({ apiKey, baseUrl = '', model = 'gemini-2.5-flash' } = {}) {
+  const key = String(apiKey || '').trim();
+  const mdl = String(model || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+  const rawBase = String(baseUrl || '').trim().replace(/\/+$/, '');
+
+  if (isVertexExpressKey(key)) {
+    const effectiveBase = !rawBase || rawBase === DEFAULT_BASE_URL ? VERTEX_EXPRESS_BASE_URL : rawBase;
+    const url = `${effectiveBase}/v1/publishers/google/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(key)}`;
+    return {
+      mode: 'vertex-express',
+      baseUrl: effectiveBase,
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    };
+  }
+
+  const effectiveBase = rawBase || DEFAULT_BASE_URL;
+  const url = `${effectiveBase}/v1beta/models/${encodeURIComponent(mdl)}:generateContent`;
+  return {
+    mode: 'gemini-dev',
+    baseUrl: effectiveBase,
+    url,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': key,
+    },
+  };
 }
 
 export function resolveApiConfig({ model = null, rootDir = REPO_ROOT, env = process.env } = {}) {
@@ -257,13 +304,15 @@ export function resolveApiConfig({ model = null, rootDir = REPO_ROOT, env = proc
     localJson.apiKey ||
     ''
   ).trim();
-  const baseUrl = String(
+  const explicitBaseUrl = String(
     mergedEnv.GEMINI_BASE_URL ||
     mergedEnv.GOOGLE_BASE_URL ||
     mergedEnv.API_BASE_URL ||
     localJson.baseUrl ||
-    DEFAULT_BASE_URL
-  ).trim().replace(/\/+$/, '') || DEFAULT_BASE_URL;
+    ''
+  ).trim().replace(/\/+$/, '');
+  const baseUrl =
+    explicitBaseUrl || (isVertexExpressKey(apiKey) ? VERTEX_EXPRESS_BASE_URL : DEFAULT_BASE_URL);
   const resolvedModel = String(
     model ||
     mergedEnv.GEMINI_MODEL ||
@@ -271,8 +320,23 @@ export function resolveApiConfig({ model = null, rootDir = REPO_ROOT, env = proc
     localJson.model ||
     'gemini-2.5-flash'
   ).trim();
+  const httpsProxy = String(
+    mergedEnv.HTTPS_PROXY ||
+    mergedEnv.https_proxy ||
+    mergedEnv.HTTP_PROXY ||
+    mergedEnv.http_proxy ||
+    localJson.httpsProxy ||
+    ''
+  ).trim();
 
-  return { apiKey, baseUrl, model: resolvedModel };
+  return {
+    apiKey,
+    baseUrl,
+    explicitBaseUrl,
+    model: resolvedModel,
+    httpsProxy,
+    isVertexExpress: isVertexExpressKey(apiKey),
+  };
 }
 
 /**
@@ -708,52 +772,153 @@ export function validateAndSanitizeResult(item, aiObj) {
 /* AI 通信与单批 1 次自动纠偏重试                                               */
 /* -------------------------------------------------------------------------- */
 
-export async function callGeminiBatchApi(promptText, { apiKey, baseUrl = DEFAULT_BASE_URL, model = 'gemini-2.5-flash', timeoutMs = 120000 } = {}) {
+export async function postJsonWithOptionalProxy(targetUrl, { headers = {}, bodyText = '', timeoutMs = 120000, httpsProxy = '' } = {}) {
+  const proxyStr = String(httpsProxy || '').trim();
+  if (!proxyStr) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(targetUrl, {
+        method: 'POST',
+        signal: controller.signal,
+        headers,
+        body: bodyText,
+      });
+      const rawBody = await resp.text().catch(() => '');
+      return { ok: resp.ok, status: resp.status, rawBody };
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new Error(`AI 请求超时（>${Math.round(timeoutMs / 1000)}s）`);
+      }
+      throw new Error(`AI 网络请求失败：${err?.message || err}`);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const proxy = new URL(proxyStr);
+  const target = new URL(targetUrl);
+  const targetPort = Number(target.port || (target.protocol === 'https:' ? 443 : 80));
+  const proxyPort = Number(proxy.port || (proxy.protocol === 'https:' ? 443 : 80));
+  const proxyClient = proxy.protocol === 'https:' ? https : http;
+
+  const connectHeaders = { Host: `${target.hostname}:${targetPort}` };
+  if (proxy.username || proxy.password) {
+    const auth = Buffer.from(
+      `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`
+    ).toString('base64');
+    connectHeaders['Proxy-Authorization'] = `Basic ${auth}`;
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let activeSocket = null;
+    let activeReq = null;
+    const finishErr = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      activeReq?.destroy();
+      activeSocket?.destroy();
+      reject(err);
+    };
+    const timer = setTimeout(() => {
+      finishErr(new Error(`AI 请求超时（>${Math.round(timeoutMs / 1000)}s）`));
+    }, timeoutMs);
+
+    const connectReq = proxyClient.request({
+      hostname: proxy.hostname,
+      port: proxyPort,
+      method: 'CONNECT',
+      path: `${target.hostname}:${targetPort}`,
+      headers: connectHeaders,
+    });
+
+    connectReq.on('error', (err) => {
+      finishErr(new Error(`代理连接失败（${proxyStr}）：${err?.message || err}`));
+    });
+
+    connectReq.on('connect', (res, socket) => {
+      activeSocket = socket;
+      if (res.statusCode !== 200) {
+        finishErr(new Error(`代理隧道建立失败（HTTP ${res.statusCode}）`));
+        return;
+      }
+
+      const transport = target.protocol === 'https:' ? https : http;
+      const reqHeaders = {
+        ...headers,
+        'Content-Length': Buffer.byteLength(bodyText, 'utf8'),
+      };
+      const reqOpts = {
+        hostname: target.hostname,
+        port: targetPort,
+        path: `${target.pathname}${target.search}`,
+        method: 'POST',
+        headers: reqHeaders,
+        agent: false,
+        createConnection: () =>
+          target.protocol === 'https:'
+            ? tls.connect({ socket, servername: target.hostname })
+            : socket,
+      };
+
+      const req = transport.request(reqOpts, (resp) => {
+        const chunks = [];
+        resp.on('data', (c) => chunks.push(c));
+        resp.on('end', () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          const rawBody = Buffer.concat(chunks).toString('utf8');
+          const status = Number(resp.statusCode || 0);
+          resolve({ ok: status >= 200 && status < 300, status, rawBody });
+        });
+      });
+      activeReq = req;
+      req.on('error', (err) => finishErr(new Error(`AI 网络请求失败：${err?.message || err}`)));
+      req.write(bodyText);
+      req.end();
+    });
+
+    connectReq.end();
+  });
+}
+
+export async function callGeminiBatchApi(
+  promptText,
+  { apiKey, baseUrl = '', model = 'gemini-2.5-flash', httpsProxy = '', timeoutMs = 120000 } = {}
+) {
   if (!apiKey) {
     throw new Error(
       '未检测到 API Key！请先设置环境变量 GEMINI_API_KEY（PowerShell：$env:GEMINI_API_KEY="你的Key"），或在项目根目录 .env.local / data/tag-upgrade/api-config.json 中配置。'
     );
   }
-  const url = `${baseUrl.replace(/\/+$/, '')}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const endpoint = buildGeminiEndpoint({ apiKey, baseUrl, model });
+  const bodyText = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: promptText }] }],
+    generationConfig: {
+      temperature: 0.15,
+      responseMimeType: 'application/json',
+    },
+  });
 
-  let resp;
-  try {
-    resp = await fetch(url, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: promptText }] }],
-        generationConfig: {
-          temperature: 0.15,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
-  } catch (err) {
-    if (err?.name === 'AbortError') {
-      throw new Error(`AI 请求超时（>${Math.round(timeoutMs / 1000)}s）`);
-    }
-    throw new Error(`AI 网络请求失败：${err?.message || err}`);
-  } finally {
-    clearTimeout(timer);
-  }
+  const { ok, status, rawBody } = await postJsonWithOptionalProxy(endpoint.url, {
+    headers: endpoint.headers,
+    bodyText,
+    timeoutMs,
+    httpsProxy,
+  });
 
-  const rawBody = await resp.text().catch(() => '');
   let data = {};
   try {
     data = rawBody ? JSON.parse(rawBody) : {};
   } catch {
     data = {};
   }
-  if (!resp.ok) {
-    const detail = data?.error?.message || rawBody.slice(0, 200) || `HTTP ${resp.status}`;
-    throw new Error(`AI API 返回错误（HTTP ${resp.status}）：${detail}`);
+  if (!ok) {
+    const detail = data?.error?.message || rawBody.slice(0, 200) || `HTTP ${status}`;
+    throw new Error(`AI API 返回错误（HTTP ${status}）：${detail}`);
   }
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const text = parts.map((p) => p.text || '').join('');
@@ -1115,10 +1280,14 @@ export async function runUpgradePipeline(opts, { callAiFn = null, logger = conso
     const apiCfg = resolveApiConfig({ model: opts.model });
     if (!apiCfg.apiKey) {
       throw new Error(
-        '未检测到 GEMINI_API_KEY！请先设置环境变量（如 PowerShell: $env:GEMINI_API_KEY="AIza..."）或在 .env.local / data/tag-upgrade/api-config.json 中提供 apiKey。'
+        '未检测到 GEMINI_API_KEY！请先设置环境变量（如 PowerShell: $env:GEMINI_API_KEY="AQ...."）或在 .env.local / data/tag-upgrade/api-config.json 中提供 apiKey。'
       );
     }
-    logger.log(`[upgrade-bank-tags] 模型：${apiCfg.model} | Base URL：${apiCfg.baseUrl}`);
+    const ep = buildGeminiEndpoint(apiCfg);
+    const modeLabel = ep.mode === 'vertex-express' ? 'Vertex AI Express (AQ.)' : 'Gemini Developer API';
+    logger.log(
+      `[upgrade-bank-tags] 接口模式：${modeLabel} | 模型：${apiCfg.model} | Base URL：${ep.baseUrl}${apiCfg.httpsProxy ? ` | 代理：${apiCfg.httpsProxy}` : ''}`
+    );
     aiCaller = (prompt) => callGeminiBatchApi(prompt, apiCfg);
   }
 

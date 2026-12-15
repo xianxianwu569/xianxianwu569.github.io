@@ -172,12 +172,24 @@
 | **V2.3.22 照骨对比表分点式升级 + 文言文原文标注收口 4 色系** | ① 「同结构照骨对比」表升级为分点式横向对照：`extractClassicalSkeleton` 4 维改返回 `string[]`（每条独立要点，核心句/展开N/归结警示带加粗前缀），`buildClassicalBoneProfile` 新增 `author`/`structureShort`（结构类型小标），`buildBoneComparisonMatrix` cells 改 `points[]` 数组；视图表头分两行（`《篇名》·作者` + 结构小标如「借事寓理」），单元格渲染 `<ul class="compare-bullet-list">` 分点列表（柔和圆点 + 呼吸行距 + 冒号前小标题加粗），维度列浅暖灰底 `#F7F6F2`、单元格 `padding 14px 16px`/`border 1px #E6E4DE`；`inferClassicalStructureModel` 补读 `graph.layout`（V2.2 旧数据无需重录即可显示结构小标）；② 文言文原文标注收口 4 色系：`resolveHighlightColorClass` 将 `subThesis` 并入 green（总/分论点统一绿）、`method` 改 `purple`、`evidence` 改 `amber`；原文标注改造为 `classical-anno-unit`（带 `data-color-group`）+ `classical-anno-text`（默认透明、hover/is-active 亮色 0.16s）+ `classical-anno-badge`（深色字 + 浅色底 + 柔和细框，绝不用纯黑字），图例同步 4 项 `总/分论点/论据/论证方法/逻辑词` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.22」 |
 | **V2.3.23 照骨对比彻底极简骨架提炼风 + 手机端表格列宽截断修复** | ① 新增 `inferEndingLabel` 动态结尾 4 字动作标签（借古讽今/借史劝谏/赠文励学/亮明立场/由艺悟道/余韵抒怀/收束明理/呼应点题，兜底「归结收束」，**严禁写死「归结警示」**）；② 重构 `extractClassicalSkeleton` 为极简骨架风：破题立靶仅 1 句无圆点 ≤28 字（禁 title+summary 两条）、核心总论点取 thesis 原文句 ≤36 字、中段改「短主干（括号关键词）」≤32 字废除双重冒号套娃、结尾移除写死「归结警示：」改用动态标签；③ `buildClassicalBoneProfile` 优先读 `skeleton` 字段（opening/thesis/development/ending.label+text 无损渲染，无 skeleton 才兜底）；④ 手机端对比表列宽：维度列 88~96px 字号 13px 允许两行折行、对比列 min-width 210/max-width 260 + `white-space: normal`/`word-break: break-word`、外层容器 `overscroll-behavior-x: contain` | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.23」 |
 | **V2.3.24 外置只读覆盖层 10 字段扩容 + 687 题批量标签升级脚本** | ① `taxonomy-dictionary.js` 将 `BANK_OVERLAY_FIELDS` 由 7 项扩为 10 项（新增 `pitfalls`/`triggerSignals`/`examOrigin`）并同步 `createEmptyOverlayEntry()`；② `reserve-bank.js` 升级 `applyTaxonomyOverlay()` 支持 10 字段类型归一化、空值兜底、不以空值覆盖原库非空值、100% 兼容旧 7 字段覆盖层与平铺/entries 双形态，并修复 `buildStemIndex`/`normalizeReserveItem` 数学 `页:题` 精确题干命中；沿用既有约定路径 `assets/bank/bank_taxonomy_overlay.json`（文件不存在时 `fetchTaxonomyOverlay` 静默跳过不报错）；③ 新增纯 Node.js ESM 脚本 `scripts/upgrade-bank-tags.mjs`（动态 import 封闭词典与禁词表、支持 `--subject`/`--limit`/`--batch-size`/`--only-weak`/`--dry-run`、越界标签自动重试纠偏 1 次仍不合规则保留原值记 `_warnings`、`data/tag-upgrade/progress.jsonl` 断点续传去重、双份导出 `assets/bank/bank_taxonomy_overlay.json` + UTF-8 BOM `data/tag-upgrade/upgrade_audit.csv`）；④ 新增 `tests/bank-overlay-and-upgrade.test.mjs`（8 项全链路单测，验证 `similarity.js` 35 分坑点/信号权重生效），**69 套测试 100% 全绿**，`--dry-run` 0 费用体检通过 | `[x]` | Antigravity（2026-12-15） | 详见下方交接日志「V2.3.24」 |
+| **V2.3.25 批跑脚本支持 `AQ.` Vertex AI Express 密钥与 `HTTPS_PROXY` 代理** | `scripts/upgrade-bank-tags.mjs` 新增 `isVertexExpressKey`、`buildGeminiEndpoint` 与 `postJsonWithOptionalProxy`：自动识别 `AQ.` 开头密钥走 `aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key=...`，保持对 `AIzaSy`（`v1beta` + `x-goog-api-key`）与自定义 `GEMINI_BASE_URL` 兼容，支持从 `.env.local` 或命令行环境变量读取 `GEMINI_API_KEY` 与 `HTTPS_PROXY`（Node 原生 `CONNECT` 隧道）；补充 3 项单测，**69 套测试 100% 全绿** | `[x]` | Antigravity（2026-12-15） | 详见下方交接日志「V2.3.25」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 17:45] V2.3.25 批跑脚本支持 `AQ.` Vertex AI Express 密钥与 `HTTPS_PROXY` 代理（Antigravity）
+
+* **核查发现**：查阅 `src/core/settings.js`（`testConnection`）与 `src/core/gemini.js`（`callGemini`），前端目前仅实现 `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`（`AIzaSy` 模式，无 `AQ.` / `aiplatform` 分支）。`AQ.` 开头密钥属于 Google Vertex AI Express 模式，请求 `generativelanguage.googleapis.com/v1beta` 会返回 HTTP 401。
+* **改动**：
+  * `scripts/upgrade-bank-tags.mjs`：
+    * 新增 `VERTEX_EXPRESS_BASE_URL = 'https://aiplatform.googleapis.com'`、`isVertexExpressKey()` 与 `buildGeminiEndpoint()`：自动识别 `AQ.` 开头密钥路由至 `https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key={apiKey}`（若显式配置非默认 `GEMINI_BASE_URL` 代理则保留自定义网关前缀）；`AIzaSy` 等标准密钥保持 `{baseUrl}/v1beta/models/{model}:generateContent` + `x-goog-api-key` 请求头。
+    * `resolveApiConfig()` 补齐从 `.env` / `.env.local` 与命令行环境变量读取 `HTTPS_PROXY` / `https_proxy` / `HTTP_PROXY` / `http_proxy`（命令行环境变量优先）。
+    * 新增零依赖 `postJsonWithOptionalProxy()`：未设代理时走原生 `fetch`，配置 `HTTPS_PROXY` 时通过 `node:http` `CONNECT` 隧道 + `node:tls` 发起请求，解决 Node `fetch` 默认忽略 `HTTPS_PROXY` 的问题。
+  * `tests/bank-overlay-and-upgrade.test.mjs`：新增 `[6]` 组 3 项单测（共 11 项），覆盖 `AQ.`/`AIzaSy`/自定义 `GEMINI_BASE_URL` 路由、`.env.local` 与环境变量优先级及本地 `CONNECT` 代理隧道验证。
+* **验收与红线**：`node --test tests/*.test.mjs` → **69 套 / 0 失败 100% 全绿**；`full_md_books.json`、`614` 张原图与 `src/core/merge.js` 零改动。
 
 ### [2026-12-15 17:15] V2.3.24 外置只读覆盖层 10 字段扩容 + 687 题批量标签升级脚本（Antigravity）
 
