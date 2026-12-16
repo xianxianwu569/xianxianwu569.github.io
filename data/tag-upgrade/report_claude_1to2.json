@@ -1,0 +1,1106 @@
+{
+  "model": "claude",
+  "scope": "difficulty-1-2",
+  "issues": [
+    {
+      "id": "PHY-phy_jingdian_mingti-Q100",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写“半长轴→开普勒第三定律→取半个周期”；triggerSignals把“远地点到近地点”误写成“两极点”",
+      "patch": {
+        "skeleton": "半长轴a=(R+R0)/2，由开普勒第三定律(a/R)³=(T'/T)²求椭圆周期T'，A到B走半个椭圆，t=T'/2。",
+        "triggerSignals": [
+          "在圆轨道某点减速进入以地心为焦点的椭圆轨道",
+          "椭圆与地球表面相切且求远地点到近地点的运动时间"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q101",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写面积速度相等a·vA=b·vB这一步",
+      "patch": {
+        "skeleton": "近、远日点速度都垂直于连线，相同时间扫过面积相等得a·vA=b·vB，所以vB=a·vA/b。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q102",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写轨道半径r=月半径+高度及万有引力提供向心力的式子",
+      "patch": {
+        "skeleton": "轨道半径r=月球半径+离月面高度；由GMm/r²=m(4π²/T²)r得M=4π²r³/(GT²)。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q111",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写v、T随r变化的推导",
+      "patch": {
+        "skeleton": "半径r减小，由GMm/r²=mv²/r得v=√(GM/r)变大，再由T=2πr/v知周期变小，选A。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q116",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写角速度相同、r1+r2=L、引力提供向心力",
+      "patch": {
+        "skeleton": "两星绕连线上一点转动，角速度ω相同，各自引力提供向心力，r1+r2=L，联立得ω=√(G(M1+M2)/L³)。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q120",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未说明脚与球接触位移未知所以不能用W=Fs",
+      "patch": {
+        "skeleton": "踢球时脚与球接触的位移未知，球滚动的2m不是踢力作用的位移，不能用W=Fs，选D。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q126",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写vy=gt、P=mg·vy及W=mgh求平均功率",
+      "patch": {
+        "skeleton": "竖直分速度vy=gt=10m/s，P瞬=mg·vy=100W；1s下落h=5m，W=mgh=50J，P均=W/t=50W。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q151",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写水平速度不变、由vy求Δp的过程",
+      "patch": {
+        "skeleton": "水平速度不变，竖直分速度vy=√(v²−v0²)=10m/s，Δp=m·vy=600kg·m/s，方向竖直向下，选A。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q152",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写Δp相同、时间变长、F=Δp/Δt",
+      "patch": {
+        "skeleton": "两种情况动量变化量相同，地毯使作用时间变长，由F=Δp/Δt知动量变化率和作用力小，选C。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q153",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写I=Ft中快拉时间极短冲量小",
+      "patch": {
+        "skeleton": "由I=Ft：快拉时作用时间极短，纸带给重物的冲量小，重物动量几乎不变而被抽出；慢拉时冲量大，选C、D。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q154",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写I=Δp与W=ΔEk的逐段计算",
+      "patch": {
+        "skeleton": "恒力下I=FΔt=Δp：I1=mv，I2=2mv−mv=mv，相等；W=ΔEk：W1=½mv²，W2=3/2mv²，故W1<W2，选D。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q167",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述题目，未写人船动量守恒与位移关系式",
+      "patch": {
+        "skeleton": "人船系统动量守恒，m·s人=M·s船，且s人+s船=s0，联立得船前进s=m·s0/(M+m)。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q264",
+      "category": "骨架缺漏",
+      "reason": "skeleton缺“每个等势面差7eV、面3处动能12eV”这一步，直接跳到总能量12eV",
+      "patch": {
+        "skeleton": "a到b动能减21eV跨3个等势面，每面7eV；到面3(φ=0)动能12eV即总能量12eV，电势能−8eV时动能20eV。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q184",
+      "category": "骨架缺漏",
+      "reason": "skeleton只复述表格内容，未写x与v相差T/4的判断方法",
+      "patch": {
+        "skeleton": "位移x与速度v相位差T/4：x为零时v最大，x最大时v为零，逐行对照各时刻取值，判断哪行是x、哪行是v。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q363",
+      "category": "骨架缺漏",
+      "reason": "skeleton用“速停”等简写，未写清磁通变化→感应电流→阻碍运动→机械能变电能的过程",
+      "patch": {
+        "skeleton": "环进出磁场边界时磁通量变化，产生感应电流，阻碍环运动，机械能变电能，环很快停下；全空间有磁场则磁通不变，无电流，不会很快停。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P019-T1-Q04-023",
+      "category": "骨架缺漏",
+      "reason": "公式结论笔误：f(x)<a恒成立应得a≤0选A，原写a<1选B；knowledgePoints/pitfalls同错，并含“下确界”黑话",
+      "patch": {
+        "tools": [
+          "参变分离",
+          "看x→+∞时的变化趋势"
+        ],
+        "knowledgePoints": [
+          "f(x)<a化为a(x²−1)<2lnx",
+          "x>1时化为a<2lnx/(x²−1)",
+          "该式在(0,1)内递减，x→+∞时趋近0但取不到0，故a≤0"
+        ],
+        "pitfalls": [
+          "把x→1⁺时的值1当成边界，误选B",
+          "没发现比值越来越小、最小趋势在x→+∞",
+          "不检验a=0能否取到"
+        ],
+        "skeleton": "化为a<2lnx/(x²−1)，x>1时该式在(0,1)内递减，x→+∞趋近0但取不到0，a要小于它所有取值，故a≤0，选A。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P007-T1-Q01-005",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints中f′(x)公式笔误，应为[a−(x+1)eˣ]/(eˣ+a)²",
+      "patch": {
+        "knowledgePoints": [
+          "最大值为1要求在极值点x0满足f(x0)=1且f′(x0)=0",
+          "f′(x)=[a−(x+1)eˣ]/(eˣ+a)²，得a=(x+1)eˣ",
+          "与f=1联立得x+2=(x+2)eˣ，x=0，a=1"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q055",
+      "category": "关键词误触",
+      "reason": "水平面上斜拉/斜推物体被误归“斜面滑块”",
+      "patch": {
+        "topicDomain": "原子物理与无模型专项",
+        "leadModel": "无模型题",
+        "supportModels": [
+          "正交分解"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q051",
+      "category": "关键词误触",
+      "reason": "等时圆是沿弦的斜面下滑，被“圆”字误归竖直面圆周",
+      "patch": {
+        "topicDomain": "力学对象与连接体",
+        "leadModel": "斜面滑块"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q099",
+      "category": "关键词误触",
+      "reason": "估算地球半径是平行光+弧长几何，被“地球”字误归天体与卫星，且与同题Q442不一致",
+      "patch": {
+        "topicDomain": "热学与几何光学",
+        "leadModel": "光学几何",
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q247",
+      "category": "关键词误触",
+      "reason": "风车功率是气流动能与功率计算，被“空气”字误归气体与热学",
+      "patch": {
+        "topicDomain": "原子物理与无模型专项",
+        "leadModel": "无模型题"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q434",
+      "category": "关键词误触",
+      "reason": "电磁场与电磁波概念辨析，被误归“变化磁场感生电动势”",
+      "patch": {
+        "topicDomain": "原子物理与无模型专项",
+        "leadModel": "无模型题",
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q068",
+      "category": "关键词误触",
+      "reason": "曲线运动合力指向凹侧的判断，被误归一般圆周运动",
+      "patch": {
+        "topicDomain": "原子物理与无模型专项",
+        "leadModel": "无模型题",
+        "skeleton": "曲线运动的合力指向轨迹凹侧；B对A是斥力，B在受力方向的反侧，P、Q两处切线的公共一侧即B所在区域，选A。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P083-T3-Q01-118",
+      "category": "关键词误触",
+      "reason": "双极值点“消参”步骤被误归导数同构与指对放缩",
+      "patch": {
+        "topicDomain": "函数基本性质",
+        "leadModel": "函数单调性与极值最值",
+        "supportModels": [
+          "换元与构造"
+        ],
+        "tools": [
+          "参数表示",
+          "代入消参",
+          "韦达定理"
+        ],
+        "pitfalls": [
+          "用x₁、x₂表示参数时漏项或符号错",
+          "极值点方程使用前未验证是两根",
+          "代入后未整理成只含x₁、x₂的对称形式"
+        ],
+        "skeleton": "根据极值点方程把参数a用x₁、x₂表示，代入目标式消参，整理成只含x₁、x₂的式子。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P088-T3-Q04-136",
+      "category": "关键词误触",
+      "reason": "双极值点“比值换元求最值”被误归导数含参分类讨论，与同系列不一致",
+      "patch": {
+        "topicDomain": "函数基本性质",
+        "leadModel": "函数单调性与极值最值",
+        "supportModels": [
+          "换元与构造"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q363",
+      "category": "主次偏离",
+      "reason": "金属环进出磁场边界属线框切割类，不属“变化磁场感生电动势”",
+      "patch": {
+        "leadModel": "导轨棒与线框"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P005-T1-Q01-003",
+      "category": "主次偏离",
+      "reason": "证eˣ−lnx>2靠切线放缩，不是恒成立问题",
+      "patch": {
+        "leadModel": "导数同构与指对放缩",
+        "tools": [
+          "切线放缩",
+          "取等条件检验"
+        ],
+        "supportModels": [
+          "放缩尺度控制"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P140-T1-Q06-204",
+      "category": "主次偏离",
+      "reason": "核心是单调性转化为a≥1/(xeˣ)恒成立求参，被归单调性与极值最值；triggerSignals出处还写错",
+      "patch": {
+        "topicDomain": "导数与不等式",
+        "leadModel": "导数恒成立与能成立",
+        "triggerSignals": [
+          "f=axeˣ−lnx−x+1",
+          "f在[1,+∞)单调递增",
+          "判断a≥1/e的充分必要条件"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P142-T1-Q02-209",
+      "category": "主次偏离",
+      "reason": "切点参数化后求b/a最小值，核心是导数求最值，不应归纯函数性质",
+      "patch": {
+        "topicDomain": "导数与不等式",
+        "leadModel": "导数切线与公切线"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q487",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：临界条件与题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q488",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：临界条件与题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q028",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：临界条件与题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q033",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：临界条件与题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q040",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：临界条件与题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q081",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：临界条件与题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q024",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：受力分析与概念辨析题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q027",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：受力分析与题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q029",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：图像面积与题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q038",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：图像面积与题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q039",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：图像面积与题无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q007",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：临界条件与题无关",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q193",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：题中无对应图像斜率/截距或相对运动",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q204",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：题中无对应图像斜率/截距或相对运动",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q290",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：题中无对应图像斜率/截距或相对运动",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q309",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：U-R图线不用斜率与截距",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q334",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q372",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": [
+          "相对运动"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q398",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q419",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q420",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q423",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q426",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q438",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q439",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q442",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q445",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q450",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q459",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q460",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q463",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q465",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q466",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q467",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q468",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q475",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q477",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q484",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q485",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：“临界条件/功能关系”与题目考点无关",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q184",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：题中只有表格，无图像斜率",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P126-T1-Q01-173",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：简单求切线用不到换元与构造",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P126-T1-Q02-174",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：简单求切线用不到换元与构造",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P126-T1-Q03-175",
+      "category": "主次偏离",
+      "reason": "supportModels凑数：简单求切线用不到换元与构造",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q101",
+      "category": "黑话与超纲词",
+      "reason": "tools出现“角动量守恒”，属大学内容",
+      "patch": {
+        "tools": [
+          "开普勒第二定律",
+          "近日点与远日点面积速度相等"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q235",
+      "category": "黑话与超纲词",
+      "reason": "tools出现“麦克斯韦速率分布”，超纲",
+      "patch": {
+        "tools": [
+          "气体分子速率统计分布规律",
+          "中间多两头少的分布特点"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q309",
+      "category": "黑话与超纲词",
+      "reason": "tools出现“渐近线读电动势”，应改为大白话",
+      "patch": {
+        "tools": [
+          "U-R图线越来越平时趋近的值即电动势",
+          "由R处U求电流与内阻",
+          "外电阻等于内阻时输出功率最大"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q193",
+      "category": "黑话与超纲词",
+      "reason": "pitfalls用“未看清”敷衍归因，应写成具体动作",
+      "patch": {
+        "pitfalls": [
+          "没数清N2板上画了两个周期而直接用s=v2T2",
+          "把板速越大误当成沙摆周期越大",
+          "漏掉两板被拉出相同距离这一隐含比较前提"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P056-T1-Q04-068",
+      "category": "黑话与超纲词",
+      "reason": "出现“洛必达”“未定式”，非高中内容",
+      "patch": {
+        "tools": [
+          "导数定极值",
+          "端点趋势判断",
+          "增长快慢比较"
+        ],
+        "knowledgePoints": [
+          "求导定单调与极值，画草图数零点",
+          "开区间端点用“抓大放小”判断函数值正负",
+          "遇0/0或∞/∞型，先化简或求导比较增长快慢"
+        ],
+        "pitfalls": [
+          "开区间端点不判正负就数零点",
+          "抓大放小把幂函数排在指数前",
+          "0/0型直接代入得无意义却不化简"
+        ],
+        "skeleton": "导数定极值，再看x→0⁺、x→+∞时函数值的正负；增长快慢是指数>幂>对数，0/0型先化简或求导比较。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P104-T5-Q01-151",
+      "category": "黑话与超纲词",
+      "reason": "出现“上界/下界/凸性/凸函数”等术语，应改用图像在直线上方下方和凹凸",
+      "patch": {
+        "tools": [
+          "切线放缩",
+          "图像凹凸判断",
+          "放缩卡边界"
+        ],
+        "knowledgePoints": [
+          "前问切线或不等式即单侧边界f(x)≥kx+b（图像在直线上方）",
+          "或f(x)≤kx+b（图像在直线下方）",
+          "借助图像凹凸放缩卡出零点位置"
+        ],
+        "pitfalls": [
+          "忘记核对切线不等式的取等点",
+          "凹凸方向弄反导致放缩方向用错",
+          "放缩后未说明等号取不到"
+        ],
+        "triggerSignals": [
+          "前问切线或不等式作为单侧边界",
+          "f(x)≥kx+b或f(x)≤kx+b",
+          "用图像凹凸方向估零点位置"
+        ],
+        "skeleton": "把前问切线或不等式当作单侧边界f(x)≥kx+b或f(x)≤kx+b，结合图像凹凸放缩，卡出零点位置。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P058-T1-Q03-071",
+      "category": "黑话与超纲词",
+      "reason": "pitfalls出现“渐近线”，应改为端点变化趋势",
+      "patch": {
+        "pitfalls": [
+          "只算极值不比较两个极值大小",
+          "开区间端点极限直接代入得无意义",
+          "忽略端点处的变化趋势导致草图走势画错"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P134-T1-Q01-188",
+      "category": "黑话与超纲词",
+      "reason": "pitfalls出现“下界”，应改为趋近0但取不到0",
+      "patch": {
+        "pitfalls": [
+          "切线方程写成y=eᵗ(x−t)+eᵗ漏常数项整理",
+          "误认为b>eᵃ有两条切线",
+          "忽略t→−∞时h趋近0但取不到0"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P126-T1-Q01-173",
+      "category": "乱码与非例题",
+      "reason": "triggerSignals出处写成“2026全国1卷”，实为2024全国甲卷",
+      "patch": {
+        "triggerSignals": [
+          "2024全国甲卷y=5x+8lnx在(1,5)切线",
+          "含lnx一次项求导",
+          "选择题斜率13"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P126-T1-Q02-174",
+      "category": "乱码与非例题",
+      "reason": "triggerSignals出处“2026全国1卷”无依据，已删",
+      "patch": {
+        "triggerSignals": [
+          "f=(eˣ+2sinx)/(1+x²)在(0,1)处的切线",
+          "切线与两坐标轴围成面积",
+          "选项1/6、1/3、1/2、2/3"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P126-T1-Q03-175",
+      "category": "乱码与非例题",
+      "reason": "triggerSignals出处“2026全国1卷”无依据，已删",
+      "patch": {
+        "triggerSignals": [
+          "eˣ+x在(0,1)处的切线与ln(x+1)+a相切",
+          "求a的值",
+          "公切线问题"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P047-T2-Q01-058",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P047-T2-Q02-056",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P056-T1-Q04-068",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P058-T1-Q01-069",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P058-T1-Q02-070",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P058-T1-Q03-071",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P058-T1-Q04-072",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P070-T1-Q01-085",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P070-T1-Q02-086",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P071-T1-Q01-088",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P071-T1-Q02-089",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P071-T1-Q03-090",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P076-T2-Q01-097",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P077-T2-Q02-098",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P078-T2-Q01-100",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P078-T2-Q02-101",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P078-T2-Q03-102",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P078-T2-Q04-103",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P082-T3-Q01-108",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P082-T3-Q02-109",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P082-T3-Q03-110",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P082-T3-Q04-111",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P083-T3-Q01-118",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P083-T3-Q02-113",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P083-T3-Q03-114",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P083-T3-Q04-115",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P083-T3-Q05-116",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P087-T3-Q01-128",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P087-T3-Q02-129",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P087-T3-Q03-130",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P087-T3-Q04-131",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P087-T3-Q05-132",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P087-T3-Q06-133",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P088-T3-Q01-134",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P088-T3-Q02-135",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P088-T3-Q04-136",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P094-T4-Q01-141",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P104-T5-Q01-151",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P104-T5-Q02-152",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P105-T5-Q04-154",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P113-T1-Q01-161",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P113-T1-Q02-162",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P114-T1-Q01-163",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P115-T1-Q02-164",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P130-T1-Q01-182",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P130-T1-Q02-183",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P133-T1-Q01-186",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P135-T1-Q01-192",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P135-T1-Q02-193",
+      "category": "乱码与非例题",
+      "reason": "整条对应的是方法讲解/步骤卡而非例题，建议移出例题库或转方法库",
+      "patch": {}
+    }
+  ]
+}

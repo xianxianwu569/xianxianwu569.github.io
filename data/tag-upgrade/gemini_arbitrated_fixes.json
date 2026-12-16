@@ -1,0 +1,236 @@
+{
+  "MATH-math_sxyl_daoshu-P100-T4-Q04-146": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移"
+  },
+  "MATH-math_sxyl_daoshu-P101-T4-Q05-147": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "skeleton": "a=−1时f(0)=−2、f′(0)=2；分离a≤(eˣ−x²/2−1)/x，当x→0⁺时右式趋近1，得a≤1；两零点证3e^{x₁}+e^{x₂}>3a。"
+  },
+  "MATH-math_sxyl_daoshu-P106-T5-Q01-155": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移"
+  },
+  "MATH-math_sxyl_daoshu-P108-T5-Q03-157": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移"
+  },
+  "MATH-math_sxyl_daoshu-P109-T5-Q04-158": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移"
+  },
+  "MATH-math_sxyl_daoshu-P111-T5-Q06-160": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移",
+    "triggerSignals": [
+      "2026太原f=|x+2|e^{−x}−a有三个实根",
+      "求a范围得(0,e)",
+      "证x₂+x₃>−2与x₂−x₁<a(1/e+1/e²)"
+    ],
+    "pitfalls": [
+      "分段求导漏掉绝对值变号",
+      "忽略x=−2处函数值0使一根落在左侧",
+      "把极大值e误当最小值"
+    ]
+  },
+  "MATH-math_sxyl_daoshu-P121-T1-Q05-169": {
+    "triggerSignals": [
+      "第一问证f≥0用cosx≥1−x²/2放缩为二次式(a−1/2)x²",
+      "第二问逐项把cos(1/k)缩小成1−1/(2k²)再相加",
+      "后面Σ1/k²这一截要放大成2/3，才能凑出常数−4/3"
+    ]
+  },
+  "MATH-math_sxyl_daoshu-P122-T1-Q06-170": {
+    "leadModel": "导数恒成立与能成立",
+    "supportModels": ["放缩尺度控制", "参数分离"]
+  },
+  "MATH-math_sxyl_daoshu-P128-T1-Q02-179": {
+    "skeleton": "Q在单位圆上故PQ最小为|OP|−1；|OP|²=x²+(lnx−1)²求导得x²+lnx−1=0，x=1取最小√2，PQ=√2−1。",
+    "triggerSignals": [
+      "2026六盘山P在y=lnx−1、Q在|y|=√(1−x²)",
+      "线段PQ最小值",
+      "曲线到圆弧距离"
+    ],
+    "pitfalls": [
+      "忘记|y|=√(1−x²)表示上下两段圆弧",
+      "距离圆上点误直接用|OP|不减半径",
+      "驻点方程x²+lnx−1=0不会观察x=1"
+    ]
+  },
+  "MATH-math_sxyl_daoshu-P137-T1-Q01-195": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移"
+  },
+  "MATH-math_sxyl_daoshu-P138-T1-Q02-198": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移"
+  },
+  "MATH-math_sxyl_daoshu-P140-T1-Q05-203": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩"
+  },
+  "MATH-math_sxyl_daoshu-P141-T1-Q09-207": {
+    "leadModel": "导数同构与指对放缩"
+  },
+  "MATH-math_sxyl_daoshu-P143-T1-Q06-213": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立"
+  },
+  "MATH-math_sxyl_daoshu-P144-T1-Q07-214": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立"
+  },
+  "MATH-math_sxyl_daoshu-P144-T1-Q08-215": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立"
+  },
+  "MATH-math_sxyl_daoshu-P144-T1-Q10-216": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立"
+  },
+  "PHY-phy_jingdian_mingti-Q050": {
+    "supportModels": ["受力分析"],
+    "skeleton": "初态两弹簧与重力平衡；取向下为正，拔N与拔M两式相加得a1+a2=g，由|a1|=12得a2=−2或22m/s²，选BC。"
+  },
+  "PHY-phy_jingdian_mingti-Q150": {
+    "pitfalls": [
+      "把物块速度减为零误当成与小车相对静止",
+      "求物块对地位移时直接用相对位移或小车位移",
+      "忽略小车受恒力F导致系统动量不守恒"
+    ]
+  },
+  "PHY-phy_jingdian_mingti-Q171": {
+    "supportModels": ["相对运动", "临界条件", "功能关系"]
+  },
+  "PHY-phy_jingdian_mingti-Q174": {
+    "skeleton": "分段列式：A滑行l1用动能定理，A、B碰撞用动量守恒（紧贴共速但不粘连），压缩至l2再返回原长分离，结合能量守恒与A返P动能定理反推初速v。",
+    "triggerSignals": [
+      "滑块A滑行l1后与弹簧相连的等质量B碰撞后紧贴但不粘连",
+      "弹簧最大形变l2且最后A恰好返回P停止",
+      "两滑块与导轨间动摩擦因数均为μ"
+    ]
+  },
+  "PHY-phy_jingdian_mingti-Q248": {
+    "topicDomain": "抛体与圆周运动",
+    "leadModel": "天体与卫星",
+    "supportModels": ["功能关系"],
+    "skeleton": "由近圆轨道动能½MgR²/(R+h)加引力势能MgRh/(R+h)得初机械能，扣除销毁、残片升温动能等项后求散失能E'。"
+  },
+  "PHY-phy_jingdian_mingti-Q273": {
+    "topicDomain": "静电场与电路",
+    "leadModel": "静电场与电势"
+  },
+  "PHY-phy_jingdian_mingti-Q415": {
+    "tools": [
+      "e=BLv=BLv0 sinωt写成正弦式",
+      "有效值ε=6/√2V求外电路电压",
+      "滑片移至最上端时两支路并联外阻最小求最大热",
+      "Q=U²/R2·t求一段时间热量"
+    ]
+  },
+  "MATH-math_sxyl_daoshu-P026-T2-Q02-031": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立"
+  },
+  "MATH-math_sxyl_daoshu-P050-T2-Q02-060": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩",
+    "skeleton": "由x₀²e^{x₀}+e²lnx₀−2e²=0变形得x₀e^{x₀}=(2−lnx₀)e^{2−lnx₀}，利用teᵗ在(0,+∞)单调递增得x₀=2−lnx₀，故x₀+lnx₀=2，选B。"
+  },
+  "MATH-math_sxyl_daoshu-P104-T5-Q03-150": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移"
+  },
+  "MATH-math_sxyl_daoshu-P105-T5-Q03-153": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数极值点偏移"
+  },
+  "MATH-math_sxyl_daoshu-P118-T1-Q02-166": {
+    "leadModel": "导数同构与指对放缩"
+  },
+  "MATH-math_sxyl_daoshu-P119-T1-Q03-167": {
+    "leadModel": "导数同构与指对放缩",
+    "skeleton": "切线y=x得a=1,b=0；分离m≥(ln(x+1)−x)/x²，x→+∞时右式趋0故m≥0；取对数由ln(k+1)<k错位相减证连乘<e。",
+    "pitfalls": [
+      "f(0)=lna=0推出a=1漏写",
+      "求(ln(x+1)−x)/x²范围时只算x→0趋近−1/2而忽略x→+∞趋近0",
+      "分式在x>0与−1<x<0两侧求导符号分析错"
+    ]
+  },
+  "MATH-math_sxyl_daoshu-P120-T1-Q04-168": {
+    "triggerSignals": [
+      "2026德州f=sin(1−x)+lnx",
+      "求和sin(1/2²)+…+sin(1/n²)<ln2",
+      "最值f(1)=0"
+    ]
+  },
+  "MATH-math_sxyl_daoshu-P133-T1-Q02-187": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数切线与公切线"
+  },
+  "MATH-math_sxyl_daoshu-P140-T1-Q07-205": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数同构与指对放缩"
+  },
+  "MATH-math_sxyl_daoshu-P142-T1-Q01-208": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立"
+  },
+  "MATH-math_sxyl_daoshu-P143-T1-Q05-212": {
+    "topicDomain": "导数与不等式",
+    "leadModel": "导数恒成立与能成立"
+  },
+  "PHY-phy_jingdian_mingti-Q011": {
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题"
+  },
+  "PHY-phy_jingdian_mingti-Q013": {
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题",
+    "supportModels": ["受力分析"]
+  },
+  "PHY-phy_jingdian_mingti-Q034": {
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题"
+  },
+  "PHY-phy_jingdian_mingti-Q049": {
+    "topicDomain": "力学对象与连接体",
+    "leadModel": "斜面滑块",
+    "supportModels": ["受力分析"]
+  },
+  "PHY-phy_jingdian_mingti-Q052": {
+    "topicDomain": "原子物理与无模型专项",
+    "leadModel": "无模型题",
+    "supportModels": ["受力分析", "正交分解"]
+  },
+  "PHY-phy_jingdian_mingti-Q185": {
+    "supportModels": ["受力分析"]
+  },
+  "PHY-phy_jingdian_mingti-Q200": {
+    "supportModels": ["单摆"]
+  },
+  "PHY-phy_jingdian_mingti-Q201": {
+    "supportModels": ["单摆"]
+  },
+  "PHY-phy_jingdian_mingti-Q202": {
+    "supportModels": ["单摆"]
+  },
+  "PHY-phy_jingdian_mingti-Q272": {
+    "topicDomain": "静电场与电路",
+    "leadModel": "静电场与电势"
+  },
+  "PHY-phy_jingdian_mingti-Q289": {
+    "topicDomain": "静电场与电路",
+    "leadModel": "静电场与电势"
+  },
+  "PHY-phy_jingdian_mingti-Q447": {
+    "skeleton": "像S'沿S'O直线以2m/s运动；物像垂直镜面间距变化Δx=2v0sin60°t=2√3t，像相对S靠近速度2√3m/s，选D。",
+    "pitfalls": [
+      "把物移动速度2m/s直接当像速度4m/s",
+      "忘记像与物垂直镜面距离变化是物位移的2倍",
+      "相对速度把sin60°误用成cos60°",
+      "把镜像运动方向判成垂直OS向下"
+    ]
+  }
+}

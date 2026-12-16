@@ -1,0 +1,1611 @@
+{
+  "model": "claude",
+  "scope": "part1-4",
+  "issues": [
+    {
+      "id": "MATH-math_sxyl_daoshu-P086-T3-Q05-122",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints第3条将“两极值点”误写为“两极大值点”，与g′方程两根对应一极大一极小矛盾。",
+      "patch": {
+        "knowledgePoints": [
+          "第一问由f′(1)=0与f(1)=e解得a=1、b=−2",
+          "g=f′/eˣ=x+b lnx+1+b/x",
+          "g存在两极值点转化为g′方程两根，证g(x₂)<0并用比值换元求范围"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P099-T4-Q03-145",
+      "category": "主次偏离",
+      "reason": "第(3)问压轴考点是双零点比值换元求1/x₁+1/x₂范围，主模型归为函数零点与交点个数未反映极值点偏移压轴考点。",
+      "patch": {
+        "topicDomain": "导数与不等式",
+        "leadModel": "导数极值点偏移"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P005-T1-Q02-004",
+      "category": "主次偏离",
+      "reason": "leadModel被第(1)问求切点送分点带偏，未反映第(2)问构造导数证明不等式的核心考点。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P005-T1-Q02-004",
+      "category": "骨架缺漏",
+      "reason": "g(x)=sinx+1−ln(2x+2)在(0,π/2)上先增后减，g′零点为极大值点而非极小值点，需验两端点g(0)>0与g(π/2)>0。",
+      "patch": {
+        "skeleton": "f′(1)=2/(2+m)+2=3得m=0，切点(1,1+ln2)；m=2时令g=sinx+1−ln(2x+2)，判g先增后减且两端点均正。",
+        "knowledgePoints": [
+          "f′(x)=2/(2x+m)+2x，切线垂直于x+3y−1=0即斜率3",
+          "f′(1)=2/(2+m)+2=3得m=0，切点(1,1+ln2)",
+          "m=2时约去x²，令g=sinx+1−ln(2x+2)，判g在(0,π/2)先增后减且g(0)>0、g(π/2)>0"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P011-T1-Q05-013",
+      "category": "黑话与超纲词",
+      "reason": "knowledgePoints第3条使用定积分符号∫与大学黑话“超可加”，需改为高中固定变量构造函数求导表述。",
+      "patch": {
+        "knowledgePoints": [
+          "f(0)=0，f′(x)=eˣ[ln(1+x)+1/(1+x)]，f′(0)=1得切线y=x",
+          "g=f′的导数g′=eˣ[ln(1+x)+(1+2x)/(1+x)²]>0",
+          "固定t构造F(s)=f(s+t)−f(s)−f(t)，由f′递增得F′(s)>0，故F(s)>F(0)=0"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P012-T1-Q06-014",
+      "category": "黑话与超纲词",
+      "reason": "knowledgePoints与pitfalls出现定积分符号∫与“积分区间”超纲表述，需改为高中固定变量构造函数求导表述。",
+      "patch": {
+        "knowledgePoints": [
+          "f′(x)=a[ln(ax+1)+1]，极值点满足ln(ax₀+1)=−1",
+          "f′关于x单调递增",
+          "固定n构造F(m)=f(m+n)−f(m)−f(n)，由f′递增得F′(m)>0，故F(m)>F(0)=0"
+        ],
+        "pitfalls": [
+          "f′(x)求导漏乘内层a",
+          "极值条件误写为ax₀+1=0",
+          "双变量不等式不会固定一个变量构造单变量函数求导"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P014-T2-Q03-018",
+      "category": "主次偏离",
+      "reason": "第(1)问指定a=1求切线、第(2)问在a≥1下用指对放缩证f(x)>0，不含含参分类讨论，主模型应为导数同构与指对放缩。",
+      "patch": {
+        "leadModel": "导数同构与指对放缩",
+        "supportModels": [
+          "放缩尺度控制",
+          "换元与构造"
+        ],
+        "skeleton": "a=1时f(1)=e、f′(1)=e−1得切线；a≥1时x<1有alnx<0，x≥1由eᵃˣ>a(x−1)≥alnx证f>0。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P019-T1-Q05-024",
+      "category": "骨架缺漏",
+      "reason": "skeleton中突然出现未交代含义的辅助函数h。",
+      "patch": {
+        "skeleton": "分离a≤(x−1)/(xlnx)记为h(x)，h递减故a≤1/ln2；a=1时g′=1/(x+1)−lnx，隐零点x₀代入估M<1.9。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P020-T1-Q06-025",
+      "category": "主次偏离",
+      "reason": "第(1)问指定a=1不含参，第(2)问为恒成立参变分离求a范围，无含参分类讨论，主模型应为导数恒成立与能成立。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立",
+        "supportModels": [
+          "参数分离",
+          "换元与构造"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P021-T1-Q07-026",
+      "category": "主次偏离",
+      "reason": "leadModel被第(1)问求切线送分点带偏，未反映第(3)问恒成立求参数b范围的压轴考点。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P021-T1-Q07-026",
+      "category": "黑话与超纲词",
+      "reason": "knowledgePoints第3条出现大学黑话“上确界”，需改为高中趋近极限表述。",
+      "patch": {
+        "knowledgePoints": [
+          "曲线在x=1/2处切线过(0,1/2)：f(1/2)−½f′(1/2)=1/2，得a=−2",
+          "f′(x)=2e^{2x}−4x+b，f″=4(e^{2x}−1)，b≥−2时f′(0)=b+2≥0",
+          "x>0时b≥[2x³+2x²+1−e^{2x}]/x，右式在x>0上恒小于−2且x→0⁺时趋近−2，故b≥−2"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P025-T1-Q03-029",
+      "category": "主次偏离",
+      "reason": "第(1)问不含参，第(2)问为换元参变分离求恒成立整数k最大值，无含参分类讨论，主模型应为导数恒成立与能成立。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立",
+        "supportModels": [
+          "参数分离",
+          "换元与构造"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P029-T2-Q02-037",
+      "category": "乱码与非例题",
+      "reason": "STEM整段是“高阶导数的接力”方法讲解与操作步骤卡，并非具体例题。",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P034-T2-Q03-040",
+      "category": "主次偏离",
+      "reason": "topicDomain与leadModel被第(1)问a=−2求极值带偏，未反映第(2)问导数恒成立求参数a范围的压轴考点。",
+      "patch": {
+        "topicDomain": "导数与不等式",
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P034-T2-Q03-040",
+      "category": "骨架缺漏",
+      "reason": "a=−1/2时需证(1+x/2)ln(1+x)≥x，原skeleton与KP所写(1+x)ln(1+x)≥x放缩过松无法推出结论，应改用ln(1+x)≥2x/(x+2)。",
+      "patch": {
+        "skeleton": "a=−2时f′增、f′(0)=0，减(−1,0)增(0,∞)，极小f(0)=0；x≥0需a≤−½，由ln(1+x)≥2x/(x+2)放缩。",
+        "knowledgePoints": [
+          "a=−2时f′=(1+2x)/(1+x)−1+2ln(1+x)，f″>0",
+          "f′(0)=0，f在(−1,0)减、(0,+∞)增，极小值f(0)=0",
+          "x≥0时f≥0需a≤−1/2，由ln(1+x)≥2x/(x+2)验证(1+x/2)ln(1+x)≥x"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P034-T2-Q04-041",
+      "category": "主次偏离",
+      "reason": "第(1)问指定a=1不含参，第(2)问为恒成立参变分离求a范围，主模型应为导数恒成立与能成立。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P034-T2-Q04-041",
+      "category": "黑话与超纲词",
+      "reason": "knowledgePoints第3条出现大学黑话“下确界”，需改为高中趋近极限表述。",
+      "patch": {
+        "knowledgePoints": [
+          "a=1时f=(x−1)eˣ，f′=xeˣ，减(−∞,0)增(0,+∞)",
+          "x>0时f<−1化为a<ln[(eˣ−1)/x]/x",
+          "h(x)=ln[(eˣ−1)/x]/x在x>0上恒大于1/2且x→0⁺时趋近1/2，故a≤1/2"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P035-T2-Q05-042",
+      "category": "主次偏离",
+      "reason": "本题核心为导数恒非负求参、中心对称及(1,2)上f(x)>−2恒成立求b，并无指对同构放缩，主模型应为导数恒成立与能成立。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P036-T2-Q06-043",
+      "category": "主次偏离",
+      "reason": "leadModel被第(1)问求切线送分点带偏，未反映第(2)(3)问恒成立求参数m、k的压轴考点。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P036-T2-Q06-043",
+      "category": "黑话与超纲词",
+      "reason": "tools与knowledgePoints出现“凸性比较”“判凸性”超纲黑话，需改为高中构造差函数求导表述。",
+      "patch": {
+        "tools": [
+          "切线求参数",
+          "端点效应",
+          "二阶导判单调"
+        ],
+        "knowledgePoints": [
+          "f(0)=b，f′(0)=1+a，由切线y=−2x+1得a=−3、b=1",
+          "h=f(x+m)−f(x)−m在x→0⁺需h(0)=m(eᵐ−4)≥0定m≥ln4",
+          "第三问构造F(x)=f(k+x)+f(k−x)−2f(k)，结合f″符号判单调求k最小值"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P037-T2-Q07-044",
+      "category": "黑话与超纲词",
+      "reason": "knowledgePoints第3条出现大学黑话“下确界”，需改为高中最值与端点趋近表述。",
+      "patch": {
+        "knowledgePoints": [
+          "f′(x)=2cosx−a，x∈[0,π]上最小值−2−a≥0得a≤−2",
+          "1≤a≤√3时极大点在x=arccos(a/2)，最大值M=√(4−a²)−a arccos(a/2)",
+          "f(x)≥xcosx分离a≤2sinx/x−cosx，右式在(0,π]上最小值为1（x=π处取1且x→0⁺趋近1），故a≤1"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P038-T2-Q08-045",
+      "category": "主次偏离",
+      "reason": "topicDomain与leadModel被第(1)问求最值送分点带偏，未反映第(2)问双不等式恒成立求a的压轴考点。",
+      "patch": {
+        "topicDomain": "导数与不等式",
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P039-T2-Q09-046",
+      "category": "主次偏离",
+      "reason": "第(1)问指定a=1不含参，第(2)问为恒成立参变分离求a范围，无含参分类讨论，主模型应为导数恒成立与能成立。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立",
+        "supportModels": [
+          "参数分离",
+          "换元与构造"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P040-T2-Q10-047",
+      "category": "主次偏离",
+      "reason": "leadModel被第(1)问求切线送分点带偏，未反映第(3)问恒成立求参数b范围的压轴考点。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P040-T2-Q10-047",
+      "category": "黑话与超纲词",
+      "reason": "knowledgePoints第3条出现大学黑话“上确界”，需改为高中趋近极限表述。",
+      "patch": {
+        "knowledgePoints": [
+          "曲线在x=1/2处切线过(0,1/2)：f(1/2)−½f′(1/2)=1/2，得a=−2",
+          "f′(x)=2e^{2x}−4x+b，b≥−2时f′(0)=b+2≥0，故f递增",
+          "x>0时b≥[2x³+2x²+1−e^{2x}]/x，右式在x>0上恒小于−2且x→0⁺时趋近−2，故b≥−2"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P041-T2-Q11-048",
+      "category": "主次偏离",
+      "reason": "leadModel被第(1)问求切线送分点带偏，未反映第(3)问不等式恒成立求λ范围的压轴考点。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P042-T2-Q12-049",
+      "category": "主次偏离",
+      "reason": "leadModel被第(1)问求切线送分点带偏，未反映第(2)问恒成立分离参数求a范围的核心考点。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P042-T2-Q12-049",
+      "category": "骨架缺漏",
+      "reason": "skeleton与knowledgePoints中突然出现未交代含义的辅助函数h。",
+      "patch": {
+        "skeleton": "f(0)=0、f′(0)=1切线y=x；分离a≥[2ln(x+1)−sinx]/x记为h，h在(0,π/2]递减且x→0⁺趋近1，故a≥1。",
+        "knowledgePoints": [
+          "f(0)=0，f′(x)=eˣ(sinx+cosx)，f′(0)=1，切线y=x",
+          "f(x)≥eˣg(x)化为sinx≥2ln(x+1)−ax",
+          "分离a≥[2ln(x+1)−sinx]/x并记右式为h(x)，h在(0,π/2]递减且x→0⁺趋近1"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P045-T2-Q04-053",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints第1条将x=1代入lnx+1/a误算为1+1/a，应为ln1+1/a=1/a，即a e^{a−1}≥1。",
+      "patch": {
+        "knowledgePoints": [
+          "取x=1代入得eᵃ⁻¹≥1/a，即a eᵃ⁻¹≥1",
+          "由取等点附近必要条件先锁定a≥1",
+          "再用eᵗ≥t+1与lnx≤x−1验证a≥1时恒成立"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P046-T2-Q05-054",
+      "category": "主次偏离",
+      "reason": "topicDomain与leadModel被第(2)问零点问题带偏，未反映第(3)问恒成立求参数m范围的压轴考点。",
+      "patch": {
+        "topicDomain": "导数与不等式",
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P046-T2-Q05-054",
+      "category": "骨架缺漏",
+      "reason": "m=2时f′(x)=2(x+1)eˣ−4x在x=0取最小值2>0，故f(x)在R上单调递增，原skeleton误写为“f先减后增，极小值<0”。",
+      "patch": {
+        "skeleton": "f(0)=1、f′(0)=2得切线y=2x+1；m=2时f′≥2>0，f递增且f(−1)<0<f(0)唯一零点；末问分离m求最值。",
+        "knowledgePoints": [
+          "f(0)=1，f′(x)=2(x+1)eˣ−2mx，f′(0)=2得切线y=2x+1",
+          "m=2时f″(x)=2(x+2)eˣ−4在x=0变号，得f′(x)≥f′(0)=2>0，故f在R上递增",
+          "结合f(−1)<0与f(0)=1得唯一零点；第三问分离m求最值"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P050-T2-Q01-059",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints第2条同构式ve^{veʷ}≥w推导错误且含未定义字母w，与skeleton正确的2λx·e^{2λx}≥xlnx矛盾。",
+      "patch": {
+        "knowledgePoints": [
+          "原式化为2λx·e^{2λx}≥xlnx=e^{lnx}lnx",
+          "由t eᵗ递增得2λx≥lnx，即2λ≥lnx/x",
+          "lnx/x在x=e取最大值1/e，故λ≥1/(2e)"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P051-T2-Q04-062",
+      "category": "骨架缺漏",
+      "reason": "skeleton中突然出现未交代含义的辅助函数φ。",
+      "patch": {
+        "skeleton": "令u=kx、v=1+lnx化为φ(u)≥φ(v)，其中φ(t)=eᵗ(t−1)在t≥0递增，故kx≥1+lnx，求(1+lnx)/x最大1。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P051-T2-Q06-064",
+      "category": "主次偏离",
+      "reason": "本题核心是朗博变形与指数对数同构求最值，并非函数零点与交点个数问题。",
+      "patch": {
+        "topicDomain": "导数与不等式",
+        "leadModel": "导数同构与指对放缩"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P051-T2-Q06-064",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints第1条写“由x₂e^{−x₁}=−lnx₂/x₂得x₂=e^{−x₁}”存在笔误与逻辑倒置，应由x₁eˣ¹=(1/x₂)ln(1/x₂)同构得x₁=−lnx₂。",
+      "patch": {
+        "knowledgePoints": [
+          "由x₁eˣ¹=t与(1/x₂)ln(1/x₂)=t同构得x₁=ln(1/x₂)，即x₂=e^{−x₁}",
+          "目标比x₁/(x₂e^t)=x₁e^{x₁}/e^t=t/e^t",
+          "t e^{−t}在t=1取最大值1/e"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P054-T2-Q10-067",
+      "category": "骨架缺漏",
+      "reason": "f(x)=(x−a+lnx)/x的导数应为(1+a−lnx)/x²（驻点e^{1+a}），原字段全误算为(2−a−lnx)/x²；且skeleton中φ未定义。",
+      "patch": {
+        "skeleton": "求导f′=(1+a−lnx)/x²，按驻点e^{1+a}与e²位置讨论最大值；a=2分离t记右式为φ，求导得零点x₀+lnx₀=3。",
+        "knowledgePoints": [
+          "f′(x)=(1+a−lnx)/x²，驻点x=e^{1+a}",
+          "按e^{1+a}与e²的大小分类讨论求最大值",
+          "a=2时分离t>(x−2+lnx)/(2xe^{x+1})，导函数零点满足x₀+lnx₀=3"
+        ],
+        "triggerSignals": [
+          "f(x)=(x−a+lnx)/x在(0,e²]上最值",
+          "驻点含e^{1+a}需与e²比大小",
+          "f(x)<2te^{x+1}恒成立求t范围"
+        ],
+        "pitfalls": [
+          "f′符号由分子1+a−lnx决定，求导易把分子符号算错",
+          "分类讨论漏掉驻点在区间外的情况",
+          "第二问分离t后分母e^{x+1}抄成eˣ"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P060-T1-Q03-075",
+      "category": "骨架缺漏",
+      "reason": "g′=xe^{1−x}(−x²+6x−6)有三个零点使g先增后减再增再减，原skeleton误写为“减增减”，且KP第3条符号写反成6−6x−x²。",
+      "patch": {
+        "skeleton": "由f(1)=0、f′(1)=−1得a=−1,b=1；g=1+x²(x−3)e^{1−x}，求导判g增减增减，与x轴交两次，f有2个极值点。",
+        "knowledgePoints": [
+          "由切点f(1)=0与f′(1)=−1解得a=−1,b=1",
+          "g=f′(x)=1+x²(x−3)e^{1−x}，求导得g′=x e^{1−x}(−x²+6x−6)",
+          "由g′三个零点0与3±√3判号得g先增后减再增再减，与x轴有两个交点"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P083-T3-Q06-117",
+      "category": "主次偏离",
+      "reason": "leadModel被第(1)问讨论单调性带偏，未反映第(2)问双极值点韦达消参证中点不等式的极值点偏移压轴考点。",
+      "patch": {
+        "leadModel": "导数极值点偏移"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P091-T3-Q03-139",
+      "category": "骨架缺漏",
+      "reason": "skeleton中突然出现未交代含义的辅助函数g。",
+      "patch": {
+        "skeleton": "f′=a lnx−x，两极值点即a=x/lnx有两根，记g=x/lnx在x=e取最小e得a>e；设x₁<e<x₂证x₁+x₂>2a。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P097-T4-Q01-143",
+      "category": "主次偏离",
+      "reason": "第(2)问压轴考点是双零点对称构造证x₁x₂<1，主模型应为导数与不等式下的导数极值点偏移。",
+      "patch": {
+        "topicDomain": "导数与不等式",
+        "leadModel": "导数极值点偏移"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P098-T4-Q02-144",
+      "category": "主次偏离",
+      "reason": "第(2)(ii)问压轴考点为双零点对称构造证x₁x₂>e²，主模型应为导数与不等式下的导数极值点偏移。",
+      "patch": {
+        "topicDomain": "导数与不等式",
+        "leadModel": "导数极值点偏移"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P098-T4-Q02-144",
+      "category": "黑话与超纲词",
+      "reason": "knowledgePoints出现大学黑话“下确界”且第2条把“两零点”误写为“两极值”，pitfalls出现超纲词“洛必达”。",
+      "patch": {
+        "knowledgePoints": [
+          "f≥0在[1,+∞)分离a≤(x−1/x)/lnx，右式在x>1上恒大于2且x→1⁺趋近2，故a≤2",
+          "g=(1+a)x−a lnx有两个零点需−e/(e−1)<a<−1",
+          "g有两零点x₁<x₂，证x₁x₂>e²"
+        ],
+        "pitfalls": [
+          "x=1处端点趋势不会用构造辅助函数或切线放缩确定分界值2",
+          "忽略g有两个零点需极大值大于0",
+          "积型偏移目标x₁x₂>e²应对极值点大于e的特征"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P101-T4-Q05-147",
+      "category": "黑话与超纲词",
+      "reason": "knowledgePoints第2条出现大学词汇“下确界”，需改为高中一线教学表述。",
+      "patch": {
+        "knowledgePoints": [
+          "a=−1时f(0)=−2、f′(0)=2得切线y=2x−2",
+          "x≥0恒成立分离a≤(eˣ−x²/2−1)/x，右式在(0,+∞)递增且x→0⁺趋近1得a≤1",
+          "两零点x₁<x₂证3e^{x₁}+e^{x₂}>3a"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P106-T5-Q01-155",
+      "category": "骨架缺漏",
+      "reason": "两极值点方程m=2xlnx−3x在x→0⁺时趋近0，两根范围漏写上界0，应为−2√e<m<0。",
+      "patch": {
+        "skeleton": "g=2xlnx−3x−m，m=0时切线y=x−2e；两极值点需−2√e<m<0；借单侧边界证x₂−x₁<m+2e。",
+        "knowledgePoints": [
+          "m=0时g=2xlnx−3x，g(e)=−e、g′(e)=1得切线y=x−2e",
+          "f两极值点即m=2xlnx−3x有两根，右式在x=√e取最小−2√e且x→0⁺趋近0，故−2√e<m<0",
+          "证x₂−x₁<m+2e用单侧边界相加"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P122-T1-Q06-170",
+      "category": "黑话与超纲词",
+      "reason": "knowledgePoints第2条出现大学词汇“上确界”，需改为高中单调性与趋势表述。",
+      "patch": {
+        "knowledgePoints": [
+          "切点(1,1)、斜率−1/2得a−b=1、a+b=3/2，解得a=5/4,b=1/4",
+          "b=1时f>0对x>1恒成立分离a>1/x²+2lnx/x，右式在(1,+∞)递减且x→1⁺趋近1得a≥1",
+          "由ln((2i+1)/(2i−1))<2/√(4i²−1)累加得Σ>ln(2n+1)"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P123-T1-Q07-171",
+      "category": "骨架缺漏",
+      "reason": "skeleton对第(2)问仅复述“x>0时f<−1求a范围”，漏写二阶求导放缩得a≤1/2及衔接第(3)问的核心动作。",
+      "patch": {
+        "skeleton": "a=1时f′=xeˣ判单调；x>0时f<−1由f″(0)≤0及放缩得a≤1/2；取a=1/2换元放缩累加证和>ln(n+1)。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P139-T1-Q04-202",
+      "category": "骨架缺漏",
+      "reason": "skeleton与knowledgePoints沿用题干OCR错字q（实为a），且未写明化为F(e^{a/2})>F(e)解得0<a<2。",
+      "patch": {
+        "skeleton": "同除lnx₁lnx₂得F=f(x)−x/lnx递减且F(e)=0；所给不等式(q应为a)化为F(e^{a/2})>F(e)得0<a<2。",
+        "knowledgePoints": [
+          "同除lnx₁lnx₂>0得f(x₁)−x₁/lnx₁<f(x₂)−x₂/lnx₂",
+          "构造F(x)=f(x)−x/lnx在(1,+∞)递减",
+          "由f(e)=e得F(e)=0，将af(e^{a/2})>2e^{a/2}化为F(e^{a/2})>F(e)解得0<a<2"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P143-T1-Q06-213",
+      "category": "骨架缺漏",
+      "reason": "skeleton与knowledgePoints沿用题干印反的不等号，把lnx≤(a−e)x+2b与2b/a≥误写成反向不等号，导致无法推出最小值。",
+      "patch": {
+        "skeleton": "lnx≤(a−e)x+2b需a>e且2b≥−ln(a−e)−1；2b/a≥−[ln(a−e)+1]/a，u=a−e求导u=e最小−1/e。",
+        "knowledgePoints": [
+          "lnx≤(a−e)x+2b恒成立需a>e且2b≥−ln(a−e)−1",
+          "2b/a≥[−ln(a−e)−1]/a",
+          "令u=a−e，求导u lnu=e得u=e即a=2e，最小值−1/e，选B"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P144-T1-Q07-214",
+      "category": "骨架缺漏",
+      "reason": "skeleton中突然出现未交代含义的辅助函数h。",
+      "patch": {
+        "skeleton": "f≤0需a>e，lnx+(e−a)x最大−ln(a−e)−1，b/a≥[−ln(a−e)−1]/2a，u=a−e求导u=e最小−1/2e。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q020",
+      "category": "关键词误触",
+      "reason": "水上滑水板匀速滑行被“倾斜滑板”误归为斜面滑块，且求牵引速度极值并无物理临界条件。",
+      "patch": {
+        "topicDomain": "原子物理与无模型专项",
+        "leadModel": "无模型题",
+        "supportModels": [
+          "受力分析",
+          "正交分解"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q021",
+      "category": "骨架缺漏",
+      "reason": "skeleton中出现未交代含义的角度字母β和γ。",
+      "patch": {
+        "skeleton": "两绳张力相等故与竖直夹角相同；整体重心线过滑轮C并平分∠ACB，由角平分线定理AC/BC=1/3，得AC=L/4。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q022",
+      "category": "关键词误触",
+      "reason": "轧钢机双滚轮轧钢板既无斜面也无滑块，误归为斜面滑块。",
+      "patch": {
+        "topicDomain": "原子物理与无模型专项",
+        "leadModel": "无模型题"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q044",
+      "category": "主次偏离",
+      "reason": "自由下落反弹求总时间用等比数列求和，全程无图像，挂图像面积属于凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q045",
+      "category": "主次偏离",
+      "reason": "分段匀加速用速度位移公式逐段累加求解，全程无图像，挂图像面积属于凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q050",
+      "category": "主次偏离",
+      "reason": "拔去销钉瞬间求加速度属于瞬时受力突变分析，不涉及临界条件，挂临界条件属于凑数。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q067",
+      "category": "骨架缺漏",
+      "reason": "skeleton与knowledgePoints中子弹穿出过程的位移公式笔误写成了v0t/2（应为3v0t/4）。",
+      "patch": {
+        "skeleton": "子弹a=f/m、木块a/2，由相对位移l=3v0t/4−½a0t²得f=5mv0²/(16l)、L1=l/5；带上按相对位移l求v′。",
+        "knowledgePoints": [
+          "子弹a=f/m，木块a0=f/(2m)=a/2",
+          "穿出时t=v0/(2a)，相对位移l=s−L1=3v0t/4−½a0t²得f=5mv0²/(16l)、L1=l/5",
+          "木块随带以u运动时按相对位移l列二次方程求v′，并讨论能否穿出"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q087",
+      "category": "主次偏离",
+      "reason": "单质点水平面圆周运动放绳后切线飞出再拉紧，应归一般圆周运动，且原挂的关联速度与临界条件均与本题无关。",
+      "patch": {
+        "topicDomain": "抛体与圆周运动",
+        "leadModel": "一般圆周运动",
+        "supportModels": [
+          "正交分解"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q097",
+      "category": "骨架缺漏",
+      "reason": "skeleton中“F等Fsinα=mg”存在语句残缺，且未交代角α的含义。",
+      "patch": {
+        "skeleton": "r²+(L/2)²=(1.5L−r)²得r=2L/3；两绳同为F，3F/5=mg、9F/5=mω²r得F=5mg/3、ω=3√(g/2L)。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q107",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述三问题目，漏写牛顿第二定律、引力随高度变化及近地密度公式等核心求解动作。",
+      "patch": {
+        "skeleton": "由N−mg=mg0/2及g/g0=R²/(R+h)²求h；近地环绕求ρ=3π/(GT0²)；极地高H引力等于赤道压力求H。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q108",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目，漏写地球自转60°几何相切求轨道半径2R及开普勒第三定律作比动作。",
+      "patch": {
+        "skeleton": "日落后4h地球自转60°，由光线相切几何关系得卫星轨道半径r=R/cos60°=2R，与同步卫星r0=6R用开普勒第三定律作比求周期。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q110",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目，漏写斜面平抛求g、黄金代换求R与第一宇宙速度公式的核心动作。",
+      "patch": {
+        "skeleton": "由斜面平抛tanθ=gt/(2v0)解得g=2v0tanθ/t，结合GM/R²=g求星球半径R，再由第一宇宙速度v=√(gR)求最小速度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q113",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目，漏写求卫星周期T1、一天内昼半球过赤道次数与最小弧长公式。",
+      "patch": {
+        "skeleton": "由GM/(R+h)²=4π²(R+h)/T1²及GM=gR²求周期T1，一天昼半球过赤道T/T1次，每次至少拍赤道弧长2πR·T1/T。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q119",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目，漏写双星理论周期方程及叠加中心暗物质球引力求密度的核心动作。",
+      "patch": {
+        "skeleton": "双星由Gm²/L²=m(4π²/T计²)(L/2)求理论周期；叠加中心暗物质球引力对比周期比求暗物质质量M，再除以球体积求密度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q123",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目，漏写大气压最多托起10m水柱、前10m变力做功与后5m克服大气压恒力做功的分段核心动作。",
+      "patch": {
+        "skeleton": "大气压最多托起10m水柱，分两段求功：前10m拉力线性增大，做功等于水柱重力势能增量；后5m下方真空，恒力p0S克服大气压做功，相加得总功。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q124",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目，漏写由匀速下滑求μ、正交分解求最小拉力及无摩擦竖直拉起做功最少的核心动作。",
+      "patch": {
+        "skeleton": "匀速下滑得μ=tanα；匀速上滑正交分解求Fmin及倾角；做功最少须无摩擦且动能不变，即竖直向上拉F=mg，Wmin=mglsinα。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q138",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目漏写受力与动能定理动作，且pitfalls第1条错将“速度最大”列为加速度为零位置的误判对象。",
+      "patch": {
+        "skeleton": "合力为零2Fsinθ=mg得h=√3l/3；由绳长增量求C端位移与做功；对释放至平衡点及最低点列动能定理，求最大速度vm与最大距离H。",
+        "pitfalls": [
+          "把加速度为零（速度最大）的位置误当成物块停止的最低位置",
+          "求C端移动距离时漏算绳斜边变化量",
+          "忽略两绳夹角随物块下降而改变导致拉力分力变化"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q139",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目，漏写求同步轨道半径r、赤道自转初速省功及动能定理求最小发射功的核心动作。",
+      "patch": {
+        "skeleton": "由GM/r²=4π²r/T²及GM=gR²求同步轨道半径r与轨长；赤道自转线速度最大可省功；由动能定理结合引力负功与绕行、自转动能求最小功。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q143",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目，漏写判断共速、机械能增量求做功、相对位移求摩擦生热及三段时间求和的核心动作。",
+      "patch": {
+        "skeleton": "算加速位移判是否达共速v，杆机械能增量即电动机对杆做功；由f·Δs算摩擦生热；累加加速、匀速及释放后竖直上抛落回坑底三段时间得周期。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q145",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目，漏写最高点临界速度、机械能守恒求vB、平抛求xAB与匀加速求加速度的核心动作。",
+      "patch": {
+        "skeleton": "最高点临界vC=√(gR)，机械能守恒得vB=√(5gR)；C到A平抛下落2R得xAB=2R，再由vB²=2axAB得a=5g/4。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q146",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题目，漏写碰钉后圆周半径r=L−d、最高点临界速度与机械能守恒联立解得d=3L/5的核心动作。",
+      "patch": {
+        "skeleton": "设OP=d，碰钉后半径r=L−d，由最高点v=√(gr)与机械能守恒mg(L−2r)=½mv²解得r=2L/5，故OP最小为3L/5。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q148",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干条件与设问，漏写同轴速度约束、机械能守恒及平衡态求最大速度的核心解法。",
+      "patch": {
+        "skeleton": "利用同轴转动vA=2vB对系统列机械能守恒，求A最低点速度与B最大高度；再找系统重力势能最低的平衡态求B最大速度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q150",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写隔离受力求加速度、分阶段算对地位移及能量变化的核心动作。",
+      "patch": {
+        "skeleton": "隔离求物块与小车加速度，算物块减速到零时间及共速前对地位移，再用恒力做功减去相对滑动摩擦生热求系统机械能变化。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q161",
+      "category": "主次偏离",
+      "reason": "本题无临界状态分析，supportModels挂“临界条件”属于凑数，应改为实际用到的“功能关系”。",
+      "patch": {
+        "supportModels": [
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q161",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写自由落体得触地速率、A反弹后与B碰撞动量守恒及竖直上抛核心解法。",
+      "patch": {
+        "skeleton": "由自由落体得触地速率√(2gH)，A原速反弹后与下落的B碰撞列动量守恒求B碰后速度，再用竖直上抛公式求B上升高度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q162",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写绳绷紧瞬间动量守恒及按m能否着地分类讨论的核心解法。",
+      "patch": {
+        "skeleton": "m自由下落h后绳绷紧瞬间由动量守恒求共速，再以m恰好着地为临界分类讨论，结合机械能守恒与竖直上抛求M最大高度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q166",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写竖直动量定理求弹力冲量及水平方向分滑动与共速讨论的核心解法。",
+      "patch": {
+        "skeleton": "竖直向由动量定理得弹力冲量2m√(2gh)，水平向分全程滑动（由摩擦冲量求速）与提前共速两类讨论小球弹起水平速度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q171",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写最低点分离判断、水平动量守恒与机械能守恒求解的核心过程。",
+      "patch": {
+        "skeleton": "判C过最低点时A、B分离，对系统列水平动量与机械能守恒求三者速度；分离后用A、C水平共速与机械能守恒求C最大偏角。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q172",
+      "category": "主次偏离",
+      "reason": "本题无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": [
+          "相对运动",
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q172",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写绳绷紧瞬间m1与m2动量守恒及随后三者共速与摩擦生热的核心解法。",
+      "patch": {
+        "skeleton": "分两阶段：绳绷紧瞬间m1、m2动量守恒求共速（m3未动），随后三者动量守恒求同速，再由能量损失等于摩擦生热求相对位移。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q173",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写弹簧原长分离、系统动量与机械能守恒及二次压缩共速的核心解法。",
+      "patch": {
+        "skeleton": "弹簧恢复原长时B、C分离，对A、B、C列动量与机械能守恒求C动能即B对C做功；分离后A、B共速时弹簧二次压缩势能最大。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q174",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写多过程分段列动能定理、碰撞动量守恒及能量守恒反推初速的核心解法。",
+      "patch": {
+        "skeleton": "分段列式：A滑行l1用动能定理，A、B碰撞用动量守恒，压缩至l2再返回原长分离结合能量守恒与A返P动能定理反推初速v。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q175",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写牛顿第二定律、共速动量守恒及斥力做功求最小距离的核心解法。",
+      "patch": {
+        "skeleton": "由牛顿第二定律求A、B加速度，以共速为最近临界由动量守恒求共速与系统动能减少量，再用斥力做功等于动能损失求最小距离。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q176",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写射入与弹出两阶段动量守恒及递推求停止总时间的核心解法。",
+      "patch": {
+        "skeleton": "对小球射入与弹出两阶段列动量守恒得每次车速减小2p/m，求首次动能减少量，再由总速度变化算重复次数乘ΔT得停止总时间。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q178",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写隔离求加速度、相对位移求时间及撤力后动量与能量守恒的核心解法。",
+      "patch": {
+        "skeleton": "撤力前隔离求A、B加速度，由相对位移等于l求作用时间t及末速度；撤力后光滑区动量守恒求共速，动能减少量即最大弹性势能。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q179",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写动能定理求最大距离、动量守恒求共速及摩擦生热求最小车长的核心解法。",
+      "patch": {
+        "skeleton": "车反弹后滑块仍向右，由动能定理求车向左最大距离；对系统列动量守恒求二次碰前共速，由总初动能全转摩擦生热求最小车长。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q180",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写动量守恒得速度公比及等比数列求和算小车总路程的核心解法。",
+      "patch": {
+        "skeleton": "因m>M车撞墙反弹后经动量守恒共速仍向右并反复碰墙，求每次碰后速度公比与往返位移，用等比数列求和得小车总路程。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q181",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写动量守恒、摩擦生热与A减速到零动能定理联立消去v0的核心解法。",
+      "patch": {
+        "skeleton": "对A、B列动量守恒求最终向右共同速度，再联立相对滑动摩擦生热等于系统动能损失与A减速到零动能定理，消去v0求A最远距离。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q182",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写相对速度换算对地速度、动量守恒递推及取整的核心解法。",
+      "patch": {
+        "skeleton": "换算狗跳下对地速度v+u，对每次跳下与跳上分别列动量守恒得雪橇速度递推式，结合v≤v'及取整求最终速度与最多跳上次数。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q183",
+      "category": "主次偏离",
+      "reason": "本题无临界状态分析，supportModels挂“临界条件”属于凑数，应改为“功能关系”。",
+      "patch": {
+        "supportModels": [
+          "竖直面圆周",
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q183",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，漏写平抛求v0、绳绷直沿绳分速度归零求冲量及机械能守恒求拉力的核心解法。",
+      "patch": {
+        "skeleton": "由几何位移列平抛方程求v0，绳绷直时沿绳分速度归零用动量定理求冲量，再以垂直绳分速度列机械能守恒与向心力求最低点拉力。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q187",
+      "category": "主次偏离",
+      "reason": "本题考简谐运动时间对称性与初方向多解，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q188",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints中将弹簧总压缩量误写为弹力符号“F=2(M+m)g/k”，应为“x=2(M+m)g/k”。",
+      "patch": {
+        "knowledgePoints": [
+          "分离临界时m与M间弹力为零且加速度为g",
+          "分离发生在最高点且弹簧处于原长",
+          "简谐运动最低点与最高点加速度大小对称",
+          "最低点总压缩量由x=2(M+m)g/k求得"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q195",
+      "category": "主次偏离",
+      "reason": "本题考等效单摆周期性多解与自由落体等时相遇，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q198",
+      "category": "主次偏离",
+      "reason": "本题考摆钟走时比例与单摆周期公式消元，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q198",
+      "category": "骨架缺漏",
+      "reason": "skeleton中突然出现未交代含义的字母m（题干无此字母）。",
+      "patch": {
+        "skeleton": "设相同真实时间为t，由指示时间与摆动次数成正比列T/T1=(t+n)/t与T/T2=(t-n)/t，消t代入周期公式求L。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q211",
+      "category": "主次偏离",
+      "reason": "本题无图像且不涉及斜率分析，supportModels挂“图像斜率”属于凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q216",
+      "category": "骨架缺漏",
+      "reason": "skeleton与knowledgePoints中多普勒时间间隔与频率公式分子分母写反，应为Δt'=(vP-vS)Δt/(vP-vA)、f'=(vP-vA)f/(vP-vS)。",
+      "patch": {
+        "skeleton": "声源与观察者同向运动，列两信号发出到接收的位移时间方程得Δt'=(vP-vS)Δt/(vP-vA)，再取倒数关系得频率。",
+        "knowledgePoints": [
+          "两信号发出与接收时刻的位置关系方程",
+          "Δt'=(vP-vS)Δt/(vP-vA)",
+          "f'=(vP-vA)f/(vP-vS)",
+          "声源与观察者同向运动时的相对速度修正"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q217",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints将声波单程距离v0T/2误写为“小车单程位移vT/2”。",
+      "patch": {
+        "knowledgePoints": [
+          "回波滞后时间逐次增大说明小车远离向右运动",
+          "回波滞后T对应首次反射时车与装置间距v0T/2",
+          "两次反射间小车位移与声程几何关系",
+          "由T0、ΔT与v0联立求车速"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q257",
+      "category": "主次偏离",
+      "reason": "本题考静电平衡、等势体与静电屏蔽，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q273",
+      "category": "骨架缺漏",
+      "reason": "skeleton与knowledgePoints末句笔误写为“返回C”，质点应越过P后返回A孔。",
+      "patch": {
+        "skeleton": "负电荷由A释放AB加速、BC减速，因ε2>ε1不能过C；b板右移使B到P电势差与克服电场力做功减小，质点越过P返回A。",
+        "knowledgePoints": [
+          "负电荷由A释放到B加速、越过B后在BC间减速",
+          "ε2>ε1故不能穿过C孔而在C前返回",
+          "b板右移d2减小BC场强增大、UPC增大",
+          "B到P克服电场力做功减小故能越过P点返回A"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q280",
+      "category": "骨架缺漏",
+      "reason": "skeleton中水平方向匀加速公式笔误写成qU/mL，板间场强为U/d，加速度应为qU/(md)。",
+      "patch": {
+        "skeleton": "颗粒竖直自由落体与水平匀加速同步，由l=½gt²与d/2=½(qU/(md))t²求U=1e4V，再用动能定理求落速与反弹递推。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q286",
+      "category": "关键词误触",
+      "reason": "电子从静止沿交变电场线做一维直线加速运动，并无偏转，误归“带电粒子在电场偏转”，应改归“静电场与电路 → 静电场与电势”。",
+      "patch": {
+        "topicDomain": "静电场与电路",
+        "leadModel": "静电场与电势"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q303",
+      "category": "主次偏离",
+      "reason": "本题考混联电路等效电阻与灯泡功率调节，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": [
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q337",
+      "category": "主次偏离",
+      "reason": "本题考圆形磁场偏转几何关系与物理量可求性判断，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": [
+          "磁场找圆心"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q339",
+      "category": "主次偏离",
+      "reason": "本题考圆形磁场轨迹切线找圆心，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": [
+          "磁场找圆心"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q344",
+      "category": "关键词误触",
+      "reason": "带电质点在复合场中三力平衡做匀速直线运动，并非在磁场中做圆周运动，误归“带电粒子在磁场圆周”，应改归“原子物理与无模型专项 → 无模型题”。",
+      "patch": {
+        "topicDomain": "原子物理与无模型专项",
+        "leadModel": "无模型题"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q346",
+      "category": "主次偏离",
+      "reason": "本题考电磁场拼接交替运动的路程与几何关系，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": [
+          "磁场找圆心",
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q349",
+      "category": "关键词误触",
+      "reason": "小球在竖直圆形绝缘管道内做受约束圆周运动并结合最低点碰撞，并非自由带电粒子在磁场做圆周运动，应改归“抛体与圆周运动 → 竖直面圆周”。",
+      "patch": {
+        "topicDomain": "抛体与圆周运动",
+        "leadModel": "竖直面圆周"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q349",
+      "category": "骨架缺漏",
+      "reason": "skeleton与knowledgePoints将管道首次恰过最高点临界（v=0）误写为无压力由重力提供向心力，且杜撰“第二次反向洛伦兹力”。",
+      "patch": {
+        "skeleton": "A经重力与电场力做功到最低点与B完全非弹性碰撞，首次恰过管顶v=0由能量守恒求E；再经电场加速，二次过顶无压力列向心力求B。",
+        "knowledgePoints": [
+          "A到最低点由动能定理qER+mgR=½mv0²",
+          "最低点完全非弹性碰撞mv0=2mv1",
+          "圆形管道首次恰过最高点临界速度v=0，由能量守恒求E",
+          "二次经电场加速后过最高点对管无压力，由重力与洛伦兹力合力提供向心力求B"
+        ],
+        "pitfalls": [
+          "碰撞过程漏动量守恒或误用机械能守恒",
+          "把圆形管道首次恰过最高点误套绳模型v=√(gR)而非v=0",
+          "二次过最高点漏算两球再次通过电场获得的动能增量及洛伦兹力方向"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q350",
+      "category": "主次偏离",
+      "reason": "本题考电场加速与两段磁场圆周拼接，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": [
+          "磁场找圆心",
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q355",
+      "category": "关键词误触",
+      "reason": "小球套在竖直绝缘杆上做一维直线下滑运动，并非在磁场中做圆周运动，误归“带电粒子在磁场圆周”，应改归“原子物理与无模型专项 → 无模型题”。",
+      "patch": {
+        "topicDomain": "原子物理与无模型专项",
+        "leadModel": "无模型题"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q355",
+      "category": "骨架缺漏",
+      "reason": "tools中将“水平方向受力平衡求N”误写为“竖直方向受力平衡求N”（杆竖直，弹力N在水平方向）。",
+      "patch": {
+        "tools": [
+          "洛伦兹力F=qvB随速度变化",
+          "水平方向受力平衡求N",
+          "f=μN临界摩擦",
+          "最大加速度与最大速度条件分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q356",
+      "category": "关键词误触",
+      "reason": "本题为恒定直流电路并联圆弧电阻与安培力静力平衡，并无电磁感应现象，误归“导轨棒与线框”，且无功能关系分析。",
+      "patch": {
+        "topicDomain": "静电场与电路",
+        "leadModel": "直流电路",
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q368",
+      "category": "主次偏离",
+      "reason": "本题考等效环形电流与楞次定律方向判断，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q375",
+      "category": "主次偏离",
+      "reason": "本题考铜环下落过程磁通变化率与感应阻力比较，无临界状态分析，supportModels挂“临界条件”属于凑数。",
+      "patch": {
+        "supportModels": [
+          "相对运动"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q378",
+      "category": "主次偏离",
+      "reason": "本题无图像且不涉及斜率分析，supportModels挂“图像斜率”属于凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q378",
+      "category": "骨架缺漏",
+      "reason": "skeleton与tools中将动生电动势Blat误写为BLat（混淆了导轨间距l与杆位移L）。",
+      "patch": {
+        "skeleton": "t时刻L=½at²、v=at，感生与动生电动势E=kLl+Blat同向相加，R=2Lr0，由I=E/R与F=BIl得F=1.44e-3N。",
+        "tools": [
+          "瞬时总电动势E=E1+E2叠加",
+          "感生电动势E1=S·ΔB/Δt=kLl",
+          "动生电动势E2=Blv=Blat",
+          "回路总电阻R=2Lr0随杆位置变化",
+          "安培力F=BIl求瞬时力"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q380",
+      "category": "主次偏离",
+      "reason": "本题为线框匀速穿过磁场分段画I-t与U-t图像，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q382",
+      "category": "主次偏离",
+      "reason": "本题为扇形导体环匀速转动分段画E-t图像，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q384",
+      "category": "主次偏离",
+      "reason": "本题按转过60°前后两阶段计算通过电阻R的总电荷量，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q394",
+      "category": "主次偏离",
+      "reason": "本题为扇形线框匀速转动求最大电流、频率并画I-t图像，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q395",
+      "category": "主次偏离",
+      "reason": "本题定性画线框穿过磁场的i-x图像，未涉及图像斜率的物理意义或计算，supportModels挂图像斜率属凑数。",
+      "patch": {
+        "supportModels": [
+          "临界条件"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q400",
+      "category": "主次偏离",
+      "reason": "本题核心为带电小球在感应电场与磁场中的受力平衡分析，无临界条件分析，supportModels应改为受力分析。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q403",
+      "category": "主次偏离",
+      "reason": "本题核心为含容电路分压与微粒受力平衡及牛顿第二定律计算，无临界条件分析，supportModels应改为受力分析。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q407",
+      "category": "骨架缺漏",
+      "reason": "skeleton误称安培力加倍（实为增至4倍），tools误写摩擦生热（光滑斜面实为焦耳热），knowledgePoints误写8B²L²v1/R（实为4B²L²v1/R）。",
+      "patch": {
+        "skeleton": "越ff1时两边顺接切割E=2BLv，安培力增至4倍，a=3gsinθ向上；新匀速v1=v/4，Q=3/2mgLsinθ+15/32mv²。",
+        "tools": [
+          "入磁场匀速得mg sinθ=B²L²v/R",
+          "越界时两边顺接切割E=2BLv",
+          "安培力增至4倍求瞬时加速度",
+          "新匀速条件求v1=v/4",
+          "能量守恒求焦耳热"
+        ],
+        "knowledgePoints": [
+          "ab刚入磁场匀速：mg sinθ=B²L²v/R",
+          "ab刚越过ff1时ab、cd两边均切割且电动势顺接，E1=2BLv，I1=2BLv/R",
+          "两边安培力均沿斜面向上，F安=2BIL=4B²L²v/R，故a=3g sinθ方向沿斜面向上",
+          "新匀速时mg sinθ=4B²L²v1/R得v1=v/4",
+          "到ab到达gg1与ff1中点过程能量守恒Q=3/2mgL sinθ+½mv²-½mv1²=3/2mgL sinθ+15/32mv²"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q408",
+      "category": "主次偏离",
+      "reason": "本题为正弦导轨上金属棒匀速切割求拉力与功率，无临界条件分析，supportModels应改为受力分析。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q415",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints第2条残留草稿问号表述“有效值ε=6/√2=3√2V? ε_m=6V故有效值3√2V”，存在笔误。",
+      "patch": {
+        "knowledgePoints": [
+          "杆速度v=20sin(10πt)m/s得e=BLv=6sin(10πt)V",
+          "电动势峰值Em=6V，有效值E=6/√2=3√2V",
+          "滑片到上端时R1接入为零，外电路为R2半边并联总电阻20Ω",
+          "外电压U=20/(20+10)×3√2=2√2V，R2一分支热功率最大",
+          "1min为周期0.2s整数倍，R2产生热量Q=(U²/R2)t=12J"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q416",
+      "category": "主次偏离",
+      "reason": "本题未给出任何图像，也未涉及图像斜率，supportModels挂图像斜率属明显凑数无关。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q417",
+      "category": "主次偏离",
+      "reason": "本题为绕边转动线圈的等效电路分流计算，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q418",
+      "category": "主次偏离",
+      "reason": "本题为线框部分在磁场中转动分压作U-t图，既无临界条件分析也无图像斜率分析，supportModels两个标签均属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q418",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints第1条将周期T=2π/200误算为0.314s（实为0.0314s），存在数值笔误。",
+      "patch": {
+        "knowledgePoints": [
+          "T=2π/ω=0.0314s，初始1/3线框在磁场中且平面垂直磁场",
+          "0~T/4时OBDO'在磁场内为内电路，e1=Bω·OB·BD·sinθ=2sinθV，U_O'>U_O",
+          "T/4~T/2时OACO'在磁场内为内电路，e2=Bω·OA·AC·sinθ=4sinθV，U_O>U_O'",
+          "内外两部分电阻比由长度比得5:3，按路端电压分压作两周期U-t图"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q421",
+      "category": "主次偏离",
+      "reason": "本题为理想变压器负载变化引起的电路动态分析，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q427",
+      "category": "主次偏离",
+      "reason": "本题为常规远距离输电功率、线损与匝数比计算，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q433",
+      "category": "主次偏离",
+      "reason": "本题分析带电小球在涡旋电场与变化磁场中的受力与运动变化，无临界条件分析，supportModels应改为受力分析。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q444",
+      "category": "主次偏离",
+      "reason": "本题为小孔成像测太阳半径并结合万有引力求太阳密度，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q452",
+      "category": "骨架缺漏",
+      "reason": "skeleton与knowledgePoints误将P点垂直光线方向分速度2ω·OP=2√2ωh写成2ωh且误称沿光线方向，导致算式2ωh/cos45°=4ωh自相矛盾。",
+      "patch": {
+        "skeleton": "全反射临界角C=45°，PA=h；反射线转2ω，t=π/(8ω)，v均=8ωh/π；垂直光线分速2ω·OP=2√2ωh，故v=4ωh。",
+        "knowledgePoints": [
+          "S发出光线垂直液面入射到O处平面镜，镜绕O逆时针转ω反射光线以2ω转动",
+          "光斑在液面上掠行至P将消失，说明光线在液面P处入射角达临界角C",
+          "sinC=1/n=1/√2得C=45°，PA=OA=h，OP=√2h",
+          "从开始到P反射光线转45°需t=π/(8ω)，平均速度v=h/t=8ωh/π",
+          "P点垂直光线方向分速度v⊥=2ω·OP=2√2ωh，沿液面瞬时速度v=v⊥/cos45°=4ωh"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q456",
+      "category": "骨架缺漏",
+      "reason": "skeleton与knowledgePoints中偏向角δ公式多除一个n，误写成arcsin[√(4n²-3)/(2n)]-30°（应为arcsin[√(4n²-3)/2]-30°）。",
+      "patch": {
+        "skeleton": "i=60°、sinα=√3/(2n)，δ=arcsin[√(4n²-3)/2]-30°；AC射出需n<√7/2，直接射出n<√2。",
+        "knowledgePoints": [
+          "∠A=90°、∠B=30°、∠C=60°，入射光线平行BC，在AB面i=60°",
+          "sinα=sin60°/n=√3/(2n)，β=90°-α",
+          "sinγ=n sinβ=√(4n²-3)/2，δ=60°-90°+γ=arcsin[√(4n²-3)/2]-30°",
+          "AC面能射出需sinγ<1得n<√7/2",
+          "光线直接从AC面射出极限i、γ→90°，α+β=90°且对称α=β=45°，需n<1/sin45°=√2≈1.41"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q457",
+      "category": "主次偏离",
+      "reason": "本题为半圆柱玻璃两次折射几何计算及红蓝光偏折比较，无全反射或临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q473",
+      "category": "主次偏离",
+      "reason": "本题为太阳辐射光子数与地球接收功率估算，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q482",
+      "category": "主次偏离",
+      "reason": "本题为电子与氢原子正碰后结合能级跃迁求碰后总动能，无临界条件分析，核心为动量与能量转化，supportModels应改为功能关系。",
+      "patch": {
+        "supportModels": [
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q489",
+      "category": "主次偏离",
+      "reason": "本题为核衰变在磁场中的内外切轨迹判断，无临界条件分析，supportModels应去掉临界条件。",
+      "patch": {
+        "supportModels": [
+          "磁场找圆心"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q490",
+      "category": "主次偏离",
+      "reason": "本题为核反应产物在磁场中的圆周轨迹方向、半径比与周期比计算，无临界条件分析，supportModels应去掉临界条件。",
+      "patch": {
+        "supportModels": [
+          "磁场找圆心"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q492",
+      "category": "主次偏离",
+      "reason": "本题直接由圆周半径r求动能再结合动量守恒与质能方程求质量亏损，既无找圆心也无临界分析，supportModels应改为功能关系。",
+      "patch": {
+        "supportModels": [
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q493",
+      "category": "主次偏离",
+      "reason": "本题为重核裂变方程配平、质量亏损放能与年耗铀计算，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q494",
+      "category": "主次偏离",
+      "reason": "本题为太阳质量、核聚变放能与主序星寿命估算，无临界条件分析，supportModels挂临界条件属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q494",
+      "category": "乱码与非例题",
+      "reason": "triggerSignals第2条混入外文乱码词“número”，应修正为“数目”。",
+      "patch": {
+        "triggerSignals": [
+          "太阳主要由电子和1/1H、4/2He组成，内部聚变维持辐射",
+          "假定氢核数目减少10%太阳转入红巨星阶段",
+          "给出地球半径、质量、日地距离、太阳常量和年辐射能等数据",
+          "求太阳质量、每次核聚变放能及太阳继续留在主序星的年限"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P004-T1-Q02-001",
+      "category": "主次偏离",
+      "reason": "leadModel被第(1)问送分点求切线带偏，未反映第(2)问构造差函数二阶求导证明不等式恒成立的压轴考点。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P010-T1-Q01-009",
+      "category": "骨架缺漏",
+      "reason": "skeleton中用g(1)=0及eᵗ≥t+1、lnx≤x−1放缩无法推出x>0时g≥0（g′(1)=1≠0且x=0.5时原式不成立），存在推导逻辑错误。",
+      "patch": {
+        "skeleton": "令g(x)=eˣ⁻¹+x−lnx−2，g′(x)=eˣ⁻¹+1−1/x递增；x≥1时g(1)=0得g≥0（注：x<1不恒成立）。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P023-T1-Q01-027",
+      "category": "主次偏离",
+      "reason": "leadModel被第(2)问零点个数带偏，未反映第(3)问恒成立参变分离结合隐零点求整数参数最大值的压轴考点。",
+      "patch": {
+        "topicDomain": "导数与不等式",
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P026-T2-Q01-030",
+      "category": "乱码与非例题",
+      "reason": "STEM为“边界约束/极值约束/任意点约束”方法讲解卡，并非具体例题。",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P026-T2-Q02-031",
+      "category": "乱码与非例题",
+      "reason": "STEM为“极值约束/任意点约束”方法讲解卡，并非具体例题。",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P026-T2-Q03-032",
+      "category": "乱码与非例题",
+      "reason": "STEM为“任意点约束”方法讲解卡，并非具体例题。",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P027-T2-Q02-034",
+      "category": "主次偏离",
+      "reason": "leadModel被第(1)问送分点求切线带偏，未反映第(2)问由不等式恒成立求参数值的压轴考点。",
+      "patch": {
+        "leadModel": "导数恒成立与能成立"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P029-T2-Q01-036",
+      "category": "乱码与非例题",
+      "reason": "STEM为端点效应一阶/高阶导数判断方法与操作步骤卡，并非具体例题。",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P033-T2-Q02-039",
+      "category": "黑话与超纲词",
+      "reason": "tools出现超纲词“泰勒二阶放缩”，pitfalls出现“二阶展开”，需改为高中一线教学表述。",
+      "patch": {
+        "tools": [
+          "分类讨论单调性",
+          "常用二次放缩"
+        ],
+        "pitfalls": [
+          "只由f′(0)=0直接断定a范围",
+          "二次放缩系数1/2写成1",
+          "a>1/2的反例只取x=1验证"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P045-T2-Q03-052",
+      "category": "骨架缺漏",
+      "reason": "skeleton中突然出现“令h求导”未明确写出辅助函数h(x)的表达式及求导结果。",
+      "patch": {
+        "skeleton": "x>0分离得a≤h(x)=(eˣ−x²−1)/x，求导h′=(x−1)(eˣ−x−1)/x²，x=1取最小e−2，故a≤e−2，选A。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P047-T2-Q03-057",
+      "category": "乱码与非例题",
+      "reason": "STEM为NOFIND且内容为同构思想与数学本质的方法讲解，并非具体例题。",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P052-T2-Q08-066",
+      "category": "骨架缺漏",
+      "reason": "skeleton中出现未定义字母t，且knowledgePoints第3条同构式把+(x−1+lna)误写为−(x−1+lna)。",
+      "patch": {
+        "skeleton": "a=e得切线y=(e−1)x+2，面积2/(e−1)；令t=x−1+lna化f≥1为eᵗ+t≥x+lnx，得lna≥lnx−x+1，a≥1。",
+        "knowledgePoints": [
+          "a=e时f=eˣ−lnx+1，切线y=(e−1)x+2",
+          "切线截距求面积2/(e−1)",
+          "f≥1凑e^{x−1+lna}+(x−1+lna)≥e^{lnx}+lnx，得lna≥lnx−x+1，故a≥1"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P070-T1-Q03-087",
+      "category": "乱码与非例题",
+      "reason": "STEM为NOFIND且内容为极值点偏移题设条件与证明流程讲解，并非具体例题。",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P077-T2-Q03-099",
+      "category": "乱码与非例题",
+      "reason": "STEM为NOFIND且内容为拐点偏移证明步骤卡，并非具体例题。",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P095-T4-Q02-142",
+      "category": "乱码与非例题",
+      "reason": "STEM为NOFIND且内容为对数均值不等式公式与实战触发条件讲解，并非具体例题。",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P104-T5-Q03-150",
+      "category": "乱码与非例题",
+      "reason": "STEM为“单侧解封/拆解反推”策略讲解与步骤卡，并非具体例题。",
+      "patch": {}
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P105-T5-Q03-153",
+      "category": "乱码与非例题",
+      "reason": "STEM为NOFIND且内容为“代数降维/几何定线”策略讲解卡，并非具体例题。",
+      "patch": {}
+    }
+  ]
+}

@@ -1,0 +1,1011 @@
+{
+  "model": "claude",
+  "scope": "part5-8",
+  "issues": [
+    {
+      "id": "MATH-math_sxyl_daoshu-P119-T1-Q03-167",
+      "category": "骨架缺漏",
+      "reason": "skeleton第(3)问把放缩误写成ln(1+1/k)≤1/k，实际连乘取对数后需用ln(k+1)<k并配合错位相减求和。",
+      "patch": {
+        "skeleton": "切线y=x得a=1,b=0；分离m≥(ln(x+1)−x)/x²，x→+∞时右式趋0故m≥0；取对数由ln(k+1)<k错位相减证连乘<e。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P119-T1-Q03-167",
+      "category": "黑话与超纲词",
+      "reason": "knowledgePoints出现大学超纲词“上确界”，且第3条同样将ln(k+1)<k误写为ln(1+1/k)≤1/k。",
+      "patch": {
+        "knowledgePoints": [
+          "切线y=x在(0,f(0))处得f(0)=lna=0、f′(0)=1+b=1故a=1,b=0",
+          "f≤mx²+x化为m≥(ln(x+1)−x)/x²，x→+∞时右式趋近0故m≥0",
+          "取对数用ln(k+1)<k结合错位相减证连乘积<e"
+        ]
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P129-T1-Q03-180",
+      "category": "骨架缺漏",
+      "reason": "skeleton中突然出现未交代含义的辅助函数h（h′与h(1)）。",
+      "patch": {
+        "skeleton": "因x²>lnx，|x−y|=x−lnx/x；令h(x)=x−lnx/x，求导h′=(x²−1+lnx)/x²，x=1极小，最小1。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P133-T1-Q02-187",
+      "category": "骨架缺漏",
+      "reason": "skeleton中突然出现未交代含义的辅助函数H（H极值在t=−1,0）。",
+      "patch": {
+        "skeleton": "设切点t代入A得H(t)=2t³+3t²+1−2a−b=0，求导得极值点为−1和0；恰两实根需一极值为0，结合选项得2a+b=1，选D。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P139-T1-Q02-200",
+      "category": "骨架缺漏",
+      "reason": "skeleton中突然出现未交代含义的字母R（化差1/2lnR，R最小4）。",
+      "patch": {
+        "skeleton": "反解x=½ln[(2+y)/(1−y)]；设y₁=u、y₂=u+1得x₂−x₁=½ln[1+3/(−u²−2u)]，u=−1取最小ln2。"
+      }
+    },
+    {
+      "id": "MATH-math_sxyl_daoshu-P142-T1-Q01-208",
+      "category": "主次偏离",
+      "reason": "本题含双参a、b，通过临界相切转化为单参t求最值，并未用到参数分离，supportModels挂“参数分离”属于凑数。",
+      "patch": {
+        "supportModels": [
+          "数形结合",
+          "换元与构造"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q003",
+      "category": "主次偏离",
+      "reason": "本题为整体法与隔离法动态平衡分析，无临界状态讨论，supportModels挂“临界条件”与本题无关。",
+      "patch": {
+        "supportModels": [
+          "受力分析",
+          "正交分解"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q004",
+      "category": "主次偏离",
+      "reason": "本题为活结滑轮平衡与几何定长分析，无临界状态讨论，supportModels挂“临界条件”与本题无关。",
+      "patch": {
+        "supportModels": [
+          "受力分析",
+          "正交分解"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q005",
+      "category": "主次偏离",
+      "reason": "本题为四砖整体法与隔离法静力平衡求静摩擦力，无临界条件分析，supportModels挂“临界条件”与本题无关。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q019",
+      "category": "主次偏离",
+      "reason": "本题为双弹簧受压与受拉两种静力平衡分类计算，无临界状态讨论，supportModels挂“临界条件”与本题无关。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q026",
+      "category": "骨架缺漏",
+      "reason": "skeleton中出现题干未定义的图注字母H与F（面积相等时H在F左侧）。",
+      "patch": {
+        "skeleton": "两过程末速度与路程均相等；AC段倾角大加速度大，v-t图先陡后缓，围成面积相等时ACD用时更短，故t1>t2，选A。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q043",
+      "category": "主次偏离",
+      "reason": "本题为竖直上抛位移方程求多解，无临界条件分析，supportModels挂“临界条件”与本题无关。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q046",
+      "category": "主次偏离",
+      "reason": "本题按平抛运动规律做模型缩放分析，却归入“无模型题”，且全程无相对运动却挂支持模型“相对运动”。",
+      "patch": {
+        "topicDomain": "抛体与圆周运动",
+        "leadModel": "平抛类抛体",
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q053",
+      "category": "骨架缺漏",
+      "reason": "skeleton答案计算笔误：m=2kg、g=10m/s²、a=12m/s²时m(g+a)=44N，应解得T=22N、N=22√3N，误算为12N与12√3N。",
+      "patch": {
+        "skeleton": "球随升降机以a=12m/s²向上加速：Tsinα+Ncosα−mg=ma，Tcosα=Nsinα，解得T=22N、N=22√3N。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q074",
+      "category": "主次偏离",
+      "reason": "本题由平抛运动与相似三角形推算影子位移规律，未涉及函数图像斜率，supportModels挂“图像斜率”与本题无关。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q084",
+      "category": "主次偏离",
+      "reason": "本题为平抛频闪方格照片求初速度与重力加速度，未涉及函数图像斜率，supportModels挂“图像斜率”与本题无关。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q103",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出最高点与最低点列向心力方程并结合机械能守恒消元的核心解法。",
+      "patch": {
+        "skeleton": "对竖直圆周最高点与最低点列向心力方程，结合机械能守恒消去速度和半径，由拉力差求星球重力加速度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q104",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出用填补法求挖去小球质量与引力再作差的核心动作。",
+      "patch": {
+        "skeleton": "采用填补法先算完整大球引力，再按体积比1/8与新球心距求挖去小球引力，两力相减求剩余引力之比。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q105",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出利用两次平抛等高同时间及位移勾股关系求g再用黄金代换求M的核心步骤。",
+      "patch": {
+        "skeleton": "由两次平抛等高同时间及位移勾股关系联立求下落高度与表面重力加速度，再用黄金代换求星球质量。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q106",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出两极引力等于重力、赤道引力与视重之差提供向心力的核心列式。",
+      "patch": {
+        "skeleton": "由两极引力等于视重、赤道引力减视重提供自转向心力，联立球体体积公式消去半径求天体平均密度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q109",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出排除变轨干扰、先由高轨道求GM再代入低轨道求解的核心步骤。",
+      "patch": {
+        "skeleton": "排除变轨喷气干扰，由高圆轨道万有引力提供向心力求GM，再代入低圆轨道求线速度与轨道重力加速度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q112",
+      "category": "主次偏离",
+      "reason": "本题为两卫星同向追及的周期性角度差问题，不涉及临界状态分析，supportModels挂“临界条件”属凑数。",
+      "patch": {
+        "supportModels": [
+          "相对运动"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q112",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出由轨道半径求周期比及由角速度差转过π求圈数的核心解法。",
+      "patch": {
+        "skeleton": "将离地高度加地球半径得轨道半径，用开普勒第三定律求周期比，再由角速度差转过π求内卫星转过圈数。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q114",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出联立万有引力提供向心力、黄金代换及同步周期条件的核心变形动作。",
+      "patch": {
+        "skeleton": "利用同步卫星角速度等于地球自转角速度，联立万有引力提供向心力与黄金代换推导速度、引力与高度表达式。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q115",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出先求同步卫星轨道半径再用余弦定理求斜距除以光速的核心步骤。",
+      "patch": {
+        "skeleton": "联立万有引力提供向心力与黄金代换求同步卫星轨道半径，再对地心、测站与卫星三角形用余弦定理求斜距并除以光速。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q117",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出赤道表面物块万有引力恰好提供自转向心力的临界列式。",
+      "patch": {
+        "skeleton": "取赤道表面小物块，令万有引力恰好提供随星体自转的向心力，结合球体体积公式消去半径求最小平均密度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q121",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出求恒力作用点位移或等效绳长变化量再算功的核心动作。",
+      "patch": {
+        "skeleton": "由滑轮几何关系求出恒力作用点沿力方向的实际位移，再代入恒力做功公式求拉力对物体做的功。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q122",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出将变力做功等效转化为绳端恒力做功并用三角关系求绳长变化的核心步骤。",
+      "patch": {
+        "skeleton": "将物体所受变力做功等效转化为绳端恒力F做的功，用滑轮高度与绳角正弦倒数之差求绳端位移后相乘得功。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q125",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出用平均阻力法或F-x图像面积得做功与深度平方成正比的核心步骤。",
+      "patch": {
+        "skeleton": "阻力随入木深度线性变化，用平均力法或F-x图像面积列阻力做功与深度平方成正比，求总深度后减首次深度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q127",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出求单次腾空时间与最大高度再用单次做功除以周期的核心步骤。",
+      "patch": {
+        "skeleton": "由跳绳频率与触地占比求单次周期和腾空时间，用竖直上抛对称性算起跳高度，以单次克服重力做功除以周期求平均功率。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q128",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出建立管道模型用W=pV算左右心室做功再乘频率的核心步骤。",
+      "patch": {
+        "skeleton": "建立圆柱管道模型，由W=pV分别计算左右心室单次射血做功，叠加后乘每秒心跳次数估算心脏平均功率。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q129",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出联立P=Fv与牛顿第二定律及由额定功率临界速度求匀加速时间的核心动作。",
+      "patch": {
+        "skeleton": "联立P=Fv与牛顿第二定律求恒功率启动最大速度及瞬时v、a，再由达额定功率时的临界速度求匀加速维持时间。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q130",
+      "category": "主次偏离",
+      "reason": "小球从斜面顶端平抛落回斜面并未沿斜面滑行，supportModels挂“斜面滑块”属无关凑数。",
+      "patch": {
+        "supportModels": [
+          "正交分解",
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q131",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出由等时返回起点求两力大小比再结合动能定理求解的核心步骤。",
+      "patch": {
+        "skeleton": "由两段等时匀变速返回起点列位移关系求两恒力大小之比，因两段位移等大，结合动能定理求两力各自做功。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q132",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出由绳长不变求高度、按关联速度求重物速度并用动能定理求功的核心动作。",
+      "patch": {
+        "skeleton": "由定滑轮绳长不变用几何关系求重物上升高度，按沿绳分速度相等求重物末速度，再列动能定理求绳拉力做功。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q133",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出由初末向心力方程求动能再用动能定理求变力做功的核心动作。",
+      "patch": {
+        "skeleton": "分别对初末圆周运动状态列拉力提供向心力方程求出初末动能，再由动能定理求细线变力对小球做的功。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q134",
+      "category": "主次偏离",
+      "reason": "物块在光滑圆弧段仅做机械能守恒往复运动，不涉及竖直面圆周向心力分析，supportModels挂“竖直面圆周”属凑数。",
+      "patch": {
+        "supportModels": [
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q134",
+      "category": "骨架缺漏",
+      "reason": "skeleton未写出对全过程列动能定理用摩擦力乘总路程的核心解法，且引入题干未给出的字母m。",
+      "patch": {
+        "skeleton": "判断物块最终在光滑圆弧切点间往复摆动、切点速度为零，对全过程列动能定理用滑动摩擦力乘总路程求斜面总路程。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q135",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出求弹簧初末形变量之和得位移及利用弹性势能不变求功的核心动作。",
+      "patch": {
+        "skeleton": "由初末平衡求弹簧压缩与伸长量之和得A位移，用匀加速公式求加速度，再利用初末形变量相等弹性势能不变由功能关系求F做功。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q136",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出由匀速求牵引力并分别对车头与末节车厢全过程列动能定理的核心步骤。",
+      "patch": {
+        "skeleton": "由脱节前匀速求恒定牵引力，分别对脱节后车头与末节车厢全过程列动能定理求各自位移，相减得停下时距离差。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q137",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干漏写核心解法，且pitfalls第三条“直接套用匀减速公式而忽视阻力实际为定值”逻辑自相矛盾。",
+      "patch": {
+        "skeleton": "由阻力与球直径平方成正比列动能定理，结合匀减速平均速度替代末速度求两种球平均速度比与飞行时间增量。",
+        "pitfalls": [
+          "把阻力当成与直径成正比而非与直径平方成正比",
+          "忽略末速度随直径变化而误认为平均速度不变",
+          "未用平均速度替代末速度而因缺少球台长度无法消元"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q140",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出由初末平衡求两弹簧形变量变化以确定两物块上升高度的核心步骤。",
+      "patch": {
+        "skeleton": "由初末平衡求下弹簧压缩量得物块2上升高度，叠加两弹簧形变量总变化得物块1上升高度，进而求两物块重力势能增量。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q141",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出由两桶水初末重心高度变化求总重力势能减少量的核心动作。",
+      "patch": {
+        "skeleton": "取桶底为零势能面，由两桶水初末液面确定重心高度并计算系统总重力势能减少量，即为重力做的功。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q142",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出分段确定铁链初末重心高度并列机械能守恒的核心解法。",
+      "patch": {
+        "skeleton": "将初态弯折铁链分段求重心高度，结合末态下端着地时竖直铁链重心高度，列机械能守恒定律求着地速度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q144",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出先判加速至共速位移再由动能增量加摩擦生热求电能的核心步骤。",
+      "patch": {
+        "skeleton": "由牛顿第二定律求物块加速至共速的时间与位移以分段求总时间，再以物块动能增量加摩擦力乘相对位移求电动机耗电。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q147",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出最高点重力提供向心力求临界速度及用机械能守恒求最低点杆力的核心步骤。",
+      "patch": {
+        "skeleton": "在最高点令重力恰好提供向心力求杆力为零及拉推临界速度，再由机械能守恒求最低点速度并列向心力方程求杆力。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q155",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出对比空中时间与触手时间并对球列动量定理证平均作用力大于2mg的核心推导。",
+      "patch": {
+        "skeleton": "利用铁球触手时间小于空中运行时间，对手中铁球列动量定理证手对球平均作用力大于2mg，判断桥超载不能安全过桥。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q156",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出以飞机为参考系估算撞击时间并列动量定理的核心动作。",
+      "patch": {
+        "skeleton": "以飞机为参考系，由鸟体变形距离约20cm与相对速度估算撞击时间，对鸟列动量定理估算对飞机的平均撞击力。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q157",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出以整体为对象由绳断前加速度求合外力并对绳断后列系统动量定理的核心步骤。",
+      "patch": {
+        "skeleton": "以金属块与木块为整体，由绳断前加速度求系统合外力，对绳断后时间t'列系统动量定理求金属块速度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q158",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干且含程序科学计数法1e4/2e-9，未写出建立管道模型取微元列动量定理的核心动作。",
+      "patch": {
+        "skeleton": "建立管道模型取Δt内被飞船吸附的微陨石微元Δm=ρSvΔt，对其列动量定理求出飞船所受平均制动力。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q159",
+      "category": "骨架缺漏",
+      "reason": "skeleton未写出将米流视为连续流体、用微元法列动量定理求冲击力再与空中米重定量比较的核心推导。",
+      "patch": {
+        "skeleton": "将下落米流视为连续流体，用微元法列动量定理求米流冲击力，与切断瞬间空中米重定量比较发现二者相等。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q160",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出将人相对车速度转化为对地速度u-v并列水平动量守恒的核心步骤。",
+      "patch": {
+        "skeleton": "设人跳离后车速为v，将人相对车速率u转化为对地速度u-v，对人车系统列水平方向动量守恒求车速大小与方向。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q163",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出联立水平动量守恒与机械能守恒取原速解并分析B向右移动的核心逻辑。",
+      "patch": {
+        "skeleton": "对A、B列水平动量守恒与机械能守恒，结合A越过最高点取速度不变解，由B全程向右移动判其停在原位右侧。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q164",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出列水平动量守恒与机械能守恒得等质量速度交换、小球水平速度为零的核心逻辑。",
+      "patch": {
+        "skeleton": "对小球与小车列水平动量守恒与机械能守恒，等质量弹性作用发生速度交换，小球离开右端时水平速度为零做自由落体。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q165",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出由合外力为零判动量守恒、外力做功判机械能不守恒及弹力等于外力时动能最大的核心分析。",
+      "patch": {
+        "skeleton": "由系统合外力为零判动量守恒，因两外力对系统做功判机械能不守恒，隔离分析弹力等于外力时两物体动能最大。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q168",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出由动量守恒求共速、动能损失求内能及相对深度与厚度比较的核心动作。",
+      "patch": {
+        "skeleton": "由动量守恒求共速并由动能损失求内能增量与阻力，再对400m/s情形列同样方程求相对深度并与木块厚度比较判能否射穿。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q169",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出对推箱与接箱两过程分别列动量守恒并结合甲乙共速临界条件求解的核心步骤。",
+      "patch": {
+        "skeleton": "分别对甲推箱与乙接箱两过程列水平动量守恒，结合避免相撞的临界条件甲乙最终共速，解出箱子最小对地推出速度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q170",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出联立碰撞三原则（动量守恒、动能不增加、速度合理性）解质量比范围的核心步骤。",
+      "patch": {
+        "skeleton": "联立碰撞动量守恒、动能不增加及碰前甲快于乙、碰后乙不慢于甲三条件，解不等式确定两球可能的质量比范围。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q177",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出由动量守恒求共速及摩擦生热等于系统动能损失求最小车长的核心步骤。",
+      "patch": {
+        "skeleton": "由板块系统水平动量守恒求共同速度，再由摩擦生热等于系统动能损失求物块相对滑行距离，即平板车最小长度。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q185",
+      "category": "骨架缺漏",
+      "reason": "skeleton仅复述题干，未写出先整体求弹簧劲度系数再隔离A由静摩擦力提供回复力的核心动作。",
+      "patch": {
+        "skeleton": "先以A、B整体由x=L0/2处加速度a求弹簧劲度系数，再隔离A由静摩擦力提供回复力求f随位移x的函数关系。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q189",
+      "category": "主次偏离",
+      "reason": "本题利用简谐运动关于平衡位置的对称性比较最低点与接触点加速度，无临界条件分析，supportModels挂“临界条件”属凑数。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q190",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints第二条“位移大小相等方向相同对应Δt=nT”物理结论错误（一个周期内振子正反两次经过同一位置），pitfalls第二条表述失准且skeleton未写验证方法。",
+      "patch": {
+        "skeleton": "借简谐运动图像与周期对称性，逐项检验速度反向、位移同向、Δt=T/2弹簧长度与Δt=T加速度关系的正误。",
+        "knowledgePoints": [
+          "速度大小相等方向相反不一定对应半周期奇数倍",
+          "位移相同但速度可能反向，Δt不一定等于nT",
+          "Δt=T/2两时刻弹簧长度不一定相等",
+          "Δt=T两时刻加速度一定相同"
+        ],
+        "pitfalls": [
+          "由速度大小相等方向相反误推Δt=(2n-1)T/2",
+          "误认为位移大小方向相同就必隔整周期，忽略速度反向经过同一位置",
+          "把弹簧长度相等直接等同于相对平衡位置位移相等"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q194",
+      "category": "骨架缺漏",
+      "reason": "skeleton将相邻位移误写为“OA、OB、OC”，实际应先作差得相邻位移OA、AB、BC再用逐差法求a。",
+      "patch": {
+        "skeleton": "玻璃板竖直匀加速上升，5Hz振针每半周期过中心线，由相邻位移OA、AB、BC之差求a再用F-mg=ma求外力。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q196",
+      "category": "主次偏离",
+      "reason": "第(2)问为斜面上单摆求等效重力加速度，并非斜面滑块运动模型，supportModels挂“斜面滑块”属凑数。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q206",
+      "category": "主次偏离",
+      "reason": "本题从波形图直接读取波长与波峰间距求传播时间和频率，不涉及图像斜率分析，supportModels挂“图像斜率”属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q209",
+      "category": "主次偏离",
+      "reason": "题干无任何图像，仅文字给出P、Q两质点振动状态求波速与传播方向，supportModels挂“图像斜率”属无图凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q210",
+      "category": "主次偏离",
+      "reason": "本题按实虚线波形平移距离列波速与周期通式，不涉及图像斜率分析，supportModels挂“图像斜率”属凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q213",
+      "category": "主次偏离",
+      "reason": "本题考察两列反向横波叠加的干涉加强与减弱点判断，未涉及图像斜率分析，supportModels挂「图像斜率」属于无关凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q220",
+      "category": "骨架缺漏",
+      "reason": "skeleton中「取边长立方根」表述有误，应为对单个离子平均体积开立方得边长后再乘√2。",
+      "patch": {
+        "skeleton": "由NaCl密度与摩尔质量求单位体积离子数及单离子平均体积，取体积立方根得边长再乘√2估算最近钠离子间距。"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q225",
+      "category": "主次偏离",
+      "reason": "本题仅由分子力F-x图像的正负判断受力方向、加减速及分子势能变化，未涉及图像斜率，supportModels挂「图像斜率」无关，应改为「受力分析」「功能关系」。",
+      "patch": {
+        "supportModels": [
+          "受力分析",
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q249",
+      "category": "骨架缺漏",
+      "reason": "skeleton与knowledgePoints误将「电量大小之比」写成「电量平方比」，且knowledgePoints误把两侧电荷电量与距离平方的关系写成「成反比」（应为成正比）。",
+      "patch": {
+        "skeleton": "三点电荷共线平衡，由q2为正判q1、q3均为负，对各电荷列库仑力平衡方程联立求三者电量大小之比。",
+        "knowledgePoints": [
+          "q2在中间为正，q1、q3必为负电荷",
+          "两侧电荷电量与到中间电荷距离的平方成正比",
+          "分别列库仑力平衡方程联立消元",
+          "解得q1:q2:q3=l1²(l1+l2)²:l1²l2²:l2²(l1+l2)²"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q268",
+      "category": "主次偏离",
+      "reason": "本题核心考点为平行板电容器连接电源时的动态分析（U不变时C、Q、E的变化），应归入「电容与充放电」而非「静电场与电势」。",
+      "patch": {
+        "leadModel": "电容与充放电"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q269",
+      "category": "主次偏离",
+      "reason": "本题核心考点为平行板电容器断开电源后的动态分析（Q不变时C、U、E的变化），应归入「电容与充放电」而非「静电场与电势」。",
+      "patch": {
+        "leadModel": "电容与充放电"
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q335",
+      "category": "主次偏离",
+      "reason": "本题为偏转90°的常规磁场圆周运动几何求解，无临界条件或极值边界分析，supportModels挂「临界条件」属于无关凑数。",
+      "patch": {
+        "supportModels": [
+          "磁场找圆心"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q341",
+      "category": "主次偏离",
+      "reason": "本题考察霍尔效应中的稳态受力平衡（横向电场力等于洛伦兹力）与电流微观表达式，不涉及临界条件分析，supportModels挂「临界条件」属于无关凑数。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q348",
+      "category": "骨架缺漏",
+      "reason": "粒子沿x轴运动时，若B沿x轴则洛伦兹力为零无法与沿y轴的电场力平衡；skeleton与knowledgePoints误抄题干笔误将「E沿y、B沿z」错写成「E沿y、B沿x」。",
+      "patch": {
+        "skeleton": "直线不偏转需洛伦兹力为零（B∥v且E∥v）或与电场力平衡（E沿y、B沿z），逐项检验E与B方向组合。",
+        "knowledgePoints": [
+          "粒子做直线运动条件：不受洛伦兹力或洛伦兹力被电场力平衡",
+          "B∥v时洛伦兹力为零，E∥v做匀加速直线运动可直行",
+          "E沿y、B沿z时电场力与洛伦兹力可反向平衡而直行",
+          "其他组合两力不能平衡或方向偏离"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q361",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“磁场找圆心”，但本题仅直接用洛伦兹力提供向心力求半径，未涉及几何边界找圆心，核心辅助为两段电场加速的功能关系。",
+      "patch": {
+        "supportModels": [
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q366",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅定性判断漏电保护器互感工作原理，未涉及临界分析，属于凑数。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q369",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅用楞次定律判断线圈摆动时的感应电流方向，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q370",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“受力分析”，但本题仅用右手定则判断机翼切割地磁场产生的电势高低，未涉及受力分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q370",
+      "category": "骨架缺漏",
+      "reason": "pitfalls 第4条“飞机从东往西或从北往南飞时仍套用U1>U2”逻辑笔误，北半球任意航向均满足左翼U1高于右翼U2。",
+      "patch": {
+        "pitfalls": [
+          "误用左手定则判断机翼两端电势高低",
+          "把地磁场竖直分量方向当成向上",
+          "未把飞行员左手边对应左翼U1、右手边对应右翼U2",
+          "误认为飞机从东往西或从北往南飞时左右翼电势高低关系会反转"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q374",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“相对运动”，但本题是静止线框因磁场减弱而转动补偿磁通，不涉及两物体相对运动。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q381",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“相对运动”，但本题为单根叶片绕轴旋转切割磁感线，未涉及两物体相对运动。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q383",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“图像斜率”，但本题全程无任何函数图像，仅用 q=|ΔΦ|/R 计算电荷量。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q388",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“图像斜率”，但本题无图像，仅考查感生电源与串联回路路端电压计算。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q409",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“图像斜率”与“临界条件”，但本题仅据 e-t 图像纵坐标零点与峰值判断中性面与磁通特点，未求图像斜率也无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q412",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“图像面积”，但交流电有效值按分段焦耳热等效计算，并非求 i-t 图像面积（面积表示电荷量）。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q413",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅用平均电动势与 q=NΔΦ/R 求电荷量，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q414",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题常规求交流电发热量与电荷量，无临界分析，应仅保留“功能关系”。",
+      "patch": {
+        "supportModels": [
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q422",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅用理想变压器匝数比与电流比求功率比和电压比，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q424",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅考查自耦变压器滑片移动时匝数比变化对电压表示数的影响，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q425",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅用多副线圈变压器变压比与功率守恒求电流，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q429",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题为 LC 振荡 U-t 图像常规状态判读，无临界分析，仅保留“图像斜率”即可。",
+      "patch": {
+        "supportModels": [
+          "图像斜率"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q430",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅据 LC 电路磁场方向及增减判断充放电与能量转化，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q431",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”与“图像斜率”，但本题仅根据初态电流方向判断首段充电极性以选出 q-t 图像，未涉及斜率与临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q432",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅由 q-t 图像斜率画 i-t 图并判断能量增减，无临界分析，仅保留“图像斜率”。",
+      "patch": {
+        "supportModels": [
+          "图像斜率"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q436",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅常规求同步卫星高度与电磁波往返时间，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q440",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅由平抛运动与相似三角形推出影子做匀速直线运动，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q455",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题为三棱镜常规几何折射率计算，无全反射或临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q455",
+      "category": "骨架缺漏",
+      "reason": "tools 第3条“偏向角δ=i+r-θ求i”公式笔误且含未定义字母 θ，对称光路偏向角应为 δ=2(i-r)。",
+      "patch": {
+        "tools": [
+          "等边三角形三棱镜几何角60°",
+          "折射光线平行底边定r=30°",
+          "对称光路偏向角δ=2(i-r)求i",
+          "n=sin i/sin r"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q461",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅用双缝干涉明暗纹路程差条件判断条纹，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q462",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题为洛埃镜对称成像作图与双缝干涉条纹间距公式应用，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q464",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅考查空气劈尖等厚干涉条纹疏密与移动方向判断，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q472",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“磁场找圆心”，但本题直接给出 r·B 数值套公式求动量与最大初动能，未涉及几何找圆心。",
+      "patch": {
+        "supportModels": [
+          "临界条件"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q474",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅用光子动量与动量定理求太阳帆加速度，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q476",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅计算微弱光每秒光子数与平均间距并解释概率波，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q478",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅用谱线条数 n(n-1)/2 反推能级并求跃迁吸收光子能量，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q481",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题无临界分析，考查轨道跃迁及库仑力做功与能量变化，应改为“功能关系”。",
+      "patch": {
+        "supportModels": [
+          "功能关系"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q483",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“磁场找圆心”，但本题直接给出半径 r 求动量与德布罗意波长，未涉及几何找圆心。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q486",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“磁场找圆心”与“临界条件”，但本题仅用左手定则判三种射线偏转及加电场后受力平衡判断，无找圆心与临界分析。",
+      "patch": {
+        "supportModels": [
+          "受力分析"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q486",
+      "category": "乱码与非例题",
+      "reason": "knowledgePoints 第1条“天然放射性≥射线中”混入乱码字符“≥”。",
+      "patch": {
+        "knowledgePoints": [
+          "天然放射性射线中α带正电、β带负电、γ为不带电光子",
+          "磁场垂直纸面向里，由左手定则α向上偏打a、β向下偏打c、γ不偏转直进打b",
+          "α、β在匀强磁场中只受洛伦兹力做匀速圆周运动，轨迹为圆弧而非抛物线",
+          "再加竖直向下匀强电场时α、β速度不同、电场力与洛伦兹力无法同时平衡，不可能只剩b",
+          "正确选项为A、C"
+        ]
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q491",
+      "category": "主次偏离",
+      "reason": "supportModels 挂了“临界条件”，但本题仅写核反应方程并用质能方程计算核能，无临界分析。",
+      "patch": {
+        "supportModels": []
+      }
+    },
+    {
+      "id": "PHY-phy_jingdian_mingti-Q491",
+      "category": "骨架缺漏",
+      "reason": "knowledgePoints 第1条将反应前后核外电子总数误写为8个（实为1+3=4个，反应后2个氦原子亦为4个）。",
+      "patch": {
+        "knowledgePoints": [
+          "1/1H+7/3Li→2个4/2He，反应前后核外电子总数均为4个",
+          "用原子质量相减自动消去电子质量：Δm=(1.6736+11.6505-2×6.6467)×10⁻²⁷≈3.07×10⁻²⁹kg",
+          "ΔE=Δmc²≈3.07×10⁻²⁹×(3×10⁸)²≈2.76×10⁻¹²J",
+          "1mg锂原子个数N=1×10⁻⁶/(11.6505×10⁻²⁷)≈8.58×10¹⁹",
+          "总释放核能N·ΔE≈2.37×10⁸J"
+        ]
+      }
+    }
+  ]
+}

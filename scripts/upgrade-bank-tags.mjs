@@ -522,6 +522,12 @@ ${extraBannedRule}
 7. examOrigin 仅当 source 或题干明确包含高考真题/省市联考/模拟题出处时提取（如「2024 福建优质大联考 19」「2026年天津高考数学20节选」），否则严格输出空字符串 ""，绝不编造。
 8. skeleton、pitfalls、triggerSignals 三个字段必须使用**高中一线教学的平实大白话**：写清具体物理过程或代数变形动作（如「把 cos(1/k) 放大成 1−1/(2k²) 再相加」「把含参分式拆开配给 x₂ 的上界」），**严禁生造「尾和上界估值」「下界放缩」「逐项累加」「分配上下界反代消参」等晦涩的大学学术缩写词或名词堆砌**。
 
+【六类高频缺陷防错硬规则（违反即拦截）】
+A. 【压轴优先】多问解答题的 topicDomain 与 leadModel 必须由第(2)/(3)问的压轴考点决定，严禁被第(1)问「求切线/求切点」的送分点带偏。
+B. 【配角宁缺毋滥】supportModels 只挂题目实际用到的辅助方法：严禁无图硬挂「图像斜率/图像面积」，严禁无极值边界硬挂「临界条件」，配角必须与主角不同名。
+C. 【物理情景辨析】「恰好不相撞/追及」归「无模型题」而非「碰撞」；水平面/扶梯归「无模型题」而非「斜面滑块」；一维直线加速/静止悬浮归「静电场与电势」而非「带电粒子在电场偏转」；双极值点消参归「导数极值点偏移」而非「导数同构与指对放缩」。
+D. 【骨架自洽与高中大白话】skeleton 必须写出核心变形/受力动作（禁止仅复述题干）；引入任何新字母/辅助函数（如 h(x)、H(t)）前必须先写明定义；全文严禁出现「上确界/下确界/洛必达/泰勒/超可加/角动量/麦克斯韦速率分布」及积分符号「∫」。
+
 【每题输出 JSON Schema】
 [
   {
@@ -549,10 +555,10 @@ ${JSON.stringify(payload, null, 2)}`;
 
 function toCleanStringArray(val) {
   if (Array.isArray(val)) {
-    return [...new Set(val.map((x) => String(x ?? '').trim()).filter(Boolean))];
+    return [...new Set(val.map((x) => cleanMarkdownTableNoise(x)).filter(Boolean))];
   }
   if (typeof val === 'string') {
-    const s = val.trim();
+    const s = cleanMarkdownTableNoise(val);
     return s ? [s] : [];
   }
   return [];
@@ -578,7 +584,34 @@ function checkTextBannedWords(subject, fieldName, text) {
       return `触发信号不能仅为章节名「${text}」`;
     }
   }
+  // 大学超纲黑话 / 已知错字正则拦截（上确界/下确界/尾和/超可加/洛必达/泰勒/角动量/麦克斯韦速率/∫/端点心去/小车轮位移/número）
+  const jargon = findBannedJargonInText(text);
+  if (jargon) return `含超纲黑话或错字「${jargon}」`;
   return null;
+}
+
+/** 大学超纲黑话 / 已知错字正则（命中即拦截）。 */
+export const BANNED_JARGON_REGEX = /上确界|下确界|尾和|超可加|洛必达|泰勒|角动量|麦克斯韦速率|端点心去|小车轮位移|número|∫/;
+
+/** 返回命中的超纲黑话/错字原文，未命中返回空串。 */
+export function findBannedJargonInText(text) {
+  const s = String(text ?? '');
+  if (!s) return '';
+  const m = s.match(BANNED_JARGON_REGEX);
+  return m ? m[0] : '';
+}
+
+/** 自动清洗字符串字段中的 Markdown 表格符（|…|）与多余换行。 */
+export function cleanMarkdownTableNoise(text) {
+  const s = String(text ?? '');
+  if (!s) return s;
+  return s
+    .replace(/\r\n?/g, '\n')
+    .replace(/^\s*\|[\s|\-:]*\|\s*$/gm, '')
+    .replace(/\|[\s\-:]*\|/g, ' ')
+    .replace(/\n{2,}/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }
 
 /**

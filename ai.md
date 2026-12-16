@@ -55,6 +55,33 @@
 
 ---
 
+## 3.5 六类高频缺陷防错硬规则（AI 打标与后处理统一红线）
+
+> 本规则已同步固化进 `scripts/upgrade-bank-tags.mjs` 的 `buildBatchTaggingPrompt`（Prompt 注入）与 `checkTextBannedWords`（代码硬拦截），以及 `scripts/audit-bank-tags.mjs` 的 `validateNeonPatch`（质检闭环）。任何 AI 打标、审校、修订都必须遵守，违反即被程序拦截。
+
+### A. 【压轴优先】
+多问解答题的 `topicDomain` 与 `leadModel` 必须由第(2)/(3)问的压轴考点决定，**严禁被第(1)问「求切线/求切点」的送分点带偏**。例：第(1)问求切线、第(2)问证恒成立求参数 → 主角归「导数恒成立与能成立」而非「导数切线与公切线」。
+
+### B. 【配角宁缺毋滥】
+`supportModels` 只挂题目**实际用到**的辅助方法：严禁无图硬挂「图像斜率/图像面积」，严禁无极值边界硬挂「临界条件」；配角必须与 `leadModel` 主角不同名（同名由后处理自动剔除）。
+
+### C. 【物理情景辨析】
+- 「恰好不相撞/追及」归 `无模型题` 而非 `碰撞`；
+- 水平面/扶梯归 `无模型题` 而非 `斜面滑块`；
+- 一维直线加速/静止悬浮归 `静电场与电势` 而非 `带电粒子在电场偏转`；
+- 双极值点消参归 `导数极值点偏移` 而非 `导数同构与指对放缩`。
+
+### D. 【骨架自洽与高中大白话】
+`skeleton` 必须写出核心变形/受力动作（**禁止仅复述题干**）；引入任何新字母/辅助函数（如 `h(x)`、`H(t)`）前**必须先写明定义**；全文严禁出现「上确界/下确界/洛必达/泰勒/超可加/角动量/麦克斯韦速率分布」及积分符号「∫」。
+
+### E. 【自动清洗与拦截器】（后处理脚本强制）
+1. 自动正则剔除所有字符串字段中混入的 Markdown 表格符（`\|[\s\|-]*\|`）与多余换行；
+2. 自动从 `supportModels` 中剔除与 `leadModel` 相同的重复项；
+3. 正则扫描超纲黑话与已知错字（`上确界|下确界|尾和|超可加|洛必达|泰勒|角动量|麦克斯韦速率|∫|端点心去|小车轮位移|número`），命中即拦截报错；
+4. 触发关键词误触复核告警：`leadModel === "碰撞"` 但题干含「不相撞/追及」且不含「碰后/反弹/粘连」；或 `leadModel === "导数切线与公切线"` 且 `difficulty >= 4` 但含第「(2)」问。
+
+---
+
 ## 4. 核心数据模型与既有代码对接约定（Schema Contract）
 
 *(严格对齐 `APP_SPEC.md` 既有字段，避免字段分裂)*
@@ -174,12 +201,26 @@
 | **V2.3.24 外置只读覆盖层 10 字段扩容 + 687 题批量标签升级脚本** | ① `taxonomy-dictionary.js` 将 `BANK_OVERLAY_FIELDS` 由 7 项扩为 10 项（新增 `pitfalls`/`triggerSignals`/`examOrigin`）并同步 `createEmptyOverlayEntry()`；② `reserve-bank.js` 升级 `applyTaxonomyOverlay()` 支持 10 字段类型归一化、空值兜底、不以空值覆盖原库非空值、100% 兼容旧 7 字段覆盖层与平铺/entries 双形态，并修复 `buildStemIndex`/`normalizeReserveItem` 数学 `页:题` 精确题干命中；沿用既有约定路径 `assets/bank/bank_taxonomy_overlay.json`（文件不存在时 `fetchTaxonomyOverlay` 静默跳过不报错）；③ 新增纯 Node.js ESM 脚本 `scripts/upgrade-bank-tags.mjs`（动态 import 封闭词典与禁词表、支持 `--subject`/`--limit`/`--batch-size`/`--only-weak`/`--dry-run`、越界标签自动重试纠偏 1 次仍不合规则保留原值记 `_warnings`、`data/tag-upgrade/progress.jsonl` 断点续传去重、双份导出 `assets/bank/bank_taxonomy_overlay.json` + UTF-8 BOM `data/tag-upgrade/upgrade_audit.csv`）；④ 新增 `tests/bank-overlay-and-upgrade.test.mjs`（8 项全链路单测，验证 `similarity.js` 35 分坑点/信号权重生效），**69 套测试 100% 全绿**，`--dry-run` 0 费用体检通过 | `[x]` | Antigravity（2026-12-15） | 详见下方交接日志「V2.3.24」 |
 | **V2.3.25 批跑脚本支持 `AQ.` Vertex AI Express 密钥与 `HTTPS_PROXY` 代理** | `scripts/upgrade-bank-tags.mjs` 新增 `isVertexExpressKey`、`buildGeminiEndpoint` 与 `postJsonWithOptionalProxy`：自动识别 `AQ.` 开头密钥走 `aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key=...`，保持对 `AIzaSy`（`v1beta` + `x-goog-api-key`）与自定义 `GEMINI_BASE_URL` 兼容，支持从 `.env.local` 或命令行环境变量读取 `GEMINI_API_KEY` 与 `HTTPS_PROXY`（Node 原生 `CONNECT` 隧道）；补充 3 项单测，**69 套测试 100% 全绿** | `[x]` | Antigravity（2026-12-15） | 详见下方交接日志「V2.3.25」 |
 | **V2.3.26 默认模型同步 Gemini 4 Hydrogen + 代理请求改走 curl.exe/undici 根治 `AggregateError`** | ① 查 `src/core/settings.js` 的 `MODEL_PRESETS` 确认前端真实模型 ID 为 `gemini-4-hydrogen`（快速日常·性价比高）与 `gemini-4-neon`（复杂综合题），批跑脚本默认模型由 `gemini-2.5-flash` 改为 `gemini-4-hydrogen`，`--model gemini-4-neon` 可手动切换；② `postJsonWithOptionalProxy` 重写：`resolveProxyUrl()` 显式参数外自动兜底读取 `HTTPS_PROXY`/`HTTP_PROXY` 环境变量，有代理时优先已安装的 `undici` `ProxyAgent`，未安装则调用系统 `curl.exe` 发 HTTPS POST（与手工验证的 `-x` 命令一致），最后才回退手工 `CONNECT` 隧道，彻底消除 Node 22 原生 fetch 直连引发的 `AggregateError`；③ 兼容 `.env.local` 中 `AIzaSyAQ.` 混合前缀密钥（发请求前自动去掉 `AIzaSy`），以 `v1beta` + `x-goog-api-key` 正常鉴权；④ `HTTPS_PROXY=http://127.0.0.1:65532` 实测 `--limit 5 --batch-size 5` 成功拿到合法 JSON（5 题、0 告警），`upgrade_audit.csv` 写入 5 行；新增 `[7]` 组单测，**69 套测试 100% 全绿** | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.26」 |
+| **V2.3.27 独立质检脚本 `scripts/audit-bank-tags.mjs`（Gemini 4 Neon · 省流差异化质检 · 先审后改）** | ① 默认模型动态读取前端 `MODEL_PRESETS` 中 Gemini 4 Neon 真实 ID `gemini-4-neon`，复用 `.env.local` 密钥与 `HTTPS_PROXY`；② 全部请求统一 `curl.exe --http1.1`，断连或 429/502/503/504 按 2s/4s/6s 重试最多 3 次；③ 每批 15 题、断点续检（`data/tag-upgrade/neon_audit_progress.jsonl`），审 5 项指标且**仅返回有问题题目**（合格跳过省 Token）；④ 代码层用封闭词典二次硬校验（0 越界/0 禁词/0 黑话才采纳）；⑤ 默认只产出 `neon_audit_report.csv`（UTF-8 BOM，含题号/问题原因/修改前/建议修改后）与 `neon_fixes.json`，不修改覆盖层；`--apply` 才合并写入 `bank_taxonomy_overlay.json` + `upgrade_audit.csv`（同步 `progress.jsonl`）；⑥ 新增 `tests/neon-audit-script.test.mjs`（16 项断言），**70 套测试 100% 全绿**；Gemini 4 Neon 实测 1 题试跑成功 | `[x]` | WorkBuddy（2026-12-15） | 详见下方交接日志「V2.3.27」 |
 
 ---
 
 ## 6. AI 交接日志（Handoff Log）
 
 *(每次工作结束请按时间倒序追加一条记录)*
+
+### [2026-12-15 20:36] V2.3.27 独立质检脚本 `scripts/audit-bank-tags.mjs`（Gemini 4 Neon · 省流差异化质检 · 先审后改）（WorkBuddy）
+
+* **需求**：对 687 题覆盖层标签做独立 AI 质检，只让模型返回「有问题、需修订」的条目以省 Token；默认只出报告/修订包，不直接改覆盖层；确认后 `--apply` 才合并写入；统一走 `curl.exe --http1.1` 并在断连/429/502/503/504 时按 2s/4s/6s 重试最多 3 次；随后跑全量测试并更新本文档。
+* **新增脚本 `scripts/audit-bank-tags.mjs`**（纯 Node.js ESM，零重型依赖）：
+  * **模型与网络**：`resolveNeonModelId()` 动态读取 `src/core/settings.js` 的 `MODEL_PRESETS`，取「Gemini 4 Neon」真实模型 ID `gemini-4-neon` 作默认；复用 `resolveApiConfig()` 读取 `.env.local` 的 `GEMINI_API_KEY` 与 `HTTPS_PROXY`；`postJsonViaCurlHttp11()` 统一用 `curl.exe --http1.1`（带 `-x` 代理、`--noproxy ""`），断连/超时或 HTTP 429/502/503/504 时按 2s/4s/6s 自动重试最多 3 次，其他 4xx 立即失败不浪费重试。
+  * **5 项质检指标**（`buildAuditPrompt`）：a) `topicDomain`/`leadModel` 贴合本质不主次颠倒；b) `difficulty` 1~5 星是否虚高/偏低；c) `skeleton` 是否写清具体物理过程或代数变形动作；d) `pitfalls`/`triggerSignals` 是否击中本题特有雷区与破题题眼；e) 全文是否为高中一线教学大白话、有无生造黑话/禁词。提示词动态注入物理/数学封闭词典（topic→leadModel 配对、supportModels 枚举）、三大禁词表与黑话示例（尾和上界估值/估上界/下界放缩/逐项累加/分配上下界/反代消参等），并强制「仅输出有问题题目，合格直接跳过，全合格返回 `[]`；每道只回 `id/reasons/revised` 局部字段」。
+  * **封关闭环**：`validateNeonPatch()` 对模型返回的 `revised` 逐字段硬校验（10 项白名单字段、封闭词典、topic-lead 配对、星级 1~5 整数、数组非空、三大禁词 + 大白话黑话、skeleton 18~70 字且非退化/无页码/无书名），再复用 `validateAndSanitizeResult` 做第二道全字段闸门；**0 越界才采纳**，违规项标 `rejected` 并写入拦截原因，不进入修订包。
+  * **省流与断点续检**：每批 15 题（`--batch-size` 可调），`loadAuditQueue()` 把覆盖层当前值与 fingerprint 归一成 10 项当前标签（自动过滤原库越界 `supportModels`），`collectAuditedIds()` 从 `data/tag-upgrade/neon_audit_progress.jsonl` 跳过已审题，每批实时追加落盘；支持 `--subject`、`--limit`、`--dry-run`（0 费用预检，687 题 → 46 批）。
+  * **双模式输出**：默认模式只产出 `data/tag-upgrade/neon_audit_progress.jsonl`、`neon_audit_report.csv`（UTF-8 BOM，列：id/学科/题号/书名/页码/采纳状态/问题原因/修改前字段/建议修改后字段/拦截原因/审校时间）与 `neon_fixes.json`，**不修改 `bank_taxonomy_overlay.json`**；`--apply` 才用 `applyNeonFixesToOverlay()` 二次校验后合并写入 `bank_taxonomy_overlay.json`（更新 `_meta`）、`upgrade_audit.csv` 并同步 `progress.jsonl` 的 `newTags`/`overlay`，幂等可重复执行。
+* **新增测试 `tests/neon-audit-script.test.mjs`**（16 项断言）：模型/CLI 默认、提示词 5 指标与省流约束、响应解析、封闭词典/黑话/禁词/星级/骨架长度等拦截、合法修订采纳、批量结果与 CSV BOM、临时目录端到端默认/续检/`--apply` 幂等、`curl.exe --http1.1` 真实 503→200 重试节奏与 400 不重试、`callNeonAuditApi` 端点与头校验。
+* **实测**：`node scripts/audit-bank-tags.mjs --dry-run` → 687 题/46 批；`node scripts/audit-bank-tags.mjs --limit 1 --batch-size 1` 用 Gemini 4 Neon 实测走代理经 `curl.exe --http1.1` 成功，质检 1 题（Q100），采纳 1 条「两极点→远地点到近地点」的大白话修订（0 越界），默认模式未改动覆盖层。
+* **验收与红线**：`node --test tests/*.test.mjs` → **70 套 / 0 失败 100% 全绿**；`assets/bank/full_md_books.json`、614 张原图与 `src/core/merge.js` 均未改动。
 
 ### [2026-12-15 18:05] V2.3.26 默认模型同步 Gemini 4 Hydrogen + 代理请求根治 `AggregateError`（WorkBuddy）
 
