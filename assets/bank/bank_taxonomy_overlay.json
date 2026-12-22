@@ -17,7 +17,7 @@
     "examOrigin"
   ],
   "_meta": {
-    "generatedAt": "2026-12-16T02:05:18.181Z",
+    "generatedAt": "2026-12-22T09:10:55.766Z",
     "dictionaryVersion": "v2.0",
     "upgradedCount": 687
   },
@@ -64,7 +64,7 @@
         "给出近日点与远日点到太阳距离及近日点速率"
       ],
       "difficulty": 2,
-      "skeleton": "已知行星椭圆轨道近日点与远日点到太阳距离及近日点速率，求远日点速率。"
+      "skeleton": "近、远日点速度都垂直于连线，相同时间扫过面积相等得a·vA=b·vB，所以vB=a·vA/b。"
     },
     "PHY-phy_jingdian_mingti-Q102": {
       "topicDomain": "抛体与圆周运动",
@@ -323,8 +323,7 @@
       "topicDomain": "抛体与圆周运动",
       "leadModel": "天体与卫星",
       "supportModels": [
-        "相对运动",
-        "临界条件"
+        "相对运动"
       ],
       "tools": [
         "开普勒第三定律",
@@ -918,7 +917,6 @@
       "topicDomain": "力学对象与连接体",
       "leadModel": "斜面滑块",
       "supportModels": [
-        "竖直面圆周",
         "功能关系"
       ],
       "tools": [
@@ -1706,7 +1704,7 @@
       "topicDomain": "动量与能量过程",
       "leadModel": "碰撞",
       "supportModels": [
-        "临界条件"
+        "功能关系"
       ],
       "tools": [
         "动量守恒",
@@ -2050,8 +2048,7 @@
       "leadModel": "板块相对滑动",
       "supportModels": [
         "相对运动",
-        "功能关系",
-        "临界条件"
+        "功能关系"
       ],
       "tools": [
         "动量守恒",
@@ -2406,7 +2403,7 @@
       "leadModel": "平抛类抛体",
       "supportModels": [
         "竖直面圆周",
-        "临界条件"
+        "功能关系"
       ],
       "tools": [
         "平抛运动规律",
@@ -2459,7 +2456,7 @@
         "判断各行对应位移还是速度"
       ],
       "difficulty": 2,
-      "skeleton": "表格给出甲、乙、丙、丁在0至T各时刻的位移或速度取值，判别各行对应位移还是速度并选出正确选项。"
+      "skeleton": "位移x与速度v相位差T/4：x为零时v最大，x最大时v为零，逐行对照各时刻取值，判断哪行是x、哪行是v。"
     },
     "PHY-phy_jingdian_mingti-Q185": {
       "topicDomain": "动量与能量过程",
@@ -2701,9 +2698,7 @@
     "PHY-phy_jingdian_mingti-Q193": {
       "topicDomain": "动量与能量过程",
       "leadModel": "弹簧与振动",
-      "supportModels": [
-        "相对运动"
-      ],
+      "supportModels": [],
       "tools": [
         "匀速直线运动位移时间关系",
         "沙摆周期与板长对应",
@@ -2846,9 +2841,7 @@
     "PHY-phy_jingdian_mingti-Q198": {
       "topicDomain": "动量与能量过程",
       "leadModel": "单摆",
-      "supportModels": [
-        "临界条件"
-      ],
+      "supportModels": [],
       "tools": [
         "摆钟指示时间与摆动次数成正比",
         "单摆周期公式",
@@ -5926,10 +5919,7 @@
     "PHY-phy_jingdian_mingti-Q309": {
       "topicDomain": "静电场与电路",
       "leadModel": "直流电路",
-      "supportModels": [
-        "图像斜率",
-        "图像截距"
-      ],
+      "supportModels": [],
       "tools": [
         "U-R图线越来越平时趋近的值即电动势",
         "由R处U求电流与内阻",
@@ -7085,8 +7075,8 @@
       "skeleton": "直线不偏转需洛伦兹力为零（B∥v且E∥v）或与电场力平衡（E沿y、B沿z），逐项检验E与B方向组合。"
     },
     "PHY-phy_jingdian_mingti-Q349": {
-      "topicDomain": "带电粒子与场",
-      "leadModel": "带电粒子在磁场圆周",
+      "topicDomain": "抛体与圆周运动",
+      "leadModel": "竖直面圆周",
       "supportModels": [
         "功能关系",
         "临界条件"
@@ -7277,8 +7267,8 @@
       "skeleton": "v0<mg/k：F=kv减到零W=½mv0²；v0=mg/k匀速W=0；v0>mg/k减至mg/k后匀速W=½m[v0²-(mg/k)²]。"
     },
     "PHY-phy_jingdian_mingti-Q355": {
-      "topicDomain": "带电粒子与场",
-      "leadModel": "带电粒子在磁场圆周",
+      "topicDomain": "原子物理与无模型专项",
+      "leadModel": "无模型题",
       "supportModels": [
         "受力分析",
         "临界条件"
@@ -7563,7 +7553,7 @@
         "判断是否出现同样电磁阻尼现象"
       ],
       "difficulty": 2,
-      "skeleton": "环进出左侧磁场边界时磁通变化产生感应电流，阻碍相对运动使机械能转电能而速停；全空间有磁场则磁通不变无电流无阻尼。"
+      "skeleton": "环进出磁场边界时磁通量变化，产生感应电流，阻碍环运动，机械能变电能，环很快停下；全空间有磁场则磁通不变，无电流，不会很快停。"
     },
     "PHY-phy_jingdian_mingti-Q365": {
       "topicDomain": "电磁感应与交流",
@@ -7693,9 +7683,7 @@
     "PHY-phy_jingdian_mingti-Q370": {
       "topicDomain": "电磁感应与交流",
       "leadModel": "导轨棒与线框",
-      "supportModels": [
-        "受力分析"
-      ],
+      "supportModels": [],
       "tools": [
         "右手定则判切割导体感应电动势方向",
         "地磁场竖直分量向下建模",
@@ -7955,9 +7943,7 @@
     "PHY-phy_jingdian_mingti-Q378": {
       "topicDomain": "电磁感应与交流",
       "leadModel": "导轨棒与线框",
-      "supportModels": [
-        "图像斜率"
-      ],
+      "supportModels": [],
       "tools": [
         "瞬时总电动势E=E1+E2叠加",
         "感生电动势E1=S·ΔB/Δt=kLl",
@@ -9278,10 +9264,7 @@
     "PHY-phy_jingdian_mingti-Q418": {
       "topicDomain": "电磁感应与交流",
       "leadModel": "导轨棒与线框",
-      "supportModels": [
-        "临界条件",
-        "图像斜率"
-      ],
+      "supportModels": [],
       "tools": [
         "判断每四分之一周期哪部分在磁场内",
         "e=BωL1L2 sinθ求瞬时电动势",
@@ -10470,9 +10453,7 @@
     "PHY-phy_jingdian_mingti-Q455": {
       "topicDomain": "热学与几何光学",
       "leadModel": "光学几何",
-      "supportModels": [
-        "临界条件"
-      ],
+      "supportModels": [],
       "tools": [
         "等边三角形三棱镜几何角60°",
         "折射光线平行底边定r=30°",
@@ -11431,8 +11412,7 @@
       "topicDomain": "带电粒子与场",
       "leadModel": "带电粒子在磁场圆周",
       "supportModels": [
-        "磁场找圆心",
-        "临界条件"
+        "受力分析"
       ],
       "tools": [
         "左手定则判α、β射线弯曲方向",
@@ -11598,9 +11578,7 @@
     "PHY-phy_jingdian_mingti-Q491": {
       "topicDomain": "原子物理与无模型专项",
       "leadModel": "原子与核",
-      "supportModels": [
-        "临界条件"
-      ],
+      "supportModels": [],
       "tools": [
         "质量数守恒电荷数守恒写核反应方程",
         "原子质量相减求质量亏损",
@@ -11696,9 +11674,7 @@
     "PHY-phy_jingdian_mingti-Q494": {
       "topicDomain": "原子物理与无模型专项",
       "leadModel": "原子与核",
-      "supportModels": [
-        "临界条件"
-      ],
+      "supportModels": [],
       "tools": [
         "地球绕日万有引力提供向心力求太阳质量",
         "太阳表面重力加速度代换GM/R²=g",
@@ -14599,7 +14575,7 @@
     },
     "MATH-math_sxyl_daoshu-P005-T1-Q02-004": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "数形结合",
         "换元与构造"
@@ -15239,7 +15215,7 @@
     },
     "MATH-math_sxyl_daoshu-P021-T1-Q07-026": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "分类讨论",
         "参数分离"
@@ -15649,8 +15625,8 @@
       "skeleton": "a=0时f′=eˣ−1，减(−∞,0)增(0,∞)；由eˣ≥1+x+x²/2，f≥(½−a)x²，a≤½恒非负；a>½时x→0⁺f<0。"
     },
     "MATH-math_sxyl_daoshu-P034-T2-Q03-040": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数单调性与极值最值",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "分类讨论",
         "放缩尺度控制"
@@ -15679,7 +15655,7 @@
     },
     "MATH-math_sxyl_daoshu-P034-T2-Q04-041": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数含参分类讨论",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "参数分离",
         "放缩尺度控制"
@@ -15737,7 +15713,7 @@
     },
     "MATH-math_sxyl_daoshu-P036-T2-Q06-043": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -15856,7 +15832,7 @@
     },
     "MATH-math_sxyl_daoshu-P040-T2-Q10-047": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "分类讨论",
         "参数分离"
@@ -15917,7 +15893,7 @@
     },
     "MATH-math_sxyl_daoshu-P042-T2-Q12-049": {
       "topicDomain": "导数与不等式",
-      "leadModel": "导数切线与公切线",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -16061,8 +16037,8 @@
       "skeleton": "取x=1得eᵃ⁻¹≥1/a，即a eᵃ⁻¹≥1；令φ(a)=a eᵃ⁻¹在a>0递增且φ(1)=1，得a≥1，再验证充分性。"
     },
     "MATH-math_sxyl_daoshu-P046-T2-Q05-054": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数恒成立与能成立",
       "supportModels": [
         "分类讨论",
         "参数分离"
@@ -16326,8 +16302,8 @@
       "skeleton": "f−g≥0两边加x得eˣ+x≥(a−1)x+lna+lnx+x，令t=ln(ax)同构得ax≤eˣ，求eˣ/x最小值e。"
     },
     "MATH-math_sxyl_daoshu-P051-T2-Q06-064": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数同构与指对放缩",
       "supportModels": [
         "换元与构造",
         "放缩尺度控制"
@@ -16454,18 +16430,18 @@
       ],
       "tools": [
         "导数定极值",
-        "端点极限",
-        "洛必达法则"
+        "端点趋势判断",
+        "增长快慢比较"
       ],
       "knowledgePoints": [
         "求导定单调与极值，画草图数零点",
-        "开区间端点用抓大放小定主导项",
-        "0/0或∞/∞型极限用洛必达"
+        "开区间端点用“抓大放小”判断函数值正负",
+        "遇0/0或∞/∞型，先化简或求导比较增长快慢"
       ],
       "pitfalls": [
-        "开区间端点极限不判符号就数零点",
+        "开区间端点不判正负就数零点",
         "抓大放小把幂函数排在指数前",
-        "洛必达未检查是否为未定式"
+        "0/0型直接代入得无意义却不化简"
       ],
       "triggerSignals": [
         "以图代算破解零点个数",
@@ -16473,7 +16449,7 @@
         "lnx−x+2、xlnx、eˣ/x等极限"
       ],
       "difficulty": 2,
-      "skeleton": "导数定极值、端点极限卡边界画草图数零点；抓大放小按指数≫幂≫对数定号，未定式用洛必达。"
+      "skeleton": "导数定极值，再看x→0⁺、x→+∞时函数值的正负；增长快慢是指数>幂>对数，0/0型先化简或求导比较。"
     },
     "MATH-math_sxyl_daoshu-P058-T1-Q01-069": {
       "topicDomain": "函数基本性质",
@@ -16549,7 +16525,7 @@
       "pitfalls": [
         "只算极值不比较两个极值大小",
         "开区间端点极限直接代入得无意义",
-        "忽略渐近线导致草图走势画错"
+        "忽略端点处的变化趋势导致草图走势画错"
       ],
       "triggerSignals": [
         "零点三步法第三步",
@@ -17679,15 +17655,14 @@
       "skeleton": "对g(a)求导得最值；若目标为f(x₁)−f(x₂)则用极值点方程消参，结合x₁<x₂做差比较。"
     },
     "MATH-math_sxyl_daoshu-P083-T3-Q01-118": {
-      "topicDomain": "导数与不等式",
-      "leadModel": "导数同构与指对放缩",
+      "topicDomain": "函数基本性质",
+      "leadModel": "函数单调性与极值最值",
       "supportModels": [
-        "换元与构造",
-        "放缩尺度控制"
+        "换元与构造"
       ],
       "tools": [
         "参数表示",
-        "同构变形",
+        "代入消参",
         "韦达定理"
       ],
       "knowledgePoints": [
@@ -17698,7 +17673,7 @@
       "pitfalls": [
         "用x₁、x₂表示参数时漏项或符号错",
         "极值点方程使用前未验证是两根",
-        "代入后未整理成同构或对称形式"
+        "代入后未整理成只含x₁、x₂的对称形式"
       ],
       "triggerSignals": [
         "极值点方程含参数a",
@@ -17706,7 +17681,7 @@
         "代入目标式消参化同构"
       ],
       "difficulty": 2,
-      "skeleton": "根据极值点方程将参数a用x₁、x₂表示，代入目标式消参并整理为同构或对称结构。"
+      "skeleton": "根据极值点方程把参数a用x₁、x₂表示，代入目标式消参，整理成只含x₁、x₂的式子。"
     },
     "MATH-math_sxyl_daoshu-P083-T3-Q02-113": {
       "topicDomain": "函数基本性质",
@@ -18200,11 +18175,10 @@
       "skeleton": "对a=2x₁/lnx₁=2x₂/lnx₂用等比定理得a=2(x₂−x₁)/(lnx₂−lnx₁)，代入目标式消参。"
     },
     "MATH-math_sxyl_daoshu-P088-T3-Q04-136": {
-      "topicDomain": "导数与不等式",
-      "leadModel": "导数含参分类讨论",
+      "topicDomain": "函数基本性质",
+      "leadModel": "函数单调性与极值最值",
       "supportModels": [
-        "换元与构造",
-        "分类讨论"
+        "换元与构造"
       ],
       "tools": [
         "提取公因式",
@@ -18441,8 +18415,8 @@
       "skeleton": "f≥0分离a≤eˣ/x−lnx+x，x=1取最小e+1；两零点x₁<1<x₂，证f(x)>f(1/x)得x₁x₂<1。"
     },
     "MATH-math_sxyl_daoshu-P098-T4-Q02-144": {
-      "topicDomain": "函数基本性质",
-      "leadModel": "函数零点与交点个数",
+      "topicDomain": "导数与不等式",
+      "leadModel": "导数极值点偏移",
       "supportModels": [
         "参数分离",
         "换元与构造"
@@ -18569,26 +18543,26 @@
       ],
       "tools": [
         "切线放缩",
-        "凸性判断",
+        "图像凹凸判断",
         "放缩卡边界"
       ],
       "knowledgePoints": [
-        "前问切线或不等式即单侧边界f(x)≥kx+b",
-        "或f(x)≤kx+b作为上界",
-        "借助凸函数性质放缩卡零点位置"
+        "前问切线或不等式即单侧边界f(x)≥kx+b（图像在直线上方）",
+        "或f(x)≤kx+b（图像在直线下方）",
+        "借助图像凹凸放缩卡出零点位置"
       ],
       "pitfalls": [
         "忘记核对切线不等式的取等点",
-        "凹凸性方向弄反导致上下界用错",
+        "凹凸方向弄反导致放缩方向用错",
         "放缩后未说明等号取不到"
       ],
       "triggerSignals": [
         "前问切线或不等式作为单侧边界",
         "f(x)≥kx+b或f(x)≤kx+b",
-        "用凸函数性质估零点位置"
+        "用图像凹凸方向估零点位置"
       ],
       "difficulty": 2,
-      "skeleton": "把前问切线或不等式当作单侧边界f(x)≥kx+b或f(x)≤kx+b，借凸性放缩卡出零点位置。"
+      "skeleton": "把前问切线或不等式当作单侧边界f(x)≥kx+b或f(x)≤kx+b，结合图像凹凸放缩，卡出零点位置。"
     },
     "MATH-math_sxyl_daoshu-P104-T5-Q02-152": {
       "topicDomain": "函数基本性质",
@@ -19253,9 +19227,7 @@
     "MATH-math_sxyl_daoshu-P126-T1-Q01-173": {
       "topicDomain": "导数与不等式",
       "leadModel": "导数切线与公切线",
-      "supportModels": [
-        "换元与构造"
-      ],
+      "supportModels": [],
       "tools": [
         "求导",
         "点斜式切线"
@@ -19281,9 +19253,7 @@
     "MATH-math_sxyl_daoshu-P126-T1-Q02-174": {
       "topicDomain": "导数与不等式",
       "leadModel": "导数切线与公切线",
-      "supportModels": [
-        "换元与构造"
-      ],
+      "supportModels": [],
       "tools": [
         "商法则求导",
         "截距求面积"
@@ -19309,9 +19279,7 @@
     "MATH-math_sxyl_daoshu-P126-T1-Q03-175": {
       "topicDomain": "导数与不等式",
       "leadModel": "导数切线与公切线",
-      "supportModels": [
-        "换元与构造"
-      ],
+      "supportModels": [],
       "tools": [
         "切线方程",
         "公切线条件"

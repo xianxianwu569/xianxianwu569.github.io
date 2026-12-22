@@ -1,15 +1,12 @@
 {
   "note": "空 patch 与移库建议的题目 ID（method 讲解卡 / 非例题，仅登记不覆盖字段）",
   "ids": [
-    "MATH-math_sxyl_daoshu-P083-T3-Q01-118",
-    "MATH-math_sxyl_daoshu-P088-T3-Q04-136",
-    "MATH-math_sxyl_daoshu-P056-T1-Q04-068",
-    "MATH-math_sxyl_daoshu-P104-T5-Q01-151",
-    "MATH-math_sxyl_daoshu-P058-T1-Q03-071",
     "MATH-math_sxyl_daoshu-P047-T2-Q01-058",
     "MATH-math_sxyl_daoshu-P047-T2-Q02-056",
+    "MATH-math_sxyl_daoshu-P056-T1-Q04-068",
     "MATH-math_sxyl_daoshu-P058-T1-Q01-069",
     "MATH-math_sxyl_daoshu-P058-T1-Q02-070",
+    "MATH-math_sxyl_daoshu-P058-T1-Q03-071",
     "MATH-math_sxyl_daoshu-P058-T1-Q04-072",
     "MATH-math_sxyl_daoshu-P070-T1-Q01-085",
     "MATH-math_sxyl_daoshu-P070-T1-Q02-086",
@@ -26,6 +23,7 @@
     "MATH-math_sxyl_daoshu-P082-T3-Q02-109",
     "MATH-math_sxyl_daoshu-P082-T3-Q03-110",
     "MATH-math_sxyl_daoshu-P082-T3-Q04-111",
+    "MATH-math_sxyl_daoshu-P083-T3-Q01-118",
     "MATH-math_sxyl_daoshu-P083-T3-Q02-113",
     "MATH-math_sxyl_daoshu-P083-T3-Q03-114",
     "MATH-math_sxyl_daoshu-P083-T3-Q04-115",
@@ -38,7 +36,9 @@
     "MATH-math_sxyl_daoshu-P087-T3-Q06-133",
     "MATH-math_sxyl_daoshu-P088-T3-Q01-134",
     "MATH-math_sxyl_daoshu-P088-T3-Q02-135",
+    "MATH-math_sxyl_daoshu-P088-T3-Q04-136",
     "MATH-math_sxyl_daoshu-P094-T4-Q01-141",
+    "MATH-math_sxyl_daoshu-P104-T5-Q01-151",
     "MATH-math_sxyl_daoshu-P104-T5-Q02-152",
     "MATH-math_sxyl_daoshu-P105-T5-Q04-154",
     "MATH-math_sxyl_daoshu-P113-T1-Q01-161",
@@ -52,11 +52,14 @@
     "MATH-math_sxyl_daoshu-P135-T1-Q02-193",
     "MATH-math_sxyl_daoshu-P029-T2-Q02-037",
     "MATH-math_sxyl_daoshu-P026-T2-Q01-030",
+    "MATH-math_sxyl_daoshu-P026-T2-Q02-031",
     "MATH-math_sxyl_daoshu-P026-T2-Q03-032",
     "MATH-math_sxyl_daoshu-P029-T2-Q01-036",
     "MATH-math_sxyl_daoshu-P047-T2-Q03-057",
     "MATH-math_sxyl_daoshu-P070-T1-Q03-087",
     "MATH-math_sxyl_daoshu-P077-T2-Q03-099",
-    "MATH-math_sxyl_daoshu-P095-T4-Q02-142"
+    "MATH-math_sxyl_daoshu-P095-T4-Q02-142",
+    "MATH-math_sxyl_daoshu-P104-T5-Q03-150",
+    "MATH-math_sxyl_daoshu-P105-T5-Q03-153"
   ]
 }

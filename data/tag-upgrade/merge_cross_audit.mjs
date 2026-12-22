@@ -15,32 +15,46 @@ import { BANK_OVERLAY_FIELDS } from '../../src/core/taxonomy-dictionary.js';
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const OUT = path.join(ROOT, 'data/tag-upgrade');
 
-// 1. 读取三份 Claude 报告（issues 数组），提取 id -> patch 映射（按顺序，后者覆盖前者字段）
+// 记录空 patch / 无效 patch 的题目 ID（仅登记到 method_cards_49.json，绝不覆盖已有修订）
+const emptyPatchIds = new Set();
+
+// 判断 patch 是否为空对象 {} 或无效值
+function isEmptyPatch(patch) {
+  return !patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).length === 0;
+}
+
+// 1. 读取三份 Claude 报告（issues 数组），提取 id -> patch 映射（同题多条非空 patch 按字段级合并，空 patch 跳过）
 function loadClaudeReport(file) {
   const p = path.join(OUT, file);
   const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
   const map = new Map();
   for (const issue of obj.issues || []) {
     if (!issue || !issue.id) continue;
-    map.set(String(issue.id), issue.patch || {});
+    const id = String(issue.id);
+    const patch = issue.patch;
+    if (isEmptyPatch(patch)) {
+      emptyPatchIds.add(id);
+      continue;
+    }
+    map.set(id, { ...(map.get(id) || {}), ...patch });
   }
   return map;
 }
 
-// 2. 读取 Gemini 仲裁补丁（直接 id -> patch 映射）
+// 2. 读取 Gemini 仲裁补丁（直接 id -> patch 映射，同样按字段级合并并跳过空 patch）
 function loadGeminiFixes(file) {
   const p = path.join(OUT, file);
   const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
   const map = new Map();
-  for (const [id, patch] of Object.entries(obj)) {
-    map.set(String(id), patch || {});
+  for (const [rawId, patch] of Object.entries(obj)) {
+    const id = String(rawId);
+    if (isEmptyPatch(patch)) {
+      emptyPatchIds.add(id);
+      continue;
+    }
+    map.set(id, { ...(map.get(id) || {}), ...patch });
   }
   return map;
-}
-
-// 判断 patch 是否为空对象 {}
-function isEmptyPatch(patch) {
-  return !patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).length === 0;
 }
 
 // 按顺序收集补丁源；同一 id 后续源在字段级覆盖前序源
@@ -83,7 +97,11 @@ const rows = fs.readFileSync(DEFAULT_PROGRESS_PATH, 'utf8')
 const byId = new Map(rows.map((r) => [String(r.id), r]));
 const appliedIds = [];
 const skippedIds = []; // 补丁 id 不在 progress.jsonl 中
-const methodCardIds = [];
+const methodCardIdSet = new Set();
+
+for (const id of emptyPatchIds) {
+  if (byId.has(id)) methodCardIdSet.add(id);
+}
 
 for (const [id, { patch, emptyOnly }] of merged) {
   const rec = byId.get(id);
@@ -93,7 +111,7 @@ for (const [id, { patch, emptyOnly }] of merged) {
   }
   if (emptyOnly) {
     // 空 patch：仅登记 ID，不覆盖任何字段
-    methodCardIds.push(id);
+    methodCardIdSet.add(id);
     continue;
   }
   // 字段级合并进 newTags 与 overlay（10 字段白名单）
@@ -115,6 +133,8 @@ for (const [id, { patch, emptyOnly }] of merged) {
   rec.updatedAt = new Date().toISOString();
   appliedIds.push(id);
 }
+
+const methodCardIds = [...methodCardIdSet];
 
 // 5. 重写 progress.jsonl（保持原有顺序）
 const outLines = rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
