@@ -393,8 +393,9 @@ await test('buildClassicalPointsPrompt + parseClassicalPointsResponse + saveClas
 
   // 核验录入台双独立操作与双模式免 API 助手 UI 接线
   const qcSrc = read('src/components/quick-capture-modal.js');
-  assert.ok(qcSrc.includes('AI 结构分析（生成网图入精读）') && qcSrc.includes('qc-cl-ai-structure'));
-  assert.ok(qcSrc.includes('AI 抽核心实词（仅收词句卡）') && qcSrc.includes('qc-cl-ai-points'));
+  const modesSrc = read('src/core/classical-capture-modes.js');
+  assert.ok(modesSrc.includes('AI 结构分析（生成网图入精读）') && qcSrc.includes('qc-cl-ai-run') && qcSrc.includes('qc-cl-parse-structure'));
+  assert.ok(modesSrc.includes('AI 抽核心实词（仅收词句卡）') && qcSrc.includes('qc-cl-parse-vocab'));
   assert.ok(qcSrc.includes('结构网图 Prompt') && qcSrc.includes('核心实词 Prompt') && qcSrc.includes('qc-cl-noapi-mode-switch'));
   assert.ok(qcSrc.includes('parseClassicalStructureResponse') && qcSrc.includes('parseClassicalPointsResponse'));
   assert.equal(qcSrc.includes('buildClassicalCapturePrompt'), false, '录入台必须彻底废弃旧版捆绑 Prompt');

@@ -68,6 +68,19 @@ import {
   buildModernPreScreenPrompt,
   parseModernScreenJson,
 } from '../core/chinese-study.js';
+import {
+  CLASSICAL_PARSE_SHORT,
+  CLASSICAL_PARSE_NONE_HINT,
+  CLASSICAL_PARSE_BOTH_LOADING,
+  resolveClassicalParseMode,
+  getClassicalParseButtonLabel,
+  noApiModeToSelection,
+  selectionToNoApiMode,
+  runClassicalParseTasks,
+  summarizeClassicalParseOutcome,
+  buildMergedClassicalPrompt,
+  detectClassicalPasteFormat,
+} from '../core/classical-capture-modes.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
 
@@ -2120,25 +2133,59 @@ export function openQuickCaptureModal({
       }
     }
 
-    /* ---------- 文言文专属双独立通道引擎栏 + 双模式免 API 助手 ---------- */
+    /* ---------- 文言文「双勾选卡片 + 统一执行按钮 + 免 API 助手联动」引擎栏 ---------- */
     const clEngineWrap = h('div', { className: 'qc-engine-wrap stack', 'data-testid': 'qc-engine-bar' });
     const clNoApiPanel = h('div', {
       className: `qc-noapi-panel stack${engineMode === 'noapi' ? '' : ' hidden'}`,
       'data-testid': 'qc-noapi-panel',
     });
 
+    // 当前解析勾选状态（默认两项同时选中）
+    const clParseSel = { structure: true, vocab: true };
+    let noApiBothDraft = '';
+    let clParseBusy = false;
+
+    const clParseHintEl = h('div', { className: 'qc-cl-parse-hint hidden', 'data-testid': 'qc-cl-parse-hint', role: 'status' }, CLASSICAL_PARSE_NONE_HINT);
+    const clParseStatusEl = h('div', { className: 'qc-cl-parse-status hidden', 'data-testid': 'qc-cl-parse-status', role: 'status' });
+
+    function makeParseCard(key, title, sub, testid) {
+      const cb = h('input', {
+        type: 'checkbox',
+        checked: Boolean(clParseSel[key]),
+        'data-testid': testid,
+        onChange: () => {
+          clParseSel[key] = cb.checked;
+          syncParseUi();
+        },
+      });
+      const card = h(
+        'label',
+        { className: `qc-cl-parse-card${clParseSel[key] ? ' is-on' : ''}`, 'data-testid': `${testid}-card` },
+        cb,
+        h('span', { className: 'qc-cl-parse-card-text' }, h('strong', null, title), h('span', null, sub))
+      );
+      return { card, cb };
+    }
+
+    const structCardObj = makeParseCard('structure', '文章结构分析', '生成网图并入精读库', 'qc-cl-parse-structure');
+    const vocabCardObj = makeParseCard('vocab', '抽核心实词', '沉淀高频实词词句卡', 'qc-cl-parse-vocab');
+    const clParseCards = h('div', { className: 'qc-cl-parse-cards', 'data-testid': 'qc-cl-parse-cards' }, structCardObj.card, vocabCardObj.card);
+
     const clNoApiPasteBox = h('textarea', {
       className: 'textarea qc-textarea qc-noapi-paste',
       rows: 3,
       'data-testid': 'qc-noapi-input',
-      placeholder: '粘贴外部 AI 返回的结构网图 JSON，点下方「解析并回填结构网图」…',
+      placeholder: '粘贴外部 AI 返回的 JSON（支持合并结构 / 单结构 / 单实词，自动识别），点下方「解析并回填」…',
       onInput: () => {
-        if (clNoApiMode === 'points') noApiPointsDraft = clNoApiPasteBox.value;
+        const m = selectionToNoApiMode(clParseSel);
+        if (m === 'points') noApiPointsDraft = clNoApiPasteBox.value;
+        else if (m === 'both') noApiBothDraft = clNoApiPasteBox.value;
         else noApiStructureDraft = clNoApiPasteBox.value;
       },
     });
 
     const noApiHintEl = h('span', { className: 'qc-hint', 'data-testid': 'qc-cl-noapi-hint' });
+    const noApiModeBadge = h('span', { className: 'qc-meta-pill is-green', 'data-testid': 'qc-cl-noapi-mode-badge' });
     const noApiTabStructBtn = h('button', {
       type: 'button',
       role: 'tab',
@@ -2153,32 +2200,44 @@ export function openQuickCaptureModal({
       'data-testid': 'qc-cl-noapi-tab-points',
       onClick: () => switchClNoApiMode('points'),
     }, '核心实词 Prompt');
+    const noApiTabBothBtn = h('button', {
+      type: 'button',
+      role: 'tab',
+      className: 'qc-chip',
+      'data-testid': 'qc-cl-noapi-tab-both',
+      onClick: () => switchClNoApiMode('both'),
+    }, '合并 Prompt（结构＋实词）');
+
+    function buildCurrentNoApiPrompt() {
+      const raw = rawTextarea.value.trim();
+      const mode = selectionToNoApiMode(clParseSel);
+      if (mode === 'points') return buildClassicalPointsPrompt(raw);
+      const physMats = raw ? preparePhysicalMaterials(raw) : [];
+      if (physMats.length === 1 && physMats[0].physicalParagraphs.length) {
+        parsedPhysicalParagraphs = [...physMats[0].physicalParagraphs];
+      }
+      const opts = {
+        structureType: selectedStructureKey || '',
+        physicalParagraphs: physMats.length === 1 ? physMats[0].physicalParagraphs : null,
+      };
+      return mode === 'both' ? buildMergedClassicalPrompt(raw, opts) : buildClassicalStructurePrompt(raw, opts);
+    }
 
     const noApiCopyBtn = h('button', {
       type: 'button',
       className: 'btn btn-outline btn-sm',
       'data-testid': 'qc-noapi-copy',
       onClick: async () => {
-        const raw = rawTextarea.value.trim();
-        let promptText = '';
-        if (clNoApiMode === 'points') {
-          promptText = buildClassicalPointsPrompt(raw);
-        } else {
-          const physMats = raw ? preparePhysicalMaterials(raw) : [];
-          if (physMats.length === 1 && physMats[0].physicalParagraphs.length) {
-            parsedPhysicalParagraphs = [...physMats[0].physicalParagraphs];
-          }
-          promptText = buildClassicalStructurePrompt(raw, {
-            structureType: selectedStructureKey || '',
-            physicalParagraphs: physMats.length === 1 ? physMats[0].physicalParagraphs : null,
-          });
-        }
+        const mode = selectionToNoApiMode(clParseSel);
+        const promptText = buildCurrentNoApiPrompt();
         try {
           await navigator.clipboard.writeText(promptText);
           toast(
-            clNoApiMode === 'points'
+            mode === 'points'
               ? '已复制「核心实词 Prompt」（极简省 Token）！发给外部 AI 后将 JSON 贴回即可收词句卡'
-              : '已复制「结构网图 Prompt」（已显式锁死 [第1段]..[第N段]）！发给外部 AI 后将 JSON 贴回即可生成网图',
+              : mode === 'both'
+                ? '已复制「合并 Prompt」！外部 AI 将输出 {"structure": …, "vocab": …} 一份 JSON，贴回即可同时回填网图与词句卡'
+                : '已复制「结构网图 Prompt」（已显式锁死 [第1段]..[第N段]）！发给外部 AI 后将 JSON 贴回即可生成网图',
             'ok',
             3800
           );
@@ -2187,6 +2246,42 @@ export function openQuickCaptureModal({
         }
       },
     }, '① 一键复制结构网图 Prompt');
+
+    /** 按 JSON 实际内容自动分发回填（不依赖当前勾选状态；向下兼容旧版单结构 / 单实词 JSON） */
+    function applyPastedClassicalJson(rawJson) {
+      const det = detectClassicalPasteFormat(rawJson);
+      if (det.kind === 'invalid') {
+        toast(det.error || '无法解析粘贴内容，请确认是合法 JSON', 'err', 4200);
+        return false;
+      }
+      if (det.kind === 'merged') {
+        if (!det.structure && !det.vocab) {
+          toast(det.warnings[0] || '合并 JSON 中没有可回填的内容', 'err', 4200);
+          return false;
+        }
+        const done = [];
+        const failed = [];
+        if (det.structure) {
+          if (applyClassicalStructureJson(JSON.stringify(det.structure))) done.push('文章结构');
+          else failed.push('文章结构');
+        }
+        if (det.vocab) {
+          if (applyClassicalPointsJson(JSON.stringify(det.vocab))) done.push('核心实词');
+          else failed.push('核心实词');
+        }
+        const parts = [];
+        if (done.length) parts.push(`已回填：${done.join('＋')}`);
+        if (failed.length) parts.push(`回填失败：${failed.join('、')}`);
+        if (det.warnings.length) parts.push(det.warnings.join('；'));
+        toast(parts.join(' · '), failed.length || det.warnings.length ? 'info' : 'ok', 5200);
+        return done.length > 0;
+      }
+      if (det.kind === 'structure') return applyClassicalStructureJson(rawJson);
+      if (det.kind === 'vocab') return applyClassicalPointsJson(rawJson);
+      // 无法识别：回退到当前勾选模式对应的单任务解析器（沿用原有报错）
+      const mode = selectionToNoApiMode(clParseSel);
+      return mode === 'points' ? applyClassicalPointsJson(rawJson) : applyClassicalStructureJson(rawJson);
+    }
 
     const noApiApplyBtn = h('button', {
       type: 'button',
@@ -2198,38 +2293,74 @@ export function openQuickCaptureModal({
           toast('请先粘贴外部 AI 返回的 JSON 结果', 'err');
           return;
         }
-        if (clNoApiMode === 'points') applyClassicalPointsJson(raw);
-        else applyClassicalStructureJson(raw);
+        applyPastedClassicalJson(raw);
       },
-    }, '② 解析并回填结构网图');
+    }, '② 解析并回填（自动识别格式）');
 
     function syncClNoApiModeUi() {
-      const isPts = clNoApiMode === 'points';
-      noApiTabStructBtn.classList.toggle('is-on', !isPts);
-      noApiTabStructBtn.setAttribute('aria-selected', String(!isPts));
-      noApiTabPointsBtn.classList.toggle('is-on', isPts);
-      noApiTabPointsBtn.setAttribute('aria-selected', String(isPts));
-      noApiHintEl.textContent = isPts
+      const mode = selectionToNoApiMode(clParseSel);
+      const sel = resolveClassicalParseMode(clParseSel);
+      clNoApiMode = mode;
+      for (const [btn, key] of [[noApiTabStructBtn, 'structure'], [noApiTabPointsBtn, 'points'], [noApiTabBothBtn, 'both']]) {
+        btn.classList.toggle('is-on', mode === key);
+        btn.setAttribute('aria-selected', String(mode === key));
+      }
+      noApiModeBadge.textContent = `当前模式：${CLASSICAL_PARSE_SHORT[sel === 'none' ? 'structure' : sel]}`;
+      noApiHintEl.textContent = mode === 'points'
         ? '核心实词通道（极简省 Token）：只筛 4~8 个实词/虚词/活用/句式，绝不覆盖结构网图'
-        : '结构网图通道（已锁死 [第1段]..[第N段]）：专注 5 大论证结构、全段高亮与分叉网图，不含实词';
-      noApiCopyBtn.textContent = isPts ? '① 复制核心实词 Prompt' : '① 复制结构网图 Prompt';
-      noApiApplyBtn.textContent = isPts ? '② 解析并回填核心实词' : '② 解析并回填结构网图';
-      clNoApiPasteBox.placeholder = isPts
-        ? '把外部 AI 返回的核心实词 JSON 粘贴到这里，点下方「解析并回填核心实词」…'
-        : '把外部 AI 返回的结构网图 JSON 粘贴到这里，点下方「解析并回填结构网图」…';
-      clNoApiPasteBox.value = isPts ? noApiPointsDraft : noApiStructureDraft;
+        : mode === 'both'
+          ? '全解析：复制一份合并 Prompt，外部 AI 返回 {"structure": …, "vocab": …}，一次粘贴同时回填网图与词句卡'
+          : '结构网图通道（已锁死 [第1段]..[第N段]）：专注 5 大论证结构、全段高亮与分叉网图，不含实词';
+      noApiCopyBtn.textContent = mode === 'points'
+        ? '① 复制核心实词 Prompt'
+        : mode === 'both' ? '① 复制合并 Prompt' : '① 复制结构网图 Prompt';
+      clNoApiPasteBox.value = mode === 'points' ? noApiPointsDraft : mode === 'both' ? noApiBothDraft : noApiStructureDraft;
     }
 
     function switchClNoApiMode(nextMode) {
-      clNoApiMode = nextMode === 'points' ? 'points' : 'structure';
-      syncClNoApiModeUi();
+      const next = noApiModeToSelection(nextMode);
+      clParseSel.structure = next.structure;
+      clParseSel.vocab = next.vocab;
+      syncParseUi();
     }
 
-    function openClNoApi(targetMode = 'structure') {
+    let clAiRunBtn;
+    let clNoApiToggleBtn;
+
+    function syncParseUi() {
+      const mode = resolveClassicalParseMode(clParseSel);
+      structCardObj.card.classList.toggle('is-on', clParseSel.structure);
+      structCardObj.cb.checked = clParseSel.structure;
+      vocabCardObj.card.classList.toggle('is-on', clParseSel.vocab);
+      vocabCardObj.cb.checked = clParseSel.vocab;
+      const none = mode === 'none';
+      clParseHintEl.classList.toggle('hidden', !none);
+      if (clAiRunBtn) {
+        clAiRunBtn.textContent = getClassicalParseButtonLabel(clParseSel);
+        clAiRunBtn.disabled = none || clParseBusy;
+        clAiRunBtn.dataset.mode = mode;
+      }
+      if (clNoApiToggleBtn) clNoApiToggleBtn.disabled = none;
+      if (none) {
+        clNoApiPanel.classList.add('hidden');
+        if (clNoApiToggleBtn) clNoApiToggleBtn.classList.remove('is-on');
+        if (engineMode === 'noapi') engineMode = 'none';
+      } else {
+        syncClNoApiModeUi();
+      }
+    }
+
+    function openClNoApi(targetMode) {
+      if (targetMode) {
+        const next = noApiModeToSelection(targetMode);
+        clParseSel.structure = next.structure;
+        clParseSel.vocab = next.vocab;
+      }
+      if (resolveClassicalParseMode(clParseSel) === 'none') return;
       engineMode = 'noapi';
       clNoApiPanel.classList.remove('hidden');
       clNoApiToggleBtn.classList.add('is-on');
-      switchClNoApiMode(targetMode);
+      syncParseUi();
     }
 
     clNoApiPanel.appendChild(
@@ -2237,109 +2368,114 @@ export function openQuickCaptureModal({
         'div',
         { className: 'qc-cl-noapi-tabs', role: 'tablist', 'data-testid': 'qc-cl-noapi-mode-switch' },
         noApiTabStructBtn,
-        noApiTabPointsBtn
+        noApiTabPointsBtn,
+        noApiTabBothBtn,
+        noApiModeBadge
       )
     );
     clNoApiPanel.appendChild(h('div', { className: 'qc-noapi-head' }, noApiHintEl, noApiCopyBtn));
     clNoApiPanel.appendChild(clNoApiPasteBox);
     clNoApiPanel.appendChild(h('div', { className: 'qc-foot-actions' }, noApiApplyBtn));
-    syncClNoApiModeUi();
 
-    const aiStructBtn = h('button', {
+    /** 原结构分析 AI 调用链路（仅取回 JSON 文本，回填由 apply 阶段统一完成） */
+    async function fetchClassicalStructureRaw() {
+      const raw = rawTextarea.value.trim();
+      const physMats = raw ? preparePhysicalMaterials(raw) : [];
+      if (physMats.length === 1 && physMats[0].physicalParagraphs.length) {
+        parsedPhysicalParagraphs = [...physMats[0].physicalParagraphs];
+      }
+      const parts = [{
+        text: buildClassicalStructurePrompt(raw, {
+          structureType: selectedStructureKey || '',
+          physicalParagraphs: physMats.length === 1 ? physMats[0].physicalParagraphs : null,
+        }),
+      }];
+      for (let idx = 0; idx < uploadedImages.length; idx++) {
+        const im = uploadedImages[idx];
+        parts.push({ text: `【附图 ${idx + 1}：${im.role || '原篇图'}】` });
+        parts.push(await buildInlineImagePart(im.blob));
+      }
+      const res = await callGemini({
+        contents: [{ role: 'user', parts }],
+        responseMimeType: 'application/json',
+        temperature: 0.2,
+      });
+      if (!res.ok) throw new Error(res.error || 'AI 结构分析失败');
+      return res.raw;
+    }
+
+    /** 原核心实词抽取 AI 调用链路 */
+    async function fetchClassicalPointsRaw() {
+      const parts = [{ text: buildClassicalPointsPrompt(rawTextarea.value.trim()) }];
+      for (let idx = 0; idx < uploadedImages.length; idx++) {
+        const im = uploadedImages[idx];
+        parts.push({ text: `【附图 ${idx + 1}：${im.role || '原篇图'}】` });
+        parts.push(await buildInlineImagePart(im.blob));
+      }
+      const res = await callGemini({
+        contents: [{ role: 'user', parts }],
+        responseMimeType: 'application/json',
+        temperature: 0.2,
+      });
+      if (!res.ok) throw new Error(res.error || 'AI 抽核心实词失败');
+      return res.raw;
+    }
+
+    async function runSelectedClassicalParse() {
+      const mode = resolveClassicalParseMode(clParseSel);
+      if (mode === 'none' || clParseBusy) return;
+      if (!rawTextarea.value.trim() && !uploadedImages.length) {
+        toast('请先拍照/传图或粘贴文言原文', 'err');
+        return;
+      }
+      if (!settings.hasApiKey()) {
+        openClNoApi();
+        toast(`尚未配置 API Key，已为你展开免 API 助手（当前模式：${CLASSICAL_PARSE_SHORT[mode]}）`, 'info', 3600);
+        return;
+      }
+
+      clParseBusy = true;
+      clParseStatusEl.classList.add('hidden');
+      clAiRunBtn.disabled = true;
+      clAiRunBtn.textContent = mode === 'both'
+        ? CLASSICAL_PARSE_BOTH_LOADING
+        : mode === 'structure' ? 'AI 结构分析中…' : 'AI 抽实词中…';
+
+      let result = null;
+      try {
+        result = await runClassicalParseTasks({
+          selection: { ...clParseSel },
+          structure: { fetch: fetchClassicalStructureRaw, apply: (raw) => applyClassicalStructureJson(raw) },
+          vocab: { fetch: fetchClassicalPointsRaw, apply: (raw) => applyClassicalPointsJson(raw) },
+        });
+      } finally {
+        clParseBusy = false;
+        syncParseUi();
+      }
+
+      const summary = summarizeClassicalParseOutcome(result);
+      if (result.allOk) {
+        toast(summary.message, 'ok', 3800);
+        return;
+      }
+      // 有失败项：保留成功项并明确提示，展开免 API 助手（对应失败项模式）作为兜底，状态条常驻说明如何仅重试失败项
+      clParseStatusEl.textContent = summary.message;
+      clParseStatusEl.classList.remove('hidden');
+      toast(summary.message, 'err', 6000);
+      if (result.allFailed) {
+        const failedKey = result.failedKeys.length > 1 ? 'both' : (result.failedKeys[0] === 'vocab' ? 'points' : 'structure');
+        openClNoApi(failedKey);
+      }
+    }
+
+    clAiRunBtn = h('button', {
       type: 'button',
-      className: 'btn btn-primary btn-sm',
-      'data-testid': 'qc-cl-ai-structure',
-      onClick: async () => {
-        if (!rawTextarea.value.trim() && !uploadedImages.length) {
-          toast('请先拍照/传图或粘贴文言原文', 'err');
-          return;
-        }
-        if (!settings.hasApiKey()) {
-          openClNoApi('structure');
-          toast('尚未配置 API Key，已为你展开免 API 助手「结构网图 Prompt」通道', 'info', 3600);
-          return;
-        }
-        aiStructBtn.disabled = true;
-        const prev = aiStructBtn.textContent;
-        aiStructBtn.textContent = 'AI 结构分析中…';
-        try {
-          const raw = rawTextarea.value.trim();
-          const physMats = raw ? preparePhysicalMaterials(raw) : [];
-          if (physMats.length === 1 && physMats[0].physicalParagraphs.length) {
-            parsedPhysicalParagraphs = [...physMats[0].physicalParagraphs];
-          }
-          const parts = [{
-            text: buildClassicalStructurePrompt(raw, {
-              structureType: selectedStructureKey || '',
-              physicalParagraphs: physMats.length === 1 ? physMats[0].physicalParagraphs : null,
-            }),
-          }];
-          for (let idx = 0; idx < uploadedImages.length; idx++) {
-            const im = uploadedImages[idx];
-            parts.push({ text: `【附图 ${idx + 1}：${im.role || '原篇图'}】` });
-            parts.push(await buildInlineImagePart(im.blob));
-          }
-          const res = await callGemini({
-            contents: [{ role: 'user', parts }],
-            responseMimeType: 'application/json',
-            temperature: 0.2,
-          });
-          if (!res.ok) throw new Error(res.error || 'AI 结构分析失败');
-          const ok = applyClassicalStructureJson(res.raw);
-          if (!ok) openClNoApi('structure');
-        } catch (err) {
-          toast(`AI 结构分析失败（${err?.message || err}），已切换至免 API「结构网图 Prompt」`, 'err', 4000);
-          openClNoApi('structure');
-        } finally {
-          aiStructBtn.disabled = false;
-          aiStructBtn.textContent = prev;
-        }
-      },
-    }, 'AI 结构分析（生成网图入精读）');
+      className: 'btn btn-primary btn-sm qc-cl-run-btn',
+      'data-testid': 'qc-cl-ai-run',
+      onClick: runSelectedClassicalParse,
+    }, getClassicalParseButtonLabel(clParseSel));
 
-    const aiPointsBtn = h('button', {
-      type: 'button',
-      className: 'btn btn-outline btn-sm',
-      'data-testid': 'qc-cl-ai-points',
-      onClick: async () => {
-        if (!rawTextarea.value.trim() && !uploadedImages.length) {
-          toast('请先拍照/传图或粘贴文言原文', 'err');
-          return;
-        }
-        if (!settings.hasApiKey()) {
-          openClNoApi('points');
-          toast('尚未配置 API Key，已为你展开免 API 助手「核心实词 Prompt」通道', 'info', 3600);
-          return;
-        }
-        aiPointsBtn.disabled = true;
-        const prev = aiPointsBtn.textContent;
-        aiPointsBtn.textContent = 'AI 抽实词中…';
-        try {
-          const parts = [{ text: buildClassicalPointsPrompt(rawTextarea.value.trim()) }];
-          for (let idx = 0; idx < uploadedImages.length; idx++) {
-            const im = uploadedImages[idx];
-            parts.push({ text: `【附图 ${idx + 1}：${im.role || '原篇图'}】` });
-            parts.push(await buildInlineImagePart(im.blob));
-          }
-          const res = await callGemini({
-            contents: [{ role: 'user', parts }],
-            responseMimeType: 'application/json',
-            temperature: 0.2,
-          });
-          if (!res.ok) throw new Error(res.error || 'AI 抽核心实词失败');
-          const ok = applyClassicalPointsJson(res.raw);
-          if (!ok) openClNoApi('points');
-        } catch (err) {
-          toast(`AI 抽核心实词失败（${err?.message || err}），已切换至免 API「核心实词 Prompt」`, 'err', 4000);
-          openClNoApi('points');
-        } finally {
-          aiPointsBtn.disabled = false;
-          aiPointsBtn.textContent = prev;
-        }
-      },
-    }, 'AI 抽核心实词（仅收词句卡）');
-
-    const clNoApiToggleBtn = h('button', {
+    clNoApiToggleBtn = h('button', {
       type: 'button',
       className: `btn btn-outline btn-sm${engineMode === 'noapi' ? ' is-on' : ''}`,
       'data-testid': 'qc-engine-noapi',
@@ -2347,6 +2483,7 @@ export function openQuickCaptureModal({
         engineMode = engineMode === 'noapi' ? 'none' : 'noapi';
         clNoApiPanel.classList.toggle('hidden', engineMode !== 'noapi');
         clNoApiToggleBtn.classList.toggle('is-on', engineMode === 'noapi');
+        syncParseUi();
       },
     }, '免 API 助手');
 
@@ -2363,8 +2500,19 @@ export function openQuickCaptureModal({
       },
     }, '跳过 AI，手动直录');
 
-    clEngineWrap.appendChild(h('div', { className: 'qc-engine-row qc-cl-engine-row' }, aiStructBtn, aiPointsBtn, clNoApiToggleBtn, clManualLink));
+    clEngineWrap.appendChild(clParseCards);
+    clEngineWrap.appendChild(clParseHintEl);
+    clEngineWrap.appendChild(
+      h(
+        'div',
+        { className: 'qc-cl-action-row', 'data-testid': 'qc-cl-action-row' },
+        h('div', { className: 'qc-cl-action-left' }, clAiRunBtn, clNoApiToggleBtn),
+        clManualLink
+      )
+    );
+    clEngineWrap.appendChild(clParseStatusEl);
     clEngineWrap.appendChild(clNoApiPanel);
+    syncParseUi();
 
     /** 仅收核心词句卡入当天快刷 & 次日 4 轮 / 认知自测本（绝不写入精读库 passages） */
     const savePointsOnly = async () => {
