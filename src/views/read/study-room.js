@@ -70,6 +70,18 @@ import { openQuickCaptureModal } from '../../components/quick-capture-modal.js?v
 import { openModal, openDeleteConfirmModal } from '../../components/modal.js';
 import { icon } from '../../components/icons.js';
 import { toast } from '../../components/toast.js';
+import {
+  GENRE_LABELS,
+  ARG_TYPE_LABELS,
+  formatClassicalDisplayTitle,
+  loadClassicalBookmarks,
+  aggregateBookmarks,
+} from '../../core/classical-structure-v3.js';
+import {
+  renderClassicalV3DetailBody,
+  renderClassicalBookmarksView,
+  renderClassicalVocabCardsView,
+} from './classical-v3-ui.js';
 
 function parseHashQuery() {
   const raw = String(location.hash || '');
@@ -83,9 +95,14 @@ function parseHashQuery() {
 
 export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
   const query = parseHashQuery();
-  const initLayer = query.layer || routeParams?.layer || '';
+  const initLayer = routeParams?.layer || query.layer || '';
+  const initSub = routeParams?.sub || query.sub || '';
   let layer = initLayer === 'modern' ? 'modern' : initLayer === 'compare' ? 'compare' : 'classical';
-  let classicalSubView = query.id || routeParams?.id ? 'detail' : 'library'; // 'library' | 'detail'
+  let classicalSubView = (initLayer === 'bookmarks' || initSub === 'bookmarks')
+    ? 'bookmarks'
+    : initSub === 'vocab'
+      ? 'vocab'
+      : (query.id || routeParams?.id ? 'detail' : 'library'); // 'library' | 'detail' | 'vocab' | 'bookmarks'
   let disposed = false;
   let timer = null;
 
@@ -201,7 +218,27 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     });
   }
 
+  function isMultiClassicalRecord(passage) {
+    const v3 = passage?.analysisV3;
+    return Boolean(
+      v3?.genre === 'multi' ||
+      (Array.isArray(v3?.materials) && v3.materials.length >= 2) ||
+      passage?.genre === 'multi' ||
+      (Array.isArray(passage?.materials) && passage.materials.length >= 2)
+    );
+  }
+
+  function formatClassicalRowTitle(passage, fallback = '未命名篇目') {
+    if (isMultiClassicalRecord(passage)) {
+      return formatClassicalDisplayTitle(passage, fallback);
+    }
+    return formatDisplayTitle(cleanClassicalDisplayTitle(passage?.title), { fallback });
+  }
+
   function formatClassicalHeadTitle(passage) {
+    if (isMultiClassicalRecord(passage)) {
+      return formatClassicalDisplayTitle(passage, '多材料文言精读');
+    }
     const rawTitle = cleanClassicalDisplayTitle(passage?.title || '文言文精读');
     const wrapped = formatDisplayTitle(rawTitle, { fallback: '文言文精读' });
     const cleanSrc = cleanClassicalDisplaySource(passage?.source || '');
@@ -248,7 +285,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       );
     } else if (isClassicalDetail && passages.length > 1) {
       titleSwitcher = buildLightweightTitleSwitcher(
-        passages.map((p) => ({ id: p.id, label: cleanClassicalDisplayTitle(p.title) })),
+        passages.map((p) => ({
+          id: p.id,
+          label: isMultiClassicalRecord(p) ? formatClassicalDisplayTitle(p, '多材料文言精读') : cleanClassicalDisplayTitle(p.title),
+        })),
         passage?.id || '',
         (nextId) => {
           selectedPassageId = nextId;
@@ -260,20 +300,34 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     }
 
     const detailStructMeta = isClassicalDetail ? inferClassicalStructureModel(passage) : null;
+    const detailV3 = isClassicalDetail ? passage?.analysisV3 : null;
     const detailMetaBadges = isClassicalDetail
-      ? h(
-          'div',
-          { className: 'cn-detail-meta-badges', 'data-testid': 'cn-detail-meta-badges' },
-          h('span', { className: 'cn-badge-arg', 'data-testid': 'cn-badge-arg' }, '议论文'),
-          detailStructMeta
-            ? h('span', { className: 'cn-badge-struct', 'data-testid': 'cn-badge-struct' }, detailStructMeta.name || detailStructMeta.shortLabel)
-            : h('span', { className: 'cn-badge-struct is-pending', 'data-testid': 'cn-badge-struct' }, '待判定结构')
-        )
+      ? (detailV3
+          ? h(
+              'div',
+              { className: 'cn-detail-meta-badges', 'data-testid': 'cn-detail-meta-badges' },
+              h('span', { className: 'cn-badge-arg', 'data-testid': 'cn-badge-arg' }, GENRE_LABELS[detailV3.genre] || '文言精读'),
+              h(
+                'span',
+                { className: 'cn-badge-struct', 'data-testid': 'cn-badge-struct' },
+                detailV3.genre === 'multi'
+                  ? (detailV3.multiOverview?.comboType || '多材料')
+                  : (ARG_TYPE_LABELS[detailV3.argType] || (detailV3.layout === 'graph' ? '结构网图' : '简洁链路'))
+              )
+            )
+          : h(
+              'div',
+              { className: 'cn-detail-meta-badges', 'data-testid': 'cn-detail-meta-badges' },
+              h('span', { className: 'cn-badge-arg', 'data-testid': 'cn-badge-arg' }, '议论文'),
+              detailStructMeta
+                ? h('span', { className: 'cn-badge-struct', 'data-testid': 'cn-badge-struct' }, detailStructMeta.name || detailStructMeta.shortLabel)
+                : h('span', { className: 'cn-badge-struct is-pending', 'data-testid': 'cn-badge-struct' }, '待判定结构')
+            ))
       : null;
 
     const promptDeleteClassicalPassage = (targetPassage, { fromDetail = false } = {}) => {
       if (!targetPassage) return;
-      const dispName = formatDisplayTitle(cleanClassicalDisplayTitle(targetPassage.title || '文言文篇目'), { fallback: '文言文篇目' });
+      const dispName = formatClassicalRowTitle(targetPassage, '文言文篇目');
       const linkedPtsCount = points.filter((pt) => pt.passageId === targetPassage.id).length;
       openDeleteConfirmModal({
         title: '删除这篇文言文？',
@@ -630,6 +684,103 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     );
   }
 
+  /* ==================== 3A-0. 文言工作台并列子页签（精读台 | 词句卡 | 不熟标记汇总） ==================== */
+  function buildClassicalSubNav() {
+    const bmCount = aggregateBookmarks(loadClassicalBookmarks()).total;
+    const vocabCount = points.length;
+    const cur = classicalSubView === 'bookmarks' ? 'bookmarks' : classicalSubView === 'vocab' ? 'vocab' : 'study';
+    return h(
+      'nav',
+      { className: 'v3-classical-subnav', role: 'tablist', 'aria-label': '文言精读台栏目', 'data-testid': 'v3-classical-subnav' },
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          className: `v3-subnav-btn${cur === 'study' ? ' is-on' : ''}`,
+          'aria-selected': String(cur === 'study'),
+          'data-testid': 'cn-subtab-study',
+          onClick: () => {
+            classicalSubView = 'library';
+            renderContent();
+          },
+        },
+        '精读台',
+        h('span', { className: 'v3-subnav-cnt' }, String(passages.length))
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          className: `v3-subnav-btn${cur === 'vocab' ? ' is-on' : ''}`,
+          'aria-selected': String(cur === 'vocab'),
+          'data-testid': 'cn-subtab-vocab',
+          onClick: () => {
+            classicalSubView = 'vocab';
+            renderContent();
+          },
+        },
+        '词句卡',
+        vocabCount > 0 ? h('span', { className: 'v3-subnav-cnt' }, String(vocabCount)) : null
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          className: `v3-subnav-btn${cur === 'bookmarks' ? ' is-on' : ''}`,
+          'aria-selected': String(cur === 'bookmarks'),
+          'data-testid': 'cn-subtab-bookmarks',
+          onClick: () => {
+            classicalSubView = 'bookmarks';
+            renderContent();
+          },
+        },
+        '★ 不熟标记汇总',
+        bmCount > 0 ? h('span', { className: 'v3-subnav-cnt is-warm' }, String(bmCount)) : null
+      )
+    );
+  }
+
+  async function renderClassicalBookmarksPage() {
+    clear(content);
+    clear(exercisesHost);
+    clear(stickyBarHost);
+    await loadClassicalData();
+    renderStudyTopHeader();
+    content.appendChild(buildClassicalSubNav());
+    const host = h('div');
+    content.appendChild(host);
+    renderClassicalBookmarksView({
+      container: host,
+      passages,
+      onJumpToPassage: (pid) => {
+        if (!pid) return;
+        selectedPassageId = pid;
+        layer = 'classical';
+        classicalSubView = 'detail';
+        renderContent();
+      },
+    });
+  }
+
+  async function renderClassicalVocabPage() {
+    clear(content);
+    clear(exercisesHost);
+    clear(stickyBarHost);
+    await loadClassicalData();
+    renderStudyTopHeader();
+    content.appendChild(buildClassicalSubNav());
+    const host = h('div');
+    content.appendChild(host);
+    renderClassicalVocabCardsView({
+      container: host,
+      points,
+      onStartDrill: (list, practiceOnly) => openBlindModal(list, { practiceOnly }),
+    });
+  }
+
   /* ==================== 3A. 文言文精读入口（清爽统一操作栏 + 单篇精读列表） ==================== */
   async function renderClassicalLibraryView() {
     clear(content);
@@ -651,7 +802,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         passage: p,
         profile,
         model: profile.model,
-        displayTitle: formatDisplayTitle(cleanClassicalDisplayTitle(p.title), { fallback: '未命名篇目' }),
+        displayTitle: formatClassicalRowTitle(p, '未命名篇目'),
         displaySource: cleanClassicalDisplaySource(p.source),
       };
     });
@@ -704,7 +855,15 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                       },
                       displayTitle
                     ),
-                    h('span', { className: 'qc-meta-pill is-green' }, model?.shortLabel || '待归类'),
+                    h(
+                      'span',
+                      { className: 'qc-meta-pill is-green' },
+                      p.analysisV3
+                        ? (p.analysisV3.genre === 'multi'
+                            ? `${GENRE_LABELS.multi} · ${p.analysisV3.multiOverview?.comboType || '多材'}`
+                            : `${GENRE_LABELS[p.analysisV3.genre] || '文言'} · ${p.analysisV3.layout === 'graph' ? '网图' : '链路'}`)
+                        : (model?.shortLabel || '待归类')
+                    ),
                     displaySource ? h('span', { className: 'muted', style: { fontSize: '12px' } }, displaySource) : null
                   ),
                   h('div', { className: 'cn-lib-thread' }, profile.thread ? `全篇脉络：${profile.thread}` : '全篇脉络：待精读梳理')
@@ -769,6 +928,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       );
     }
 
+    content.appendChild(buildClassicalSubNav());
     content.appendChild(actionBar);
     content.appendChild(listHost);
   }
@@ -794,7 +954,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         passage: p,
         profile,
         model: profile.model,
-        displayTitle: formatDisplayTitle(cleanClassicalDisplayTitle(p.title), { fallback: '未命名篇目' }),
+        displayTitle: formatClassicalRowTitle(p, '未命名篇目'),
         displaySource: cleanClassicalDisplaySource(p.source),
       };
     });
@@ -1098,6 +1258,113 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
 
     // 文言文精读室已瘦身为纯净阅读与结构网图联动页，所有 AI / 免 API 分析前置到录入处一步解决
     renderStudyTopHeader();
+
+    // V3 精简版结构呈现路由（保留历史旧 5 类议论文无迁移走下方 V2.2 原有路径）
+    if (passage.analysisV3 && typeof passage.analysisV3 === 'object') {
+      const v3Host = h('div', { className: 'v3-detail-host', 'data-testid': 'v3-detail-host' });
+      content.appendChild(v3Host);
+      renderClassicalV3DetailBody({
+        passage,
+        analysisV3: passage.analysisV3,
+        container: v3Host,
+        onOpenBookmarks: () => {
+          classicalSubView = 'bookmarks';
+          renderContent();
+        },
+      });
+
+      if (parsedDoc.exercises.length || parsedDoc.translations.length) {
+        exercisesHost.appendChild(
+          h(
+            'details',
+            { className: 'cn-exercises-fold', 'data-testid': 'cn-exercises-fold' },
+            h('summary', null, `随篇真题演练（已从正文剥离 ${parsedDoc.exercises.length} 题${parsedDoc.translations.length ? ' · 含参考译文' : ''} · 默认折叠）`),
+            h(
+              'div',
+              { className: 'cn-exercises-body stack' },
+              ...parsedDoc.exercises.map((ex, i) =>
+                h('div', { className: 'cn-ex-item' }, h('div', { className: 'cn-ex-stem' }, ex.stem || `题目 ${i + 1}`), ...ex.options.map((op) => h('div', { className: 'cn-ex-opt' }, op)))
+              ),
+              parsedDoc.translations.length
+                ? h('div', { className: 'cn-ex-trans' }, h('strong', null, '参考译文与解析'), ...parsedDoc.translations.map((t) => h('p', null, t)))
+                : null
+            )
+          )
+        );
+      }
+
+      const pendingPtsV3 = pts.filter((p) => !p.day0Done);
+      const enrolledPtsV3 = pts.filter((p) => p.day0Done);
+      const isAllEnrolledV3 = pts.length > 0 && pendingPtsV3.length === 0;
+      stickyBarHost.appendChild(
+        h(
+          'div',
+          { className: 'cn-sticky-bar', 'data-testid': 'cn-sticky-bar' },
+          h(
+            'div',
+            { className: 'cn-sticky-meta' },
+            h('strong', null, isAllEnrolledV3 ? `本篇 ${enrolledPtsV3.length} 个词句考点已排入 4 轮记忆轨` : `本篇收录 ${pts.length} 个词句考点`),
+            h('span', { className: 'cn-sticky-sub' }, '实词/活用/句式归属词句卡与次日 4 轮复习，不混入结构精读')
+          ),
+          h(
+            'div',
+            { className: 'cn-sticky-actions' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn btn-primary btn-sm',
+                'data-testid': 'cn-start-blind-modal',
+                onClick: () => {
+                  if (pendingPtsV3.length) openBlindModal(pendingPtsV3, { practiceOnly: false });
+                  else if (pts.length) openBlindModal(pts, { practiceOnly: true });
+                  else toast('本篇暂未收录词句考点，请在录入处使用「AI 抽核心实词」收录词句卡', 'info', 3600);
+                },
+              },
+              '当天快刷'
+            ),
+            isAllEnrolledV3
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'btn btn-outline btn-sm cn-enrolled-reset-btn',
+                    'data-testid': 'cn-reset-enrollment',
+                    onClick: async () => {
+                      const res = await resetPassageEnrollment(passage.id);
+                      bus.emit('db:classical-changed');
+                      bus.emit('ledger:changed');
+                      toast(`已重置本篇 ${res.count} 条考点状态`, 'ok');
+                      await renderClassicalDetailView();
+                    },
+                  },
+                  '✓ 已入 4 轮（点此重置状态）'
+                )
+              : h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'btn btn-outline btn-sm',
+                    'data-testid': 'cn-blind-skip-all',
+                    onClick: async () => {
+                      const res = await enrollPassageDirectToFourRound(passage, pts);
+                      if (!res.ok) {
+                        toast('本篇尚无真实收录的词句考点，请先在录入处通过「AI 抽核心实词」收录词句卡', 'info', 3600);
+                        return;
+                      }
+                      bus.emit('db:classical-changed');
+                      bus.emit('ledger:changed');
+                      toast(`已将 ${res.count} 个考点排入 4 轮记忆轨`, 'ok');
+                      await renderClassicalDetailView();
+                    },
+                  },
+                  '跳过自检，直接入 4 轮'
+                )
+          )
+        )
+      );
+      return;
+    }
 
     // 若从照骨对比「进入联结精读」，顶部呈现轻量联结篇目切换条
     if (linkedReadingIds.length >= 2) {
@@ -1671,6 +1938,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       )
     );
 
+    content.appendChild(buildClassicalSubNav());
     content.appendChild(actionBar);
     content.appendChild(listHost);
   }
@@ -2444,6 +2712,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         else renderModernLibraryView();
       } else if (layer === 'compare') {
         await renderClassicalCompareView();
+      } else if (classicalSubView === 'bookmarks') {
+        await renderClassicalBookmarksPage();
+      } else if (classicalSubView === 'vocab') {
+        await renderClassicalVocabPage();
       } else if (classicalSubView === 'detail') {
         await renderClassicalDetailView();
       } else {

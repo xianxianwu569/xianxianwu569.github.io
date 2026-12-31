@@ -155,6 +155,8 @@ const STRUCTURE_KEYS = [
   'graph', 'paragraphs', 'layers', 'layerTitles', 'thesis', 'thesisQuote', 'flowChain', 'flowSummary',
   'structureType', 'structureModel', 'diagram', 'argumentGraph', 'boneProfile', 'physicalParagraphs',
   'isArgumentative', 'skeleton', 'structure',
+  // V3 文言精读台结构字段
+  'schemaVersion', 'genre', 'layout', 'argType', 'blocks', 'edges', 'multiOverview', 'memorialContext', 'examTip',
 ];
 
 function hasOwn(obj, key) {

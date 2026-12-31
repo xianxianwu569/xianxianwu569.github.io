@@ -81,6 +81,7 @@ import {
   buildMergedClassicalPrompt,
   detectClassicalPasteFormat,
 } from '../core/classical-capture-modes.js';
+import { GENRE_LABELS, formatClassicalDisplayTitle } from '../core/classical-structure-v3.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
 
@@ -1564,6 +1565,7 @@ export function openQuickCaptureModal({
     let parsedGraph = null;
     let parsedDiagram = null;
     let parsedArgumentGraph = null;
+    let parsedAnalysisV3 = null;
     let hasStructureResult = false;
     let materialPlans = []; // Array<{ label, title, source, text, physicalParagraphs, structureType, genre, genreLabel, isArgumentative, includeInLibrary, structure, points, checkedIdx }>
     let pointsMaterials = []; // 独立实词通道按材料存放的词句卡（不覆盖结构网图）
@@ -1718,7 +1720,10 @@ export function openQuickCaptureModal({
         return false;
       }
       const d = res.data;
-      if (d.title) titleInput.value = d.title;
+      const resolvedTitle = d.analysisV3?.genre === 'multi'
+        ? formatClassicalDisplayTitle(d.analysisV3, d.title || titleInput.value.trim())
+        : d.title;
+      if (resolvedTitle) titleInput.value = resolvedTitle;
       if (d.source) sourceInput.value = d.source;
       if (d.thesis) thesisInput.value = d.thesisQuote || d.thesis;
       if (d.flowSummary || d.thread) threadInput.value = d.flowSummary || d.thread;
@@ -1735,6 +1740,7 @@ export function openQuickCaptureModal({
       parsedGraph = d.graph || null;
       parsedDiagram = d.diagram || null;
       parsedArgumentGraph = d.argumentGraph || null;
+      parsedAnalysisV3 = d.analysisV3 || null;
       hasStructureResult = true;
 
       if (!rawTextarea.value.trim()) {
@@ -1791,7 +1797,9 @@ export function openQuickCaptureModal({
             layerTitles: m.layerTitles || [],
             diagram: m.diagram || null,
             argumentGraph: m.argumentGraph || null,
+            analysisV3: m.analysisV3 || null,
           }) : null,
+          analysisV3: m.analysisV3 || null,
           points: keptPts,
           checkedIdx: keptChecked,
         };
@@ -1805,6 +1813,20 @@ export function openQuickCaptureModal({
         ? `共 ${materialPlans.length} 份材料（${argCount} 份议论入精读库 / ${nonArgCount} 份非议论不入精读库）`
         : (argCount ? '议论文入精读库' : '非议论文（不入精读库）');
       const hlTotal = (parsedParagraphs || []).reduce((acc, p) => acc + (p.highlights?.length || 0), 0);
+      if (parsedAnalysisV3) {
+        const v3GenreLbl = GENRE_LABELS[parsedAnalysisV3.genre] || '文言精读';
+        const v3Blocks = parsedAnalysisV3.genre === 'multi'
+          ? (parsedAnalysisV3.materials || []).reduce((a, m) => a + (m.blocks?.length || 0), 0)
+          : (parsedAnalysisV3.blocks?.length || 0);
+        const v3Markers = parsedAnalysisV3.genre === 'multi'
+          ? (parsedAnalysisV3.materials || []).reduce((a, m) => a + (m.blocks || []).reduce((b, x) => b + (x.markers?.length || 0), 0), 0)
+          : (parsedAnalysisV3.blocks || []).reduce((a, x) => a + (x.markers?.length || 0), 0);
+        const layoutLabel = parsedAnalysisV3.genre === 'multi'
+          ? `${parsedAnalysisV3.materials?.length || 0} 则多材料`
+          : (parsedAnalysisV3.layout === 'graph' ? '结构网图' : '简洁链路');
+        toast(`V3 结构已就绪：${v3GenreLbl}（${layoutLabel}）· ${v3Blocks} 个切片 / ${v3Markers} 处标志词与 △ 断点`, 'ok', 4800);
+        return true;
+      }
       const graphHint = parsedGraph
         ? ` · 知识网图(${parsedGraph.nodes.length}节点/${parsedGraph.edges.length}边)`
         : '';
@@ -1909,19 +1931,40 @@ export function openQuickCaptureModal({
         ? parsedParagraphs.map((p) => `第${p.paraIndex}段(${p.highlights?.length || 0}处)`).join(' · ')
         : '';
 
+      const v3PreviewPills = parsedAnalysisV3
+        ? (() => {
+            const gLabel = GENRE_LABELS[parsedAnalysisV3.genre] || '文言精读';
+            const blkCount = parsedAnalysisV3.genre === 'multi'
+              ? (parsedAnalysisV3.materials || []).reduce((a, m) => a + (m.blocks?.length || 0), 0)
+              : (parsedAnalysisV3.blocks?.length || 0);
+            const mkCount = parsedAnalysisV3.genre === 'multi'
+              ? (parsedAnalysisV3.materials || []).reduce((a, m) => a + (m.blocks || []).reduce((b, x) => b + (x.markers?.length || 0), 0), 0)
+              : (parsedAnalysisV3.blocks || []).reduce((a, x) => a + (x.markers?.length || 0), 0);
+            const layoutPill = parsedAnalysisV3.genre === 'multi'
+              ? `${parsedAnalysisV3.multiOverview?.comboType || '多材料'} · ${parsedAnalysisV3.multiOverview?.relevance || ''}`
+              : (parsedAnalysisV3.layout === 'graph' ? '呈现：结构网图 (graph)' : '呈现：简洁链路 (chain)');
+            return [
+              h('span', { className: 'qc-meta-pill is-green' }, `V3 体裁：${gLabel}`),
+              h('span', { className: 'qc-meta-pill is-green' }, layoutPill),
+              h('span', { className: 'qc-meta-pill' }, `${blkCount} 切片 / ${mkCount} 标志词与△断点`),
+            ];
+          })()
+        : [];
+
       const structPreviewBlock = h(
         'div',
         { className: 'qc-cl-preview-block is-structure stack', 'data-testid': 'qc-cl-structure-preview' },
         h(
           'div',
           { className: 'row-between', style: { flexWrap: 'wrap', gap: '6px' } },
-          h('strong', { style: { color: 'var(--pine)' } }, '① 结构网图分析预览（独立通道 · 入精读室即呈现完整分叉网图与全段高亮）'),
-          h('span', { className: 'qc-meta-pill is-green', 'data-testid': 'qc-cl-model-badge' }, curModel ? curModel.label : '待判定论证结构')
+          h('strong', { style: { color: 'var(--pine)' } }, '① 结构精读分析预览（独立通道 · 入精读室即呈现链路/网图与句内标志词）'),
+          h('span', { className: 'qc-meta-pill is-green', 'data-testid': 'qc-cl-model-badge' }, parsedAnalysisV3 ? (GENRE_LABELS[parsedAnalysisV3.genre] || 'V3 结构') : (curModel ? curModel.label : '待判定论证结构'))
         ),
         h(
           'div',
           { className: 'qc-preview-meta' },
           h('span', { className: 'qc-meta-pill' }, `篇名：${titleInput.value.trim() || '待填写'}`),
+          ...v3PreviewPills,
           h('span', { className: 'qc-meta-pill is-green' }, `物理分段锁定 ${physParas.length} 段`),
           parsedGraph
             ? h('span', { className: 'qc-meta-pill is-green' }, `结构网图：${parsedGraph.nodes.length} 节点 / ${parsedGraph.edges.length} 边`)
@@ -2104,6 +2147,7 @@ export function openQuickCaptureModal({
               parsedGraph = null;
               parsedParagraphs = [];
               parsedPhysicalParagraphs = [];
+              parsedAnalysisV3 = null;
               hasStructureResult = false;
               titleInput.value = title;
               sourceInput.value = source;
@@ -2118,6 +2162,7 @@ export function openQuickCaptureModal({
               parsedGraph = null;
               parsedParagraphs = [];
               parsedPhysicalParagraphs = [];
+              parsedAnalysisV3 = null;
               hasStructureResult = false;
               titleInput.value = title;
               sourceInput.value = source;
@@ -2605,6 +2650,7 @@ export function openQuickCaptureModal({
                 argumentGraph: isSingle ? (parsedArgumentGraph || null) : (mat.structure?.argumentGraph || null),
                 boneProfile: isSingle ? (parsedBoneProfile || undefined) : (mat.structure?.boneProfile || undefined),
                 skeleton: isSingle ? (parsedSkeleton || undefined) : (mat.structure?.skeleton || undefined),
+                analysisV3: isSingle ? (parsedAnalysisV3 || mat.analysisV3 || undefined) : (mat.analysisV3 || mat.structure?.analysisV3 || undefined),
                 points: matPts,
                 text: matPhys.length ? matPhys.join('\n\n') : (mat.text || raw),
               };
@@ -2626,6 +2672,7 @@ export function openQuickCaptureModal({
                 thread: threadInput.value.trim() || parsedFlowSummary,
                 boneProfile: parsedBoneProfile || undefined,
                 skeleton: parsedSkeleton || undefined,
+                analysisV3: parsedAnalysisV3 || undefined,
                 summary: parsedSummary || thesisInput.value.trim() || '',
                 flowChain: parsedFlowChain.length ? parsedFlowChain : undefined,
                 physicalParagraphs: parsedPhysicalParagraphs.length ? parsedPhysicalParagraphs : segmentClassicalPhysicalParagraphs(raw),

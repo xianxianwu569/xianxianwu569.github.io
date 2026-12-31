@@ -1,0 +1,1059 @@
+/**
+ * 文言精读台 V3 核心模块：
+ * 1. 封闭词表校验与旧版 5 类议论文向下兼容
+ * 2. 化繁就简引擎：graph 若无真实分叉/并列/对立，自动降级为 chain
+ * 3. 标志词与 △ 隐性断点的句内精确锚点切分（禁用全局正则）
+ * 4. 3 类细粒度不熟标记（无整篇标签）的高频聚合、本地持久化与 Markdown 导出
+ */
+import { bus } from './bus.js';
+
+export const GENRE_ENUM = new Set([
+  'narrative',          // 史传
+  'history_argument',   // 史论
+  'political_argument', // 政论
+  'memorial',           // 奏疏
+  'essay',              // 杂记
+  'multi',              // 多材料（2~3则）
+]);
+
+export const GENRE_LABELS = Object.freeze({
+  narrative: '史传',
+  history_argument: '史论',
+  political_argument: '政论',
+  memorial: '奏疏',
+  essay: '杂记',
+  multi: '多材料',
+});
+
+export const LEGACY_ARG_TYPES = new Set([
+  'total_parallel',
+  'refute_establish',
+  'contrast',
+  'story_to_reason',
+  'progressive',
+]);
+
+export const ARG_TYPE_LABELS = Object.freeze({
+  total_parallel: '总分并列',
+  refute_establish: '破立结合',
+  contrast: '正反对比',
+  story_to_reason: '借事寓理',
+  progressive: '层进推因',
+});
+
+export const GRAPH_PREFERRED_ARG_TYPES = new Set([
+  'total_parallel',
+  'refute_establish',
+  'contrast',
+]);
+
+export const MARKER_CATEGORIES = {
+  time_office: { key: 'time_office', label: '时间/官职', tone: 'teal' },
+  thesis_tone: { key: 'thesis_tone', label: '论点/语气', tone: 'blue' },
+  transition: { key: 'transition', label: '转换/连词', tone: 'green' },
+  scene_to_arg: { key: 'scene_to_arg', label: '由景入议', tone: 'purple' },
+  implicit_break: { key: 'implicit_break', label: '△ 隐性断点', tone: 'amber' },
+};
+
+export const MARKER_CATEGORY_LIST = Object.freeze(Object.values(MARKER_CATEGORIES));
+
+export const KEY_SENTENCE_ROLES = Object.freeze({
+  main_thesis: { key: 'main_thesis', label: '中心论点', badge: '主论' },
+  sub_thesis: { key: 'sub_thesis', label: '分论点', badge: '分论' },
+});
+
+export const KEY_SENTENCE_ROLE_ENUM = new Set(['main_thesis', 'sub_thesis']);
+
+export const SHORT_THESIS_FALLBACK_MAX_LEN = 45;
+
+export const STAGE_WHITELIST = new Set([
+  '背景起因', '任务困境', '核心冲突', '转折应对', '结果影响', '结局评价',
+  '缘起', '摹景', '生议',
+  '破题陈情', '摆弊献策', '恳切收束',
+  '总论点', '分论点', '驳斥俗见', '立论阐发', '正反对比', '归结主旨',
+]);
+
+export const EDGE_RELATION_WHITELIST = new Set([
+  '顺承推进', '矛盾激化', '转折应对', '因果达成', '衬托对比', '细节补充',
+  '移步观景', '由景入议', '层层递进', '并列支撑', '先破后立', '正反对照', '总结收束',
+]);
+
+export const MULTI_COMBO_WHITELIST = new Set([
+  '纪传+史论', '同人双评', '跨代并置', '其他多材',
+]);
+
+export const MULTI_RELEVANCE_WHITELIST = new Set([
+  '强挂钩', '局部呼应', '平行并置',
+]);
+
+export const BOOKMARK_CATEGORIES = {
+  marker: '标志词与 △ 断点',
+  slice: '切分与逻辑弱点',
+  multi: '多材关系弱点',
+};
+
+export const BOOKMARK_REASONS = new Set([
+  '漏切边界', '漏看 △ 隐转', '误判标志词', '多材关系看偏',
+]);
+
+export const CLASSICAL_BOOKMARKS_KEY = 'bojian_classical_bookmarks_v3';
+
+const sanitizeEnum = (val, whitelist, fallback) =>
+  whitelist.has(val) ? val : fallback;
+
+const MATERIAL_PREFIX_RE = /^\s*材料\s*[一二三四1-4]\s*[·・:：、\-—–\s]*/;
+
+function cleanMaterialNameCandidate(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  // 去掉开头的「材料一/材料二/材料1…」及紧随分隔符
+  s = s.replace(MATERIAL_PREFIX_RE, '').trim();
+  // 若仅剩孤立分隔符或纯编号则视为空
+  if (/^[·・:：、\-—–\s]*$/.test(s)) return '';
+  return s;
+}
+
+function extractCleanMaterialName(mat = {}) {
+  if (!mat || typeof mat !== 'object') return '';
+  const cSource = cleanMaterialNameCandidate(mat.source);
+  const cTitle = cleanMaterialNameCandidate(mat.title);
+  const cLabel = cleanMaterialNameCandidate(mat.label);
+  const candidates = [cSource, cTitle, cLabel].filter(Boolean);
+  if (!candidates.length) return '';
+  // 优先保留含书名号的规范篇名/出处，其次按 source > title > label 顺序
+  const withBook = candidates.find((c) => c.includes('《') && c.includes('》'));
+  return withBook || candidates[0];
+}
+
+function stripOuterBookMarks(name = '') {
+  const s = String(name || '').trim();
+  if (s.startsWith('《') && s.endsWith('》') && s.indexOf('》') === s.length - 1) {
+    return s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+/**
+ * 统一文言文展示标题（兼容已入库旧记录与 V3 解析结构）：
+ * - 单篇材料：保持原标题逻辑不变；
+ * - 多材料（genre === 'multi' 或 materials.length >= 2）：同时显示全部材料名，用 ` ＋ ` 拼接；
+ *   若原标题已包含全部有效材料名则直接保留，不重复拼接；若全部材料清洗后同名则返回 `${name}（双材料）` 或保留原区分标题。
+ */
+export function formatClassicalDisplayTitle(recordOrAnalysis, fallbackTitle = '') {
+  const fb = String(fallbackTitle || '').trim();
+  if (!recordOrAnalysis || typeof recordOrAnalysis !== 'object') {
+    return fb;
+  }
+
+  const analysis = recordOrAnalysis.analysisV3 && typeof recordOrAnalysis.analysisV3 === 'object'
+    ? recordOrAnalysis.analysisV3
+    : recordOrAnalysis;
+  const existingTitle = String(recordOrAnalysis.title || analysis.title || '').trim();
+  const mats = Array.isArray(analysis.materials)
+    ? analysis.materials
+    : (Array.isArray(recordOrAnalysis.materials) ? recordOrAnalysis.materials : []);
+  const isMulti = analysis.genre === 'multi' || recordOrAnalysis.genre === 'multi' || mats.length >= 2;
+
+  if (!isMulti || mats.length < 2) {
+    return existingTitle || fb;
+  }
+
+  const extracted = mats.map(extractCleanMaterialName).filter(Boolean);
+  const uniqueNames = [];
+  for (const name of extracted) {
+    if (!uniqueNames.includes(name)) uniqueNames.push(name);
+  }
+
+  if (uniqueNames.length >= 2) {
+    // 若已有标题已经同时包含全部去重后的有效材料名，直接返回原标题避免重复拼接
+    if (existingTitle) {
+      const allIncluded = uniqueNames.every((name) => {
+        const bare = stripOuterBookMarks(name);
+        return existingTitle.includes(name) || (bare.length >= 2 && existingTitle.includes(bare));
+      });
+      if (allIncluded) return existingTitle;
+    }
+    return uniqueNames.join(' ＋ ');
+  }
+
+  if (uniqueNames.length === 1) {
+    const onlyName = uniqueNames[0];
+    const bare = stripOuterBookMarks(onlyName);
+    // 若原标题已含该名且带有额外区分副标题，则保留原标题；否则避免 A ＋ A，返回 `${name}（双材料）`
+    if (
+      existingTitle &&
+      (existingTitle.includes(onlyName) || (bare.length >= 2 && existingTitle.includes(bare))) &&
+      existingTitle.length > onlyName.length &&
+      !existingTitle.includes(`${onlyName} ＋ ${onlyName}`)
+    ) {
+      return existingTitle;
+    }
+    const suffix = mats.length === 2 ? '双材料' : `${mats.length}则材料`;
+    return `${onlyName}（${suffix}）`;
+  }
+
+  return existingTitle || fb;
+}
+
+/**
+ * 过滤掉指向不存在节点的断链边，确保图与链拓扑合法
+ */
+export function sanitizeEdges(nodes = [], edges = []) {
+  const validIds = new Set(nodes.map((n) => n.id).filter(Boolean));
+  const seen = new Set();
+  const clean = [];
+
+  for (const e of Array.isArray(edges) ? edges : []) {
+    if (!e || !validIds.has(e.from) || !validIds.has(e.to) || e.from === e.to) {
+      continue;
+    }
+    const key = `${e.from}->${e.to}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    clean.push({
+      from: e.from,
+      to: e.to,
+      relation: sanitizeEnum(e.relation, EDGE_RELATION_WHITELIST, '顺承推进'),
+    });
+  }
+  return clean;
+}
+
+/**
+ * 化繁就简判定：
+ * 只有存在真实 1->N 分叉、N->1 汇聚，或明确并列/对立分组时才用 graph；
+ * 否则一律自动降级为 chain，避免空轨道与强行画网图。
+ */
+export function resolveLayout(requestedLayout, nodes = [], edges = [], argType = '') {
+  if (!Array.isArray(nodes) || nodes.length <= 2) return 'chain';
+
+  const cleanEdges = sanitizeEdges(nodes, edges);
+  const outDeg = new Map();
+  const inDeg = new Map();
+  for (const e of cleanEdges) {
+    outDeg.set(e.from, (outDeg.get(e.from) || 0) + 1);
+    inDeg.set(e.to, (inDeg.get(e.to) || 0) + 1);
+  }
+
+  const maxOut = Math.max(0, ...outDeg.values());
+  const maxIn = Math.max(0, ...inDeg.values());
+  const hasRealBranch = maxOut > 1 || maxIn > 1;
+
+  const branchGroups = new Set(
+    nodes.map((n) => n.branchGroup || n.side).filter(Boolean)
+  );
+  const hasExplicitParallelGroup = branchGroups.size >= 2;
+
+  if (requestedLayout === 'graph') {
+    return hasRealBranch || hasExplicitParallelGroup ? 'graph' : 'chain';
+  }
+  if (!requestedLayout && GRAPH_PREFERRED_ARG_TYPES.has(argType)) {
+    return hasRealBranch || hasExplicitParallelGroup ? 'graph' : 'chain';
+  }
+  return 'chain';
+}
+
+function normalizeMarkers(markers) {
+  const clean = [];
+  for (const m of markers) {
+    if (!m || !MARKER_CATEGORIES[m.category]) continue;
+    if (m.category === 'implicit_break') {
+      if (!m.afterText && !m.beforeText) continue;
+      clean.push({
+        id: m.id || `mk_${clean.length + 1}`,
+        category: 'implicit_break',
+        afterText: String(m.afterText || ''),
+        beforeText: String(m.beforeText || ''),
+        impliedWord: String(m.impliedWord || '于是/然而').trim(),
+        logicType: String(m.logicType || '隐含转折').trim(),
+        reason: String(m.reason || '').trim(),
+      });
+    } else {
+      if (!m.term) continue;
+      clean.push({
+        id: m.id || `mk_${clean.length + 1}`,
+        category: m.category,
+        term: String(m.term).trim(),
+        context: String(m.context || '').trim(),
+        note: String(m.note || '').trim(),
+      });
+    }
+  }
+  return clean;
+}
+
+function normalizeKeySentences(rawList) {
+  const clean = [];
+  for (const ks of Array.isArray(rawList) ? rawList : []) {
+    if (!ks || typeof ks !== 'object') continue;
+    if (!KEY_SENTENCE_ROLE_ENUM.has(ks.role)) continue;
+    const quote = String(ks.quote || '').trim();
+    if (!quote) continue;
+    clean.push({
+      id: String(ks.id || `ks_${clean.length + 1}`).trim(),
+      role: ks.role,
+      quote,
+      note: String(ks.note || '').trim(),
+    });
+  }
+  return clean;
+}
+
+/**
+ * 标准化单个文本块的结构（同时兼容旧版议论文与新版传记/杂记/奏疏）
+ */
+function normalizeSingleUnit(raw = {}) {
+  const isLegacyArg = !raw.genre && LEGACY_ARG_TYPES.has(raw.argType || raw.structureType);
+  const argType = raw.argType || raw.structureType || '';
+  const genre = isLegacyArg
+    ? 'history_argument'
+    : sanitizeEnum(raw.genre, GENRE_ENUM, 'narrative');
+
+  const physParas = Array.isArray(raw.physicalParagraphs)
+    ? raw.physicalParagraphs.map((s) => String(s || '').trim())
+    : Array.isArray(raw.paragraphs)
+      ? raw.paragraphs.map((p) => String(p?.text || '').trim())
+      : [];
+
+  let rawBlocks = Array.isArray(raw.blocks)
+    ? raw.blocks
+    : Array.isArray(raw.events)
+      ? raw.events
+      : Array.isArray(raw.nodes)
+        ? raw.nodes
+        : [];
+
+  let rawEdges = Array.isArray(raw.edges) ? raw.edges : [];
+  if (!rawBlocks.length && Array.isArray(raw.graph?.nodes) && raw.graph.nodes.length) {
+    rawBlocks = raw.graph.nodes.map((n, idx) => {
+      const pIdx = Number.isFinite(Number(n.paraIndex)) && Number(n.paraIndex) >= 1
+        ? Number(n.paraIndex) - 1
+        : idx;
+      return {
+        id: n.id || `b${idx + 1}`,
+        paraIdx: pIdx,
+        title: n.title || n.role || `块${idx + 1}`,
+        stage: n.stage || n.role || '',
+        summary: n.summary || n.title || '',
+        text: physParas[pIdx] || '',
+        branchGroup: n.branchGroup || (Number.isFinite(Number(n.col)) && Number(n.col) > 0 ? `col_${n.col}` : ''),
+      };
+    });
+    if (!rawEdges.length && Array.isArray(raw.graph?.edges)) {
+      rawEdges = raw.graph.edges;
+    }
+  }
+
+  const blocks = rawBlocks.map((b, idx) => ({
+    id: b.id || `b${idx + 1}`,
+    paraIdx: Number.isInteger(b.paraIdx) ? b.paraIdx : idx,
+    title: String(b.title || `块${idx + 1}`).trim(),
+    stage: sanitizeEnum(b.stage || b.role, STAGE_WHITELIST, ''),
+    summary: String(b.summary || b.label || '').trim(),
+    text: String(b.text || b.quote || '').trim(),
+    translation: String(b.translation || '').trim(),
+    traits: Array.isArray(b.traits) ? b.traits.map(String).filter(Boolean).slice(0, 4) : [],
+    branchGroup: b.branchGroup || b.side || '',
+    crossRef: b.crossRef && b.crossRef.targetMaterialId && b.crossRef.targetBlockId
+      ? {
+          targetMaterialId: String(b.crossRef.targetMaterialId),
+          targetBlockId: String(b.crossRef.targetBlockId),
+          label: String(b.crossRef.label || '呼应').slice(0, 16),
+        }
+      : null,
+    keySentences: Array.isArray(b.keySentences) ? normalizeKeySentences(b.keySentences) : [],
+    markers: Array.isArray(b.markers) ? normalizeMarkers(b.markers) : [],
+  }));
+
+  const edges = sanitizeEdges(blocks, rawEdges);
+  const layout = resolveLayout(raw.layout, blocks, edges, argType);
+
+  return {
+    id: String(raw.id || 'm1'),
+    label: String(raw.label || '').trim(),
+    title: String(raw.title || '').trim(),
+    source: String(raw.source || '').trim(),
+    genre,
+    argType: LEGACY_ARG_TYPES.has(argType) ? argType : '',
+    layout,
+    // 奏疏专属轻量语境条（其他体裁为空）
+    memorialContext: genre === 'memorial' && raw.memorialContext
+      ? {
+          target: String(raw.memorialContext.target || '').trim(),
+          strategy: String(raw.memorialContext.strategy || '').trim(),
+        }
+      : null,
+    blocks,
+    edges,
+    examTip: String(raw.examTip || '').trim(),
+    // 保留旧版节点网图原始字段，确保现有 GraphView 零破坏回退
+    legacyGraph: isLegacyArg && raw.graph ? raw.graph : null,
+  };
+}
+
+/**
+ * 判断原始 JSON 是否为 V3 协议载荷（区别于旧版 V2.2 paragraphs/graph 格式）
+ */
+export function isV3ClassicalPayload(rawInput) {
+  if (!rawInput || typeof rawInput !== 'object') return false;
+  const data = rawInput.structure && typeof rawInput.structure === 'object'
+    ? rawInput.structure
+    : rawInput;
+  if (data.schemaVersion === 3) return true;
+  if (GENRE_ENUM.has(data.genre)) return true;
+  if (Array.isArray(data.blocks) && data.blocks.length > 0) return true;
+  if (data.multiOverview && typeof data.multiOverview === 'object') return true;
+  if (Array.isArray(data.materials) && data.materials.some((m) =>
+    m && typeof m === 'object' && (GENRE_ENUM.has(m.genre) || (Array.isArray(m.blocks) && m.blocks.length > 0))
+  )) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 顶层标准化入口：自动识别单篇 / 多材料 / 旧版议论文，兼容免 API 助手的 structure 载荷
+ */
+export function normalizeClassicalAnalysis(rawInput) {
+  if (!rawInput || typeof rawInput !== 'object') {
+    throw new Error('无效的文言结构解析数据');
+  }
+  const data = rawInput.structure && typeof rawInput.structure === 'object'
+    ? rawInput.structure
+    : rawInput;
+
+  const isMulti =
+    data.genre === 'multi' ||
+    (Array.isArray(data.materials) && data.materials.length >= 2);
+
+  if (isMulti) {
+    const materials = (data.materials || []).slice(0, 3).map((m, idx) =>
+      normalizeSingleUnit({
+        ...m,
+        id: m.id || `m${idx + 1}`,
+        label: m.label || `材料${['一', '二', '三'][idx]}`,
+      })
+    );
+    const multiResult = {
+      schemaVersion: 3,
+      genre: 'multi',
+      title: String(data.title || '').trim(),
+      source: String(data.source || '').trim(),
+      multiOverview: {
+        comboType: sanitizeEnum(data.multiOverview?.comboType, MULTI_COMBO_WHITELIST, '其他多材'),
+        relevance: sanitizeEnum(data.multiOverview?.relevance, MULTI_RELEVANCE_WHITELIST, '局部呼应'),
+        summary: String(data.multiOverview?.summary || '').trim(),
+        comparisons: Array.isArray(data.multiOverview?.comparisons)
+          ? data.multiOverview.comparisons.slice(0, 3).map((row) => ({
+              dimension: String(row.dimension || '').trim(),
+              detail: String(row.detail || '').trim(),
+            })).filter((r) => r.dimension && r.detail)
+          : [],
+        examTip: String(data.multiOverview?.examTip || data.examTip || '').trim(),
+      },
+      materials,
+    };
+    multiResult.title = formatClassicalDisplayTitle(multiResult, multiResult.title);
+    return multiResult;
+  }
+
+  // 兼容单元素 materials: [unit] 包装
+  const unitSource = Array.isArray(data.materials) && data.materials.length === 1
+    ? { title: data.title, source: data.source, ...data.materials[0] }
+    : data;
+
+  return {
+    schemaVersion: 3,
+    ...normalizeSingleUnit(unitSource),
+  };
+}
+
+/**
+ * 句内精确锚点切分：把一段原文切成「普通文本 / 标志词高亮 / △ 隐性断点」顺序数组
+ * 严格依赖 context / afterText 定位，绝不全局正则替换
+ */
+export function buildAnnotatedSegments(text = '', markers = [], activeCategories = new Set()) {
+  if (!text) return [];
+  const activeSet = activeCategories instanceof Set
+    ? activeCategories
+    : new Set(Array.isArray(activeCategories) ? activeCategories : []);
+  const enabled = (Array.isArray(markers) ? markers : []).filter((m) =>
+    m && activeSet.has(m.category)
+  );
+  if (enabled.length === 0) return [{ type: 'text', text }];
+
+  const spans = [];      // { start, end, marker }
+  const insertions = []; // { pos, marker }
+
+  for (const m of enabled) {
+    if (m.category === 'implicit_break') {
+      let pos = -1;
+      if (m.afterText) {
+        const idx = text.indexOf(m.afterText);
+        if (idx !== -1) pos = idx + m.afterText.length;
+      }
+      if (pos === -1 && m.beforeText) {
+        const idx = text.indexOf(m.beforeText);
+        if (idx !== -1) pos = idx;
+      }
+      if (pos >= 0 && pos <= text.length) {
+        insertions.push({ pos, marker: m });
+      }
+    } else {
+      let start = -1;
+      if (m.context) {
+        const ctxIdx = text.indexOf(m.context);
+        if (ctxIdx !== -1) {
+          const innerIdx = m.context.indexOf(m.term);
+          if (innerIdx !== -1) start = ctxIdx + innerIdx;
+        }
+      }
+      if (start === -1) {
+        start = text.indexOf(m.term);
+      }
+      if (start !== -1) {
+        spans.push({ start, end: start + m.term.length, marker: m });
+      }
+    }
+  }
+
+  // 去重叠高亮（按起始位置排序，靠前者优先）
+  spans.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  const cleanSpans = [];
+  let lastEnd = 0;
+  for (const sp of spans) {
+    if (sp.start >= lastEnd) {
+      cleanSpans.push(sp);
+      lastEnd = sp.end;
+    }
+  }
+
+  insertions.sort((a, b) => a.pos - b.pos);
+
+  // 合并切分点输出线性片段
+  const segments = [];
+  let cursor = 0;
+  let insIdx = 0;
+
+  const flushInsertionsUpTo = (limitPos) => {
+    while (insIdx < insertions.length && insertions[insIdx].pos <= limitPos) {
+      const targetPos = insertions[insIdx].pos;
+      if (targetPos > cursor) {
+        segments.push({ type: 'text', text: text.slice(cursor, targetPos) });
+        cursor = targetPos;
+      }
+      segments.push({ type: 'implicit_break', marker: insertions[insIdx].marker });
+      insIdx += 1;
+    }
+  };
+
+  for (const sp of cleanSpans) {
+    flushInsertionsUpTo(sp.start);
+    if (sp.start > cursor) {
+      segments.push({ type: 'text', text: text.slice(cursor, sp.start) });
+    }
+    segments.push({
+      type: 'marker',
+      text: text.slice(sp.start, sp.end),
+      marker: sp.marker,
+    });
+    cursor = sp.end;
+  }
+
+  flushInsertionsUpTo(text.length);
+  if (cursor < text.length) {
+    segments.push({ type: 'text', text: text.slice(cursor) });
+  }
+  return segments;
+}
+
+/**
+ * 兼容已录入但暂无 keySentences 的极短论点块：
+ * 仅当 block.keySentences 为空、stage 为「总论点/分论点」且正文长度 <= 45 字时，兜底整段映射为论点句；
+ * 长段落不强行整段涂色，避免误亮举例句。
+ */
+export function resolveEffectiveKeySentences(block = {}) {
+  const explicit = normalizeKeySentences(block?.keySentences);
+  if (explicit.length > 0) return explicit;
+  const stage = String(block?.stage || '').trim();
+  const text = String(block?.text || '').trim();
+  if (!text || text.length > SHORT_THESIS_FALLBACK_MAX_LEN) return [];
+  if (stage === '总论点') {
+    return [{
+      id: `ks_fb_${block?.id || 'main'}`,
+      role: 'main_thesis',
+      quote: text,
+      note: String(block?.summary || '总论点').trim(),
+    }];
+  }
+  if (stage === '分论点') {
+    return [{
+      id: `ks_fb_${block?.id || 'sub'}`,
+      role: 'sub_thesis',
+      quote: text,
+      note: String(block?.summary || '分论点').trim(),
+    }];
+  }
+  return [];
+}
+
+const TRAILING_PUNCT_RE = /[。！？；：，、.!?;:,]+$/;
+const SINGLE_PUNCT_RE = /^[。！？；：，、.!?;:,]$/;
+
+function findKeySentenceSpan(text, rawQuote) {
+  const quote = String(rawQuote || '');
+  if (!quote) return null;
+  let idx = text.indexOf(quote);
+  if (idx !== -1) return { start: idx, end: idx + quote.length };
+
+  const trimmed = quote.trim();
+  if (!trimmed) return null;
+  idx = text.indexOf(trimmed);
+  if (idx !== -1) return { start: idx, end: idx + trimmed.length };
+
+  // 仅允许去首尾空白与末尾标点后的严格子串匹配，禁止模糊乱匹配
+  const noTailPunct = trimmed.replace(TRAILING_PUNCT_RE, '').trim();
+  if (noTailPunct.length < 2) return null;
+  idx = text.indexOf(noTailPunct);
+  if (idx === -1) return null;
+  let end = idx + noTailPunct.length;
+  if (TRAILING_PUNCT_RE.test(trimmed) && end < text.length && SINGLE_PUNCT_RE.test(text[end])) {
+    end += 1;
+  }
+  return { start: idx, end };
+}
+
+/**
+ * 在整段原文中定位每个 marker 的真实位置，并按第一层片段范围 [segStart, segEnd) 精确归属，
+ * 避免跨段传入时退化 indexOf 误伤其他句子里的同字实词，同时保证跨边界的 △ 与 context 完整不丢。
+ */
+function scopeMarkersToLayerSegment(fullText, segStart, segEnd, markers, activeSet, isFirstSeg) {
+  const segText = fullText.slice(segStart, segEnd);
+  const scoped = [];
+
+  for (const m of Array.isArray(markers) ? markers : []) {
+    if (!m || !activeSet.has(m.category)) continue;
+    if (m.category === 'implicit_break') {
+      let pos = -1;
+      if (m.afterText) {
+        const idx = fullText.indexOf(m.afterText);
+        if (idx !== -1) pos = idx + m.afterText.length;
+      }
+      if (pos === -1 && m.beforeText) {
+        const idx = fullText.indexOf(m.beforeText);
+        if (idx !== -1) pos = idx;
+      }
+      if (pos < 0 || pos > fullText.length) continue;
+      // 句缝位置唯一归属：左开右闭 (segStart, segEnd]，仅首个片段允许 pos === 0
+      const belongsHere = isFirstSeg ? (pos >= segStart && pos <= segEnd) : (pos > segStart && pos <= segEnd);
+      if (!belongsHere) continue;
+
+      const relPos = pos - segStart;
+      let nextAfter = m.afterText || '';
+      let nextBefore = m.beforeText || '';
+      if (nextAfter && segText.indexOf(nextAfter) === -1) {
+        nextAfter = segText.slice(Math.max(0, relPos - Math.max(nextAfter.length, 4)), relPos);
+      }
+      if (!nextAfter && nextBefore && segText.indexOf(nextBefore) === -1) {
+        nextBefore = segText.slice(relPos, Math.min(segText.length, relPos + Math.max(nextBefore.length, 4)));
+      }
+      if (!nextAfter && !nextBefore && relPos === 0 && segText.length > 0) {
+        nextBefore = segText.slice(0, Math.min(4, segText.length));
+      }
+      scoped.push({ ...m, afterText: nextAfter, beforeText: nextBefore });
+    } else {
+      let start = -1;
+      if (m.context) {
+        const ctxIdx = fullText.indexOf(m.context);
+        if (ctxIdx !== -1) {
+          const innerIdx = m.context.indexOf(m.term);
+          if (innerIdx !== -1) start = ctxIdx + innerIdx;
+        }
+      }
+      if (start === -1) start = fullText.indexOf(m.term);
+      if (start === -1) continue;
+      const end = start + m.term.length;
+      if (start < segStart || end > segEnd) continue;
+
+      let nextContext = m.context || '';
+      if (nextContext && segText.indexOf(nextContext) === -1) {
+        // 若 context 跨越整句高亮边界，截取片段内包含该词的局部上下文继续精准锚定
+        const relStart = start - segStart;
+        const relEnd = end - segStart;
+        const ctxStart = Math.max(0, relStart - 2);
+        const ctxEnd = Math.min(segText.length, relEnd + 2);
+        nextContext = segText.slice(ctxStart, ctxEnd);
+      }
+      scoped.push({ ...m, context: nextContext });
+    }
+  }
+  return scoped;
+}
+
+/**
+ * 两层嵌套切分引擎：
+ * - 第一层（整句层）：showThesisSentences 开启时按 keySentences.quote 精确定位中心论点/分论点整句（去重叠）；
+ * - 第二层（词级层）：对第一层每个普通片段与 sentence_highlight 片段内部调用 buildAnnotatedSegments，
+ *   确保整句内部嵌套的 5 类标志词与 △ 隐性断点全部完整保留。
+ */
+export function buildLayeredAnnotatedSegments(
+  text = '',
+  keySentences = [],
+  markers = [],
+  options = {}
+) {
+  if (!text) return [];
+  const showThesisSentences = options.showThesisSentences !== false;
+  const rawCats = options.activeCategories ?? options.activeMarkerCategories ?? new Set();
+  const activeSet = rawCats instanceof Set
+    ? rawCats
+    : new Set(Array.isArray(rawCats) ? rawCats : []);
+
+  if (!showThesisSentences) {
+    return [{
+      type: 'plain',
+      text,
+      children: buildAnnotatedSegments(text, markers, activeSet),
+    }];
+  }
+
+  const normalizedKs = normalizeKeySentences(keySentences);
+  const rawSpans = [];
+  for (const ks of normalizedKs) {
+    const loc = findKeySentenceSpan(text, ks.quote);
+    if (loc && loc.end > loc.start) {
+      rawSpans.push({ start: loc.start, end: loc.end, keySentence: ks });
+    }
+  }
+
+  if (rawSpans.length === 0) {
+    return [{
+      type: 'plain',
+      text,
+      children: buildAnnotatedSegments(text, markers, activeSet),
+    }];
+  }
+
+  // 按起始位置升序、同起点按长句优先去重叠
+  rawSpans.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  const cleanSpans = [];
+  let lastEnd = 0;
+  for (const sp of rawSpans) {
+    if (sp.start >= lastEnd) {
+      cleanSpans.push(sp);
+      lastEnd = sp.end;
+    }
+  }
+
+  const layer1 = [];
+  let cursor = 0;
+  for (const sp of cleanSpans) {
+    if (sp.start > cursor) {
+      layer1.push({ type: 'plain', start: cursor, end: sp.start });
+    }
+    layer1.push({
+      type: 'sentence_highlight',
+      role: sp.keySentence.role,
+      keySentence: sp.keySentence,
+      start: sp.start,
+      end: sp.end,
+    });
+    cursor = sp.end;
+  }
+  if (cursor < text.length) {
+    layer1.push({ type: 'plain', start: cursor, end: text.length });
+  }
+
+  return layer1.map((seg, idx) => {
+    const segText = text.slice(seg.start, seg.end);
+    const scopedMarkers = scopeMarkersToLayerSegment(text, seg.start, seg.end, markers, activeSet, idx === 0);
+    const children = buildAnnotatedSegments(segText, scopedMarkers, activeSet);
+    if (seg.type === 'sentence_highlight') {
+      return {
+        type: 'sentence_highlight',
+        role: seg.role,
+        keySentence: seg.keySentence,
+        text: segText,
+        children,
+      };
+    }
+    return {
+      type: 'plain',
+      text: segText,
+      children,
+    };
+  });
+}
+
+/**
+ * 将 V3 单元（layout === 'graph'）转换为现有网图渲染器兼容的 { layout, nodes, edges }，
+ * 自动按 DAG 拓扑层级与 branchGroup 排布行列，并列/对立节点自动横向分叉。
+ */
+export function buildV3GraphData(unit = {}) {
+  if (unit?.legacyGraph && Array.isArray(unit.legacyGraph.nodes) && unit.legacyGraph.nodes.length) {
+    return unit.legacyGraph;
+  }
+  const blocks = Array.isArray(unit?.blocks) ? unit.blocks : [];
+  if (!blocks.length) return null;
+  const edges = sanitizeEdges(blocks, unit.edges);
+
+  const inMap = new Map(blocks.map((b) => [b.id, []]));
+  const outMap = new Map(blocks.map((b) => [b.id, []]));
+  for (const e of edges) {
+    outMap.get(e.from)?.push(e);
+    inMap.get(e.to)?.push(e);
+  }
+
+  // 计算拓扑行号（最长前驱深度）
+  const rowOf = new Map();
+  const visiting = new Set();
+  const calcRow = (id, fallbackIdx) => {
+    if (rowOf.has(id)) return rowOf.get(id);
+    if (visiting.has(id)) return fallbackIdx;
+    visiting.add(id);
+    const preds = inMap.get(id) || [];
+    let r = 0;
+    if (preds.length) {
+      r = Math.max(...preds.map((e) => calcRow(e.from, 0) + 1));
+    }
+    visiting.delete(id);
+    rowOf.set(id, r);
+    return r;
+  };
+
+  // 若无边但有显式 branchGroup，把同一 branchGroup 放同一层或按分支分组并列
+  const hasAnyEdges = edges.length > 0;
+  blocks.forEach((b, i) => {
+    if (hasAnyEdges) {
+      calcRow(b.id, i);
+    } else if (b.branchGroup) {
+      rowOf.set(b.id, 1);
+    } else {
+      rowOf.set(b.id, i === 0 ? 0 : 2);
+    }
+  });
+
+  // 按 row 归组并分配 col
+  const byRow = new Map();
+  blocks.forEach((b, idx) => {
+    const r = rowOf.get(b.id) ?? idx;
+    if (!byRow.has(r)) byRow.set(r, []);
+    byRow.get(r).push({ block: b, idx });
+  });
+
+  const stageTone = (stage = '') => {
+    if (['总论点', '归结主旨', '结局评价', '生议', '恳切收束'].includes(stage)) return 'green';
+    if (['分论点', '立论阐发', '正反对比', '摆弊献策', '核心冲突', '转折应对'].includes(stage)) return 'amber';
+    if (['驳斥俗见', '任务困境', '摹景'].includes(stage)) return 'purple';
+    return 'blue';
+  };
+
+  const graphNodes = [];
+  const sortedRows = [...byRow.keys()].sort((a, b) => a - b);
+  sortedRows.forEach((rKey, normalizedRow) => {
+    const items = byRow.get(rKey) || [];
+    items.forEach(({ block: b, idx }, colIdx) => {
+      graphNodes.push({
+        id: b.id,
+        blockId: b.id,
+        paraIndex: Number.isInteger(b.paraIdx) ? b.paraIdx + 1 : idx + 1,
+        role: b.stage || `块${idx + 1}`,
+        title: b.title || `块${idx + 1}`,
+        summary: b.summary || '',
+        tone: stageTone(b.stage),
+        row: normalizedRow,
+        col: colIdx,
+      });
+    });
+  });
+
+  const nodeRowMap = new Map(graphNodes.map((n) => [n.id, n.row]));
+  const graphEdges = edges.map((e) => {
+    const sameRow = nodeRowMap.get(e.from) === nodeRowMap.get(e.to);
+    const isParallelRel = ['并列支撑', '正反对照', '先破后立', '衬托对比'].includes(e.relation);
+    return {
+      from: e.from,
+      to: e.to,
+      relation: e.relation,
+      style: sameRow || isParallelRel ? 'dashed' : 'solid',
+    };
+  });
+
+  return {
+    layout: unit.argType || 'total_parallel',
+    nodes: graphNodes,
+    edges: graphEdges,
+  };
+}
+
+/**
+ * 细粒度「不熟汇总」聚合统计（仅允许 marker / slice / multi 三类，禁止整篇标记）
+ */
+export function aggregateBookmarks(bookmarks = []) {
+  const valid = (Array.isArray(bookmarks) ? bookmarks : []).filter(
+    (b) => b && BOOKMARK_CATEGORIES[b.category] && !b.mastered
+  );
+  const byCategory = { marker: [], slice: [], multi: [] };
+  const freqMap = new Map();
+
+  for (const item of valid) {
+    byCategory[item.category].push(item);
+    const aggKey = item.aggTag || item.reason || BOOKMARK_CATEGORIES[item.category];
+    freqMap.set(aggKey, (freqMap.get(aggKey) || 0) + 1);
+  }
+
+  const topTags = [...freqMap.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
+
+  return {
+    total: valid.length,
+    byCategory,
+    topTags,
+  };
+}
+
+/**
+ * 一键导出不熟汇总为 Markdown（适合粘贴到 Notion / Logseq / flomo）
+ * 支持可选传入 passagesLookup（Map 或数组），自动将历史多材料篇目出处补全为双/多材料标题。
+ */
+export function exportBookmarksToMarkdown(bookmarks = [], passagesLookup = null) {
+  const passageMap = passagesLookup instanceof Map
+    ? passagesLookup
+    : Array.isArray(passagesLookup)
+      ? new Map(passagesLookup.filter((p) => p && p.id).map((p) => [p.id, p]))
+      : null;
+
+  const { total, byCategory, topTags } = aggregateBookmarks(bookmarks);
+  const lines = [
+    `# 文言文不熟标记汇总（共 ${total} 项）`,
+    '',
+    topTags.length
+      ? `> 高频薄弱点：${topTags.map((t) => `${t.label} ×${t.count}`).join(' ｜ ')}`
+      : '> 暂无高频聚合项',
+    '',
+  ];
+
+  const sections = [
+    ['marker', '## 一、标志词与 △ 断点'],
+    ['slice', '## 二、切分与逻辑弱点'],
+    ['multi', '## 三、多材关系弱点'],
+  ];
+
+  for (const [key, heading] of sections) {
+    const list = byCategory[key];
+    if (!list.length) continue;
+    lines.push(heading, '');
+    for (const item of list) {
+      const tag = item.aggTag ? `【${item.aggTag}】` : '';
+      const reason = item.reason ? `（${item.reason}）` : '';
+      const matchedPassage = passageMap && item.passageId ? passageMap.get(item.passageId) : null;
+      const resolvedTitle = matchedPassage
+        ? formatClassicalDisplayTitle(matchedPassage, item.passageTitle || '')
+        : (item.analysisV3 || Array.isArray(item.materials)
+            ? formatClassicalDisplayTitle(item, item.passageTitle || '')
+            : String(item.passageTitle || '').trim());
+      const source = resolvedTitle ? ` — *${resolvedTitle}*` : '';
+      lines.push(`- ${tag}**${item.excerpt || item.title}**${reason}${source}`);
+      if (item.conclusion) lines.push(`  - 结论：${item.conclusion}`);
+      if (item.note) lines.push(`  - 自注：${item.note}`);
+    }
+    lines.push('');
+  }
+  return lines.join('\n').trim() + '\n';
+}
+
+/* ---------------------- 细粒度不熟标记本地持久化（3 类白名单，禁整篇） ---------------------- */
+
+function resolveBookmarkStorage(storage) {
+  if (storage) return storage;
+  if (typeof localStorage !== 'undefined') return localStorage;
+  return null;
+}
+
+export function loadClassicalBookmarks(storage) {
+  const store = resolveBookmarkStorage(storage);
+  if (!store) return [];
+  try {
+    const parsed = JSON.parse(store.getItem(CLASSICAL_BOOKMARKS_KEY) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((b) => b && typeof b === 'object' && BOOKMARK_CATEGORIES[b.category]);
+  } catch {
+    return [];
+  }
+}
+
+export function saveClassicalBookmarks(bookmarks = [], storage, { silent = false } = {}) {
+  const store = resolveBookmarkStorage(storage);
+  if (!store) return false;
+  const clean = (Array.isArray(bookmarks) ? bookmarks : []).filter(
+    (b) => b && typeof b === 'object' && BOOKMARK_CATEGORIES[b.category]
+  );
+  try {
+    store.setItem(CLASSICAL_BOOKMARKS_KEY, JSON.stringify(clean));
+    if (!silent && !storage) {
+      bus.emit('chineseStudy:changed', { kind: 'classicalBookmarks' });
+      bus.emit('db:classical-changed', { kind: 'classicalBookmarks' });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function upsertClassicalBookmark(input = {}, storage) {
+  if (!input || !BOOKMARK_CATEGORIES[input.category]) {
+    throw new Error('仅支持 marker / slice / multi 三类细粒度不熟标记');
+  }
+  const list = loadClassicalBookmarks(storage);
+  const now = Date.now();
+  const reason = BOOKMARK_REASONS.has(input.reason) ? input.reason : '';
+  const targetKey = String(input.targetKey || '').trim();
+  const existingIdx = targetKey
+    ? list.findIndex((b) => b.targetKey === targetKey)
+    : (input.id ? list.findIndex((b) => b.id === input.id) : -1);
+
+  const record = {
+    id: existingIdx >= 0 ? list[existingIdx].id : (input.id || `clbm-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`),
+    targetKey,
+    category: input.category,
+    passageId: String(input.passageId || '').trim(),
+    passageTitle: String(input.passageTitle || '').trim(),
+    materialId: String(input.materialId || '').trim(),
+    blockId: String(input.blockId || '').trim(),
+    title: String(input.title || '').trim(),
+    excerpt: String(input.excerpt || '').trim(),
+    conclusion: String(input.conclusion || '').trim(),
+    aggTag: String(input.aggTag || '').trim(),
+    reason,
+    note: String(input.note || '').trim(),
+    mastered: Boolean(input.mastered),
+    createdAt: existingIdx >= 0 ? (list[existingIdx].createdAt || now) : now,
+    updatedAt: now,
+  };
+
+  if (existingIdx >= 0) {
+    list[existingIdx] = record;
+  } else {
+    list.unshift(record);
+  }
+  saveClassicalBookmarks(list, storage);
+  return { record, list };
+}
+
+export function markClassicalBookmarkMastered(id, mastered = true, storage) {
+  const list = loadClassicalBookmarks(storage);
+  const idx = list.findIndex((b) => b.id === id);
+  if (idx < 0) return { ok: false, list };
+  list[idx] = { ...list[idx], mastered: Boolean(mastered), updatedAt: Date.now() };
+  saveClassicalBookmarks(list, storage);
+  return { ok: true, record: list[idx], list };
+}
+
+export function removeClassicalBookmark(idOrTargetKey, storage) {
+  const list = loadClassicalBookmarks(storage);
+  const next = list.filter((b) => b.id !== idOrTargetKey && b.targetKey !== idOrTargetKey);
+  saveClassicalBookmarks(next, storage);
+  return { removed: next.length !== list.length, list: next };
+}
