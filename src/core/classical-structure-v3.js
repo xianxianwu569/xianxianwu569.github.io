@@ -64,7 +64,10 @@ export const KEY_SENTENCE_ROLES = Object.freeze({
 
 export const KEY_SENTENCE_ROLE_ENUM = new Set(['main_thesis', 'sub_thesis']);
 
-export const SHORT_THESIS_FALLBACK_MAX_LEN = 45;
+export const SHORT_THESIS_FALLBACK_MAX_LEN = 70;
+
+const MAIN_THESIS_FALLBACK_STAGES = new Set(['总论点', '归结主旨']);
+const SUB_THESIS_FALLBACK_STAGES = new Set(['分论点', '立论阐发']);
 
 export const STAGE_WHITELIST = new Set([
   '背景起因', '任务困境', '核心冲突', '转折应对', '结果影响', '结局评价',
@@ -101,16 +104,129 @@ export const CLASSICAL_BOOKMARKS_KEY = 'bojian_classical_bookmarks_v3';
 const sanitizeEnum = (val, whitelist, fallback) =>
   whitelist.has(val) ? val : fallback;
 
+const MATERIAL_PREFIX_CAPTURE_RE = /^\s*(材料\s*[一二三四1-4])\s*[·・:：、\-—–\s]*(.*)$/;
 const MATERIAL_PREFIX_RE = /^\s*材料\s*[一二三四1-4]\s*[·・:：、\-—–\s]*/;
 
-function cleanMaterialNameCandidate(raw) {
+const DYNASTY_TOKEN_SRC = '(?:先秦|春秋战国|春秋|战国|秦|西汉|东汉|两汉|汉|三国|曹魏|蜀汉|东吴|魏|蜀|吴|西晋|东晋|两晋|晋|南北朝|南朝|北朝|隋|唐|五代十国|五代|北宋|南宋|两宋|宋|辽|金|元|明|清|近代|现代|当代)';
+const ERA_TOKEN_SRC = `(?:${DYNASTY_TOKEN_SRC}|(?:19|20)\\d{2}年?)`;
+const LEAD_BRACKET_DYNASTY_RE = new RegExp(`^[（(\\[【]\\s*${DYNASTY_TOKEN_SRC}\\s*[）)\\]】]\\s*`);
+const LEAD_PLAIN_DYNASTY_RE = new RegExp(`^${DYNASTY_TOKEN_SRC}\\s*[·・:：/\\-—–\\s]+`);
+const LEAD_BRACKET_YEAR_RE = /^[（(\[【]\s*(?:19|20)\d{2}年?\s*[）)\]】]\s*/;
+const LEAD_YEAR_ONLY_RE = /^(?:19|20)\d{2}年?\s*[·・:：/\-—–\s]*/;
+const LEAD_AUTHOR_SEP_RE = /^[\u4e00-\u9fa5]{2,4}\s*[·・:：/\s]+(.+)$/;
+const KEEP_DISTINCTION_TAIL_RE = /(?:双选|合评)/;
+
+function cleanSingleTitleSegment(raw = '') {
   let s = String(raw || '').trim();
   if (!s) return '';
-  // 去掉开头的「材料一/材料二/材料1…」及紧随分隔符
   s = s.replace(MATERIAL_PREFIX_RE, '').trim();
-  // 若仅剩孤立分隔符或纯编号则视为空
-  if (/^[·・:：、\-—–\s]*$/.test(s)) return '';
+  if (!s || /^[·・:：、\-—–\s]*$/.test(s)) return '';
+
+  // 情况 1：含书名号《...》
+  const firstOpen = s.indexOf('《');
+  const lastClose = s.lastIndexOf('》');
+  if (firstOpen !== -1 && lastClose > firstOpen) {
+    const bookCore = s.slice(firstOpen, lastClose + 1).trim();
+    const tail = s.slice(lastClose + 1).trim();
+    if (!tail) return bookCore;
+
+    // 保留紧跟的「节选」或「（节选）」，同时剥离其后的作者/朝代/年份标注
+    if (/^节选/.test(tail)) return `${bookCore}节选`;
+    if (/^[（(]\s*节选\s*[）)]/.test(tail)) return `${bookCore}（节选）`;
+
+    // 保留非作者/非年代的多材区分副标题（如「（双材料）」「（赤壁前后双选）」「合评」）
+    if (KEEP_DISTINCTION_TAIL_RE.test(tail)) {
+      return `${bookCore}${tail}`;
+    }
+    return bookCore;
+  }
+
+  // 情况 2：不含书名号
+  let hadDynastyPrefix = false;
+  while (true) {
+    if (LEAD_BRACKET_DYNASTY_RE.test(s)) {
+      s = s.replace(LEAD_BRACKET_DYNASTY_RE, '').trim();
+      hadDynastyPrefix = true;
+      continue;
+    }
+    if (LEAD_PLAIN_DYNASTY_RE.test(s)) {
+      s = s.replace(LEAD_PLAIN_DYNASTY_RE, '').trim();
+      hadDynastyPrefix = true;
+      continue;
+    }
+    if (LEAD_BRACKET_YEAR_RE.test(s)) {
+      s = s.replace(LEAD_BRACKET_YEAR_RE, '').trim();
+      continue;
+    }
+    if (LEAD_YEAR_ONLY_RE.test(s)) {
+      s = s.replace(LEAD_YEAR_ONLY_RE, '').trim();
+      continue;
+    }
+    break;
+  }
+
+  // 先剥离末尾「——作者」/「—作者」后缀及末尾括号内的作者/朝代/年份标注
+  s = s.replace(/\s*[—–-]{1,2}\s*[\u4e00-\u9fa5A-Za-z0-9·・\s]{1,12}$/, '').trim();
+  while (true) {
+    const m = s.match(/^(.*?)\s*[（(]([^（）()]+)[）)]\s*$/);
+    if (!m || !m[1].trim()) break;
+    const inner = m[2].trim();
+    if (inner === '节选' || KEEP_DISTINCTION_TAIL_RE.test(inner)) break;
+    s = m[1].trim();
+  }
+
+  // 若已剥离朝代前缀，且紧跟「2~4字作者名 + ·/：/空格 + 篇名」，继续剥离作者名
+  if (hadDynastyPrefix) {
+    const m = s.match(LEAD_AUTHOR_SEP_RE);
+    if (m && m[1] && m[1].trim()) {
+      s = m[1].trim();
+    }
+  }
+
   return s;
+}
+
+/**
+ * 统一标题清洗：去除作者姓名、朝代、年份与「材料一/二」前缀；
+ * - 含书名号时剥离首个《之前前缀与末个》之后作者/年代标注（保留「节选」/「（节选）」）；
+ * - 已用「 ＋ 」拼接的多材料标题按段逐一清洗并去重重拼。
+ */
+export function stripAuthorAndEra(rawTitle = '') {
+  const s = String(rawTitle || '').trim();
+  if (!s) return '';
+  if (s.includes('＋')) {
+    const parts = s
+      .split(/\s*＋\s*/)
+      .map(cleanSingleTitleSegment)
+      .filter(Boolean);
+    const unique = [];
+    for (const p of parts) {
+      if (!unique.includes(p)) unique.push(p);
+    }
+    return unique.join(' ＋ ');
+  }
+  return cleanSingleTitleSegment(s);
+}
+
+/**
+ * 清洗子材料卡片标签：保留「材料一 · 」/「材料二 · 」前缀，仅对后面的篇名执行去作者/年代清洗
+ */
+export function formatMaterialLabel(rawLabel = '', fallbackPrefix = '') {
+  const s = String(rawLabel || '').trim();
+  if (!s) return String(fallbackPrefix || '').trim();
+  const m = s.match(MATERIAL_PREFIX_CAPTURE_RE);
+  if (m) {
+    const prefix = m[1].replace(/\s+/g, '');
+    const restClean = stripAuthorAndEra(m[2] || '');
+    return restClean ? `${prefix} · ${restClean}` : prefix;
+  }
+  const cleaned = stripAuthorAndEra(s);
+  if (fallbackPrefix && cleaned) return `${fallbackPrefix} · ${cleaned}`;
+  return cleaned || String(fallbackPrefix || '').trim();
+}
+
+function cleanMaterialNameCandidate(raw) {
+  return stripAuthorAndEra(raw);
 }
 
 function extractCleanMaterialName(mat = {}) {
@@ -148,14 +264,14 @@ export function formatClassicalDisplayTitle(recordOrAnalysis, fallbackTitle = ''
   const analysis = recordOrAnalysis.analysisV3 && typeof recordOrAnalysis.analysisV3 === 'object'
     ? recordOrAnalysis.analysisV3
     : recordOrAnalysis;
-  const existingTitle = String(recordOrAnalysis.title || analysis.title || '').trim();
+  const existingTitle = stripAuthorAndEra(recordOrAnalysis.title || analysis.title || '');
   const mats = Array.isArray(analysis.materials)
     ? analysis.materials
     : (Array.isArray(recordOrAnalysis.materials) ? recordOrAnalysis.materials : []);
   const isMulti = analysis.genre === 'multi' || recordOrAnalysis.genre === 'multi' || mats.length >= 2;
 
   if (!isMulti || mats.length < 2) {
-    return existingTitle || fb;
+    return existingTitle || stripAuthorAndEra(fb) || fb;
   }
 
   const extracted = mats.map(extractCleanMaterialName).filter(Boolean);
@@ -179,7 +295,7 @@ export function formatClassicalDisplayTitle(recordOrAnalysis, fallbackTitle = ''
   if (uniqueNames.length === 1) {
     const onlyName = uniqueNames[0];
     const bare = stripOuterBookMarks(onlyName);
-    // 若原标题已含该名且带有额外区分副标题，则保留原标题；否则避免 A ＋ A，返回 `${name}（双材料）`
+    // 若原标题已含该名且带有额外区分副标题（如「（赤壁前后双选）」），则保留原标题；否则直接返回纯净篇名，不追加「（双材料）/（多材料）」
     if (
       existingTitle &&
       (existingTitle.includes(onlyName) || (bare.length >= 2 && existingTitle.includes(bare))) &&
@@ -188,8 +304,7 @@ export function formatClassicalDisplayTitle(recordOrAnalysis, fallbackTitle = ''
     ) {
       return existingTitle;
     }
-    const suffix = mats.length === 2 ? '双材料' : `${mats.length}则材料`;
-    return `${onlyName}（${suffix}）`;
+    return onlyName;
   }
 
   return existingTitle || fb;
@@ -299,6 +414,55 @@ function normalizeKeySentences(rawList) {
   return clean;
 }
 
+const CLOSING_TO_OPENING_PUNCT = Object.freeze({
+  '”': '“',
+  '’': '‘',
+  '』': '『',
+  '」': '「',
+  '）': '（',
+  ')': '(',
+  '》': '《',
+});
+
+const LEADING_CLOSING_PUNCT_RE = /^(\s*)([”’』」）)》])/;
+
+function countChar(str, ch) {
+  let n = 0;
+  for (let i = 0; i < str.length; i++) {
+    if (str[i] === ch) n += 1;
+  }
+  return n;
+}
+
+/**
+ * 修复相邻切片边界的孤立闭合标点（如后一块 text 开头残留右引号 `”`、`’`、`』`、`」`、`）`、`》`）：
+ * 当且仅当前一块存在未闭合的对应开标点时，将该闭合标点移回前一块 text 末尾，并清理后一块首位空白。
+ */
+export function repairBlockBoundaryPunctuation(blocks = []) {
+  if (!Array.isArray(blocks) || blocks.length < 2) {
+    return Array.isArray(blocks) ? blocks : [];
+  }
+  const list = blocks.map((b) => (b && typeof b === 'object' ? { ...b } : b));
+  for (let i = 0; i < list.length - 1; i++) {
+    const prev = list[i];
+    const next = list[i + 1];
+    if (!prev || !next || typeof prev.text !== 'string' || typeof next.text !== 'string') continue;
+
+    while (true) {
+      const m = next.text.match(LEADING_CLOSING_PUNCT_RE);
+      if (!m) break;
+      const closeChar = m[2];
+      const openChar = CLOSING_TO_OPENING_PUNCT[closeChar];
+      if (!openChar) break;
+      if (countChar(prev.text, openChar) <= countChar(prev.text, closeChar)) break;
+
+      prev.text = `${prev.text}${closeChar}`;
+      next.text = next.text.slice(m[0].length).replace(/^\s+/, '');
+    }
+  }
+  return list;
+}
+
 /**
  * 标准化单个文本块的结构（同时兼容旧版议论文与新版传记/杂记/奏疏）
  */
@@ -344,7 +508,7 @@ function normalizeSingleUnit(raw = {}) {
     }
   }
 
-  const blocks = rawBlocks.map((b, idx) => ({
+  const rawNormalizedBlocks = rawBlocks.map((b, idx) => ({
     id: b.id || `b${idx + 1}`,
     paraIdx: Number.isInteger(b.paraIdx) ? b.paraIdx : idx,
     title: String(b.title || `块${idx + 1}`).trim(),
@@ -365,13 +529,18 @@ function normalizeSingleUnit(raw = {}) {
     markers: Array.isArray(b.markers) ? normalizeMarkers(b.markers) : [],
   }));
 
+  const blocks = repairBlockBoundaryPunctuation(rawNormalizedBlocks).map((b) => {
+    const effectiveKs = resolveEffectiveKeySentences(b);
+    return effectiveKs.length !== b.keySentences.length ? { ...b, keySentences: effectiveKs } : b;
+  });
+
   const edges = sanitizeEdges(blocks, rawEdges);
   const layout = resolveLayout(raw.layout, blocks, edges, argType);
 
   return {
     id: String(raw.id || 'm1'),
-    label: String(raw.label || '').trim(),
-    title: String(raw.title || '').trim(),
+    label: formatMaterialLabel(raw.label || ''),
+    title: stripAuthorAndEra(raw.title || ''),
     source: String(raw.source || '').trim(),
     genre,
     argType: LEGACY_ARG_TYPES.has(argType) ? argType : '',
@@ -568,9 +737,11 @@ export function buildAnnotatedSegments(text = '', markers = [], activeCategories
 }
 
 /**
- * 兼容已录入但暂无 keySentences 的极短论点块：
- * 仅当 block.keySentences 为空、stage 为「总论点/分论点」且正文长度 <= 45 字时，兜底整段映射为论点句；
- * 长段落不强行整段涂色，避免误亮举例句。
+ * 兼容已录入但暂无 keySentences 的论点块（无需重新解析已入库文章）：
+ * 仅当 block.keySentences 为空且正文长度 <= 70 字时，按 block.stage 自动兜底整句高亮：
+ * - 总论点 / 归结主旨 → main_thesis（主论）
+ * - 分论点 / 立论阐发 → sub_thesis（分论）
+ * 超长段落（> 70 字）不强行整段涂色，避免误亮举例句。
  */
 export function resolveEffectiveKeySentences(block = {}) {
   const explicit = normalizeKeySentences(block?.keySentences);
@@ -578,27 +749,40 @@ export function resolveEffectiveKeySentences(block = {}) {
   const stage = String(block?.stage || '').trim();
   const text = String(block?.text || '').trim();
   if (!text || text.length > SHORT_THESIS_FALLBACK_MAX_LEN) return [];
-  if (stage === '总论点') {
+  if (MAIN_THESIS_FALLBACK_STAGES.has(stage)) {
     return [{
       id: `ks_fb_${block?.id || 'main'}`,
       role: 'main_thesis',
       quote: text,
-      note: String(block?.summary || '总论点').trim(),
+      note: String(block?.summary || stage).trim(),
     }];
   }
-  if (stage === '分论点') {
+  if (SUB_THESIS_FALLBACK_STAGES.has(stage)) {
     return [{
       id: `ks_fb_${block?.id || 'sub'}`,
       role: 'sub_thesis',
       quote: text,
-      note: String(block?.summary || '分论点').trim(),
+      note: String(block?.summary || stage).trim(),
     }];
   }
   return [];
 }
 
-const TRAILING_PUNCT_RE = /[。！？；：，、.!?;:,]+$/;
-const SINGLE_PUNCT_RE = /^[。！？；：，、.!?;:,]$/;
+const IGNORABLE_QUOTE_CHAR_RE = /[\s，。；：、！？“”‘’「」『』（）()《》.,;:!?"'—–-]/;
+const SENTENCE_END_PUNCT_RE = /^[。！？；.!?]$/;
+const CLOSING_QUOTE_PUNCT_RE = /^[”’」』]$/;
+
+function stripIgnorableWithMap(str) {
+  let stripped = '';
+  const origIndices = [];
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (IGNORABLE_QUOTE_CHAR_RE.test(ch)) continue;
+    stripped += ch;
+    origIndices.push(i);
+  }
+  return { stripped, origIndices };
+}
 
 function findKeySentenceSpan(text, rawQuote) {
   const quote = String(rawQuote || '');
@@ -611,16 +795,23 @@ function findKeySentenceSpan(text, rawQuote) {
   idx = text.indexOf(trimmed);
   if (idx !== -1) return { start: idx, end: idx + trimmed.length };
 
-  // 仅允许去首尾空白与末尾标点后的严格子串匹配，禁止模糊乱匹配
-  const noTailPunct = trimmed.replace(TRAILING_PUNCT_RE, '').trim();
-  if (noTailPunct.length < 2) return null;
-  idx = text.indexOf(noTailPunct);
-  if (idx === -1) return null;
-  let end = idx + noTailPunct.length;
-  if (TRAILING_PUNCT_RE.test(trimmed) && end < text.length && SINGLE_PUNCT_RE.test(text[end])) {
+  // 容错定位：忽略空白与常见中英文标点，做纯正文字符序列严格匹配并映射回原串起止下标
+  const { stripped: strippedQuote } = stripIgnorableWithMap(trimmed);
+  if (strippedQuote.length < 2) return null;
+  const { stripped: strippedText, origIndices } = stripIgnorableWithMap(text);
+  const hit = strippedText.indexOf(strippedQuote);
+  if (hit === -1) return null;
+
+  const start = origIndices[hit];
+  let end = origIndices[hit + strippedQuote.length - 1] + 1;
+  // 若原句末尾紧跟句末标点（如 。！？；），一并纳入整句高亮范围
+  if (end < text.length && SENTENCE_END_PUNCT_RE.test(text[end])) {
     end += 1;
   }
-  return { start: idx, end };
+  if (end < text.length && CLOSING_QUOTE_PUNCT_RE.test(text[end]) && CLOSING_QUOTE_PUNCT_RE.test(trimmed[trimmed.length - 1] || '')) {
+    end += 1;
+  }
+  return { start, end };
 }
 
 /**
@@ -717,7 +908,18 @@ export function buildLayeredAnnotatedSegments(
     }];
   }
 
-  const normalizedKs = normalizeKeySentences(keySentences);
+  const explicitKs = normalizeKeySentences(keySentences);
+  const normalizedKs = explicitKs.length > 0
+    ? explicitKs
+    : (options.stage || options.blockStage
+        ? resolveEffectiveKeySentences({
+            id: options.blockId || 'blk',
+            stage: options.stage || options.blockStage,
+            summary: options.blockSummary || '',
+            text,
+            keySentences: [],
+          })
+        : []);
   const rawSpans = [];
   for (const ks of normalizedKs) {
     const loc = findKeySentenceSpan(text, ks.quote);
@@ -783,6 +985,69 @@ export function buildLayeredAnnotatedSegments(
       children,
     };
   });
+}
+
+const ORDERED_MARKER_CAT_KEYS = Object.freeze([
+  'time_office',
+  'thesis_tone',
+  'transition',
+  'scene_to_arg',
+  'implicit_break',
+]);
+
+/**
+ * 动态检测当前篇目（单篇或多材料）实际存在且可有效定位的标志词/论点句/△类别：
+ * - 按固定展示顺序检查 5 类（time_office / thesis_tone / transition / scene_to_arg / implicit_break）；
+ * - 仅纳入 buildAnnotatedSegments 实际产出高亮或 △ 的类别；
+ * - 对 thesis_tone，只要存在有效词级标记或可定位的 keySentences 论点句即纳入；
+ * - 没有的类别一律省略，全无则返回 []。
+ */
+export function getAvailableMarkerCategories(analysisInput) {
+  if (!analysisInput || typeof analysisInput !== 'object') return [];
+  const analysis = analysisInput.analysisV3 && typeof analysisInput.analysisV3 === 'object'
+    ? analysisInput.analysisV3
+    : analysisInput;
+
+  const isMulti = analysis.genre === 'multi'
+    || (Array.isArray(analysis.materials) && analysis.materials.length >= 2);
+
+  const allBlocks = isMulti
+    ? (Array.isArray(analysis.materials) ? analysis.materials : []).flatMap((m) =>
+        repairBlockBoundaryPunctuation(Array.isArray(m?.blocks) ? m.blocks : [])
+      )
+    : repairBlockBoundaryPunctuation(Array.isArray(analysis.blocks) ? analysis.blocks : []);
+
+  if (!allBlocks.length) return [];
+
+  const allCatsSet = new Set(ORDERED_MARKER_CAT_KEYS);
+  const present = new Set();
+
+  for (const blk of allBlocks) {
+    if (!blk || !blk.text) continue;
+    const inlineSegs = buildAnnotatedSegments(blk.text, blk.markers, allCatsSet);
+    for (const seg of inlineSegs) {
+      if (seg.type === 'implicit_break') {
+        present.add('implicit_break');
+      } else if (seg.type === 'marker' && seg.marker?.category) {
+        present.add(seg.marker.category);
+      }
+    }
+
+    if (!present.has('thesis_tone')) {
+      const effectiveKs = resolveEffectiveKeySentences(blk);
+      if (effectiveKs.length > 0) {
+        const layered = buildLayeredAnnotatedSegments(blk.text, effectiveKs, [], {
+          showThesisSentences: true,
+          activeCategories: new Set(),
+        });
+        if (layered.some((s) => s.type === 'sentence_highlight')) {
+          present.add('thesis_tone');
+        }
+      }
+    }
+  }
+
+  return ORDERED_MARKER_CAT_KEYS.filter((k) => present.has(k));
 }
 
 /**
@@ -953,7 +1218,7 @@ export function exportBookmarksToMarkdown(bookmarks = [], passagesLookup = null)
         ? formatClassicalDisplayTitle(matchedPassage, item.passageTitle || '')
         : (item.analysisV3 || Array.isArray(item.materials)
             ? formatClassicalDisplayTitle(item, item.passageTitle || '')
-            : String(item.passageTitle || '').trim());
+            : stripAuthorAndEra(item.passageTitle || ''));
       const source = resolvedTitle ? ` — *${resolvedTitle}*` : '';
       lines.push(`- ${tag}**${item.excerpt || item.title}**${reason}${source}`);
       if (item.conclusion) lines.push(`  - 结论：${item.conclusion}`);

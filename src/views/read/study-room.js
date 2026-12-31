@@ -218,6 +218,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     });
   }
 
+  function isV3ClassicalRecord(passage) {
+    return Boolean(passage?.analysisV3 && typeof passage.analysisV3 === 'object');
+  }
+
   function isMultiClassicalRecord(passage) {
     const v3 = passage?.analysisV3;
     return Boolean(
@@ -229,15 +233,15 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
   }
 
   function formatClassicalRowTitle(passage, fallback = '未命名篇目') {
-    if (isMultiClassicalRecord(passage)) {
+    if (isMultiClassicalRecord(passage) || isV3ClassicalRecord(passage)) {
       return formatClassicalDisplayTitle(passage, fallback);
     }
     return formatDisplayTitle(cleanClassicalDisplayTitle(passage?.title), { fallback });
   }
 
   function formatClassicalHeadTitle(passage) {
-    if (isMultiClassicalRecord(passage)) {
-      return formatClassicalDisplayTitle(passage, '多材料文言精读');
+    if (isMultiClassicalRecord(passage) || isV3ClassicalRecord(passage)) {
+      return formatClassicalDisplayTitle(passage, isMultiClassicalRecord(passage) ? '多材料文言精读' : '文言文精读');
     }
     const rawTitle = cleanClassicalDisplayTitle(passage?.title || '文言文精读');
     const wrapped = formatDisplayTitle(rawTitle, { fallback: '文言文精读' });
@@ -287,7 +291,9 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       titleSwitcher = buildLightweightTitleSwitcher(
         passages.map((p) => ({
           id: p.id,
-          label: isMultiClassicalRecord(p) ? formatClassicalDisplayTitle(p, '多材料文言精读') : cleanClassicalDisplayTitle(p.title),
+          label: isMultiClassicalRecord(p) || isV3ClassicalRecord(p)
+            ? formatClassicalDisplayTitle(p, '文言文精读')
+            : cleanClassicalDisplayTitle(p.title),
         })),
         passage?.id || '',
         (nextId) => {
@@ -301,20 +307,29 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
 
     const detailStructMeta = isClassicalDetail ? inferClassicalStructureModel(passage) : null;
     const detailV3 = isClassicalDetail ? passage?.analysisV3 : null;
+    const detailMultiCombo = detailV3?.genre === 'multi'
+      ? String(detailV3.multiOverview?.comboType || '').trim()
+      : '';
     const detailMetaBadges = isClassicalDetail
       ? (detailV3
-          ? h(
-              'div',
-              { className: 'cn-detail-meta-badges', 'data-testid': 'cn-detail-meta-badges' },
-              h('span', { className: 'cn-badge-arg', 'data-testid': 'cn-badge-arg' }, GENRE_LABELS[detailV3.genre] || '文言精读'),
-              h(
-                'span',
-                { className: 'cn-badge-struct', 'data-testid': 'cn-badge-struct' },
-                detailV3.genre === 'multi'
-                  ? (detailV3.multiOverview?.comboType || '多材料')
-                  : (ARG_TYPE_LABELS[detailV3.argType] || (detailV3.layout === 'graph' ? '结构网图' : '简洁链路'))
-              )
-            )
+          ? (detailV3.genre === 'multi'
+              ? (detailMultiCombo && detailMultiCombo !== '其他多材'
+                  ? h(
+                      'div',
+                      { className: 'cn-detail-meta-badges', 'data-testid': 'cn-detail-meta-badges' },
+                      h('span', { className: 'cn-badge-struct', 'data-testid': 'cn-badge-struct' }, detailMultiCombo)
+                    )
+                  : null)
+              : h(
+                  'div',
+                  { className: 'cn-detail-meta-badges', 'data-testid': 'cn-detail-meta-badges' },
+                  h('span', { className: 'cn-badge-arg', 'data-testid': 'cn-badge-arg' }, GENRE_LABELS[detailV3.genre] || '文言精读'),
+                  h(
+                    'span',
+                    { className: 'cn-badge-struct', 'data-testid': 'cn-badge-struct' },
+                    ARG_TYPE_LABELS[detailV3.argType] || (detailV3.layout === 'graph' ? '结构网图' : '简洁链路')
+                  )
+                ))
           : h(
               'div',
               { className: 'cn-detail-meta-badges', 'data-testid': 'cn-detail-meta-badges' },
@@ -855,15 +870,22 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                       },
                       displayTitle
                     ),
-                    h(
-                      'span',
-                      { className: 'qc-meta-pill is-green' },
-                      p.analysisV3
-                        ? (p.analysisV3.genre === 'multi'
-                            ? `${GENRE_LABELS.multi} · ${p.analysisV3.multiOverview?.comboType || '多材'}`
-                            : `${GENRE_LABELS[p.analysisV3.genre] || '文言'} · ${p.analysisV3.layout === 'graph' ? '网图' : '链路'}`)
-                        : (model?.shortLabel || '待归类')
-                    ),
+                    (() => {
+                      if (p.analysisV3) {
+                        if (p.analysisV3.genre === 'multi') {
+                          const combo = String(p.analysisV3.multiOverview?.comboType || '').trim();
+                          return combo && combo !== '其他多材'
+                            ? h('span', { className: 'qc-meta-pill is-green' }, combo)
+                            : null;
+                        }
+                        return h(
+                          'span',
+                          { className: 'qc-meta-pill is-green' },
+                          GENRE_LABELS[p.analysisV3.genre] || '文言'
+                        );
+                      }
+                      return h('span', { className: 'qc-meta-pill is-green' }, model?.shortLabel || '待归类');
+                    })(),
                     displaySource ? h('span', { className: 'muted', style: { fontSize: '12px' } }, displaySource) : null
                   ),
                   h('div', { className: 'cn-lib-thread' }, profile.thread ? `全篇脉络：${profile.thread}` : '全篇脉络：待精读梳理')

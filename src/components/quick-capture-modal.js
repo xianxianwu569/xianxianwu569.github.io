@@ -1720,7 +1720,7 @@ export function openQuickCaptureModal({
         return false;
       }
       const d = res.data;
-      const resolvedTitle = d.analysisV3?.genre === 'multi'
+      const resolvedTitle = d.analysisV3
         ? formatClassicalDisplayTitle(d.analysisV3, d.title || titleInput.value.trim())
         : d.title;
       if (resolvedTitle) titleInput.value = resolvedTitle;
@@ -1933,21 +1933,26 @@ export function openQuickCaptureModal({
 
       const v3PreviewPills = parsedAnalysisV3
         ? (() => {
+            const isMultiV3 = parsedAnalysisV3.genre === 'multi';
             const gLabel = GENRE_LABELS[parsedAnalysisV3.genre] || '文言精读';
-            const blkCount = parsedAnalysisV3.genre === 'multi'
+            const blkCount = isMultiV3
               ? (parsedAnalysisV3.materials || []).reduce((a, m) => a + (m.blocks?.length || 0), 0)
               : (parsedAnalysisV3.blocks?.length || 0);
-            const mkCount = parsedAnalysisV3.genre === 'multi'
+            const mkCount = isMultiV3
               ? (parsedAnalysisV3.materials || []).reduce((a, m) => a + (m.blocks || []).reduce((b, x) => b + (x.markers?.length || 0), 0), 0)
               : (parsedAnalysisV3.blocks || []).reduce((a, x) => a + (x.markers?.length || 0), 0);
-            const layoutPill = parsedAnalysisV3.genre === 'multi'
-              ? `${parsedAnalysisV3.multiOverview?.comboType || '多材料'} · ${parsedAnalysisV3.multiOverview?.relevance || ''}`
+            const multiCombo = isMultiV3 && parsedAnalysisV3.multiOverview?.comboType && parsedAnalysisV3.multiOverview.comboType !== '其他多材'
+              ? parsedAnalysisV3.multiOverview.comboType
+              : '';
+            const multiRel = isMultiV3 ? (parsedAnalysisV3.multiOverview?.relevance || '') : '';
+            const layoutPill = isMultiV3
+              ? [multiCombo, multiRel].filter(Boolean).join(' · ')
               : (parsedAnalysisV3.layout === 'graph' ? '呈现：结构网图 (graph)' : '呈现：简洁链路 (chain)');
             return [
-              h('span', { className: 'qc-meta-pill is-green' }, `V3 体裁：${gLabel}`),
-              h('span', { className: 'qc-meta-pill is-green' }, layoutPill),
+              !isMultiV3 ? h('span', { className: 'qc-meta-pill is-green' }, `V3 体裁：${gLabel}`) : null,
+              layoutPill ? h('span', { className: 'qc-meta-pill is-green' }, layoutPill) : null,
               h('span', { className: 'qc-meta-pill' }, `${blkCount} 切片 / ${mkCount} 标志词与△断点`),
-            ];
+            ].filter(Boolean);
           })()
         : [];
 
@@ -1958,7 +1963,17 @@ export function openQuickCaptureModal({
           'div',
           { className: 'row-between', style: { flexWrap: 'wrap', gap: '6px' } },
           h('strong', { style: { color: 'var(--pine)' } }, '① 结构精读分析预览（独立通道 · 入精读室即呈现链路/网图与句内标志词）'),
-          h('span', { className: 'qc-meta-pill is-green', 'data-testid': 'qc-cl-model-badge' }, parsedAnalysisV3 ? (GENRE_LABELS[parsedAnalysisV3.genre] || 'V3 结构') : (curModel ? curModel.label : '待判定论证结构'))
+          h(
+            'span',
+            { className: 'qc-meta-pill is-green', 'data-testid': 'qc-cl-model-badge' },
+            parsedAnalysisV3
+              ? (parsedAnalysisV3.genre === 'multi'
+                  ? (parsedAnalysisV3.multiOverview?.comboType && parsedAnalysisV3.multiOverview.comboType !== '其他多材'
+                      ? parsedAnalysisV3.multiOverview.comboType
+                      : (parsedAnalysisV3.multiOverview?.relevance || 'V3 结构'))
+                  : (GENRE_LABELS[parsedAnalysisV3.genre] || 'V3 结构'))
+              : (curModel ? curModel.label : '待判定论证结构')
+          )
         ),
         h(
           'div',

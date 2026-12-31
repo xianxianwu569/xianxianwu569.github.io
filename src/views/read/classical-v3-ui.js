@@ -17,9 +17,13 @@ import {
   KEY_SENTENCE_ROLES,
   BOOKMARK_CATEGORIES,
   BOOKMARK_REASONS,
+  stripAuthorAndEra,
+  formatMaterialLabel,
   formatClassicalDisplayTitle,
+  repairBlockBoundaryPunctuation,
   resolveEffectiveKeySentences,
   buildLayeredAnnotatedSegments,
+  getAvailableMarkerCategories,
   buildV3GraphData,
   aggregateBookmarks,
   exportBookmarksToMarkdown,
@@ -55,8 +59,15 @@ export function renderClassicalV3DetailBody({
   onOpenBookmarks,
   onBookmarkChanged,
 }) {
-  const activeMarkerCats = new Set(MARKER_CATEGORY_LIST.map((c) => c.key));
-  let showThesisSentences = true;
+  const availableMarkerCats = getAvailableMarkerCategories(analysisV3);
+  const activeMarkerCats = new Set(availableMarkerCats);
+  let savedMarkerCats = null; // 「全部隐藏」前记住的当前可用勾选集合，供「恢复标注」一键还原
+  const unitViewModes = new Map(); // material.id -> 'text' | 'diagram'（默认 'text'）
+  const getUnitViewMode = (matId) => (unitViewModes.get(matId) === 'diagram' ? 'diagram' : 'text');
+  const allAnalysisBlocks = analysisV3?.genre === 'multi'
+    ? (Array.isArray(analysisV3.materials) ? analysisV3.materials : []).flatMap((m) => Array.isArray(m?.blocks) ? m.blocks : [])
+    : (Array.isArray(analysisV3?.blocks) ? analysisV3.blocks : []);
+  const hasAnyTranslation = allAnalysisBlocks.some((b) => Boolean(String(b?.translation || '').trim()));
   let expandAllTrans = false;
   const expandedTransKeys = new Set();
   let activeBlockKey = '';
@@ -356,7 +367,8 @@ export function renderClassicalV3DetailBody({
   /** 构建多材关系标不熟气泡 */
   function buildMultiOverviewPopover(overview) {
     const targetKey = `multi:${passageId}:overview`;
-    const aggTag = `${overview.comboType}·${overview.relevance}`;
+    const combo = overview.comboType && overview.comboType !== '其他多材' ? overview.comboType : '';
+    const aggTag = combo ? `${combo}·${overview.relevance}` : (overview.relevance || '多材关系');
     const conclusion = [overview.summary, overview.examTip ? `答题抓手：${overview.examTip}` : ''].filter(Boolean).join(' ｜ ');
 
     return h(
@@ -374,14 +386,14 @@ export function renderClassicalV3DetailBody({
           'div',
           { className: 'v3-pop-title-row' },
           h('span', { className: 'v3-pop-badge is-tone-teal' }, '多材关系弱点'),
-          h('strong', { className: 'v3-pop-term' }, `${overview.comboType} · ${overview.relevance}`)
+          h('strong', { className: 'v3-pop-term' }, combo ? `${combo} · ${overview.relevance}` : (overview.relevance || '文本关联'))
         ),
         h('button', { type: 'button', className: 'v3-pop-close', 'aria-label': '关闭气泡', onClick: () => closePopover() }, '×')
       ),
       buildBookmarkForm({
         category: 'multi',
         targetKey,
-        title: `${passageTitle}（${overview.comboType}）`,
+        title: combo ? `${passageTitle}（${combo}）` : passageTitle,
         excerpt: overview.summary || passageTitle,
         conclusion,
         aggTag,
@@ -404,7 +416,7 @@ export function renderClassicalV3DetailBody({
     });
   }
 
-  function focusBlock(matId, blockId, { scrollTarget = 'both' } = {}) {
+  function focusBlock(matId, blockId) {
     activeBlockKey = `${matId}:${blockId}`;
     // 若在多材料页签模式下目标位于另一则材料，自动切页签后高亮
     if (analysisV3.genre === 'multi') {
@@ -415,84 +427,111 @@ export function renderClassicalV3DetailBody({
       }
     }
     syncActiveBlockDom();
-    if (scrollTarget === 'left' || scrollTarget === 'both') {
-      const leftEl = container.querySelector(`[data-testid="v3-slice-card"][data-v3-block-key="${activeBlockKey}"]`);
-      if (leftEl?.scrollIntoView) leftEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      flashElement(leftEl);
-    }
-    if (scrollTarget === 'right' || scrollTarget === 'both') {
-      const rightEl = container.querySelector(`[data-testid="v3-chain-node"][data-v3-block-key="${activeBlockKey}"]`)
-        || container.querySelector(`[data-testid="cn-graph-node"][data-v3-block-key="${activeBlockKey}"]`);
-      if (rightEl?.scrollIntoView) rightEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      flashElement(rightEl);
-    }
+    // 无论目标材料卡片当前在「原文」还是「链路 / 网图」，均直接定位并高亮对应切片或节点
+    const targetEl =
+      container.querySelector(`[data-testid="v3-slice-card"][data-v3-block-key="${activeBlockKey}"]`) ||
+      container.querySelector(`[data-testid="v3-chain-node"][data-v3-block-key="${activeBlockKey}"]`) ||
+      container.querySelector(`[data-testid="cn-graph-node"][data-v3-block-key="${activeBlockKey}"]`);
+    if (targetEl?.scrollIntoView) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    flashElement(targetEl);
   }
 
-  /** 顶部论点句开关 + 5 个标志词过滤胶囊 + 右侧展开全部译文开关 */
+  /** 顶部按需标注过滤栏（仅渲染当前文章实际存在的类别）+ 一键「全部隐藏 / 恢复标注」+ 展开全部译文开关 */
   function buildFilterToolbar() {
     const pendingCount = countPendingBookmarks();
-    return h(
-      'div',
-      { className: 'v3-toolbar', 'data-testid': 'v3-toolbar' },
-      h(
-        'div',
-        { className: 'v3-marker-pills', role: 'group', 'aria-label': '论点句与标志词过滤' },
-        h(
-          'button',
-          {
-            type: 'button',
-            className: `v3-mk-pill is-tone-thesis${showThesisSentences ? ' is-on' : ''}`,
-            'aria-pressed': String(showThesisSentences),
-            'data-testid': 'v3-toggle-thesis-sentences',
-            onClick: () => {
-              showThesisSentences = !showThesisSentences;
-              if (!showThesisSentences && activePopover?.kind === 'sentence') {
-                activePopover = null;
-              }
-              draw();
-            },
-          },
-          h('i', { className: 'v3-mk-dot is-tone-thesis' }),
-          '论点句'
-        ),
-        ...MARKER_CATEGORY_LIST.map((cat) => {
-          const on = activeMarkerCats.has(cat.key);
-          return h(
+    const hasAvailableCats = availableMarkerCats.length > 0;
+    const activeAvailable = availableMarkerCats.filter((k) => activeMarkerCats.has(k));
+    const hasAnyActive = activeAvailable.length > 0;
+
+    if (!hasAvailableCats && !hasAnyTranslation && typeof onOpenBookmarks !== 'function') {
+      return null;
+    }
+
+    const pillsGroup = hasAvailableCats
+      ? h(
+          'div',
+          { className: 'v3-marker-pills', role: 'group', 'aria-label': '标志词与隐性断点过滤' },
+          ...availableMarkerCats.map((catKey) => {
+            const cat = MARKER_CATEGORIES[catKey];
+            if (!cat) return null;
+            const on = activeMarkerCats.has(cat.key);
+            return h(
+              'button',
+              {
+                type: 'button',
+                className: `v3-mk-pill is-tone-${cat.tone}${on ? ' is-on' : ''}`,
+                'aria-pressed': String(on),
+                'data-testid': `v3-mk-filter-${cat.key}`,
+                onClick: () => {
+                  if (activeMarkerCats.has(cat.key)) {
+                    activeMarkerCats.delete(cat.key);
+                    if (cat.key === 'thesis_tone' && activePopover?.kind === 'sentence') {
+                      activePopover = null;
+                    }
+                  } else {
+                    activeMarkerCats.add(cat.key);
+                  }
+                  draw();
+                },
+              },
+              h('i', { className: `v3-mk-dot is-tone-${cat.tone}` }),
+              cat.label
+            );
+          }),
+          h(
             'button',
             {
               type: 'button',
-              className: `v3-mk-pill is-tone-${cat.tone}${on ? ' is-on' : ''}`,
-              'aria-pressed': String(on),
-              'data-testid': `v3-mk-filter-${cat.key}`,
+              className: `v3-mk-all-toggle${hasAnyActive ? '' : ' is-hidden-all'}`,
+              'data-testid': 'v3-toggle-all-markers',
               onClick: () => {
-                if (activeMarkerCats.has(cat.key)) activeMarkerCats.delete(cat.key);
-                else activeMarkerCats.add(cat.key);
+                const curActive = availableMarkerCats.filter((k) => activeMarkerCats.has(k));
+                if (curActive.length > 0) {
+                  savedMarkerCats = new Set(curActive);
+                  activeMarkerCats.clear();
+                  if (activePopover?.kind === 'marker' || activePopover?.kind === 'sentence') {
+                    activePopover = null;
+                  }
+                } else {
+                  const remembered = savedMarkerCats
+                    ? availableMarkerCats.filter((k) => savedMarkerCats.has(k))
+                    : [];
+                  const toRestore = remembered.length > 0 ? remembered : availableMarkerCats;
+                  activeMarkerCats.clear();
+                  for (const k of toRestore) activeMarkerCats.add(k);
+                }
                 draw();
               },
             },
-            h('i', { className: `v3-mk-dot is-tone-${cat.tone}` }),
-            cat.label
-          );
-        })
-      ),
+            hasAnyActive ? '全部隐藏' : '恢复标注'
+          )
+        )
+      : null;
+
+    return h(
+      'div',
+      { className: `v3-toolbar${hasAvailableCats ? '' : ' is-no-pills'}`, 'data-testid': 'v3-toolbar' },
+      pillsGroup,
       h(
         'div',
         { className: 'v3-toolbar-right' },
-        h(
-          'label',
-          { className: 'v3-trans-switch', 'data-testid': 'v3-expand-all-trans' },
-          h('input', {
-            type: 'checkbox',
-            checked: expandAllTrans,
-            'data-testid': 'v3-expand-all-trans-input',
-            onChange: (e) => {
-              expandAllTrans = Boolean(e.target.checked);
-              if (!expandAllTrans) expandedTransKeys.clear();
-              draw();
-            },
-          }),
-          h('span', null, '展开全部译文')
-        ),
+        hasAnyTranslation
+          ? h(
+              'label',
+              { className: 'v3-trans-switch', 'data-testid': 'v3-expand-all-trans' },
+              h('input', {
+                type: 'checkbox',
+                checked: expandAllTrans,
+                'data-testid': 'v3-expand-all-trans-input',
+                onChange: (e) => {
+                  expandAllTrans = Boolean(e.target.checked);
+                  if (!expandAllTrans) expandedTransKeys.clear();
+                  draw();
+                },
+              }),
+              h('span', null, '展开全部译文')
+            )
+          : null,
         typeof onOpenBookmarks === 'function'
           ? h(
               'button',
@@ -509,226 +548,92 @@ export function renderClassicalV3DetailBody({
     );
   }
 
-  /** 渲染单个材料单元的「左侧原文切片栏 + 右侧脉络栏（chain / graph）」 */
-  function buildUnitWorkspace(unit, { compact = false } = {}) {
-    const matId = unit.id || 'm1';
-    const blocks = Array.isArray(unit.blocks) ? unit.blocks : [];
+  /** 渲染单张材料卡片（头部含体裁静态徽章 + [ 原文 | 链路/网图 ] 切换器，内容区原地单视图渲染） */
+  function buildUnitCard(unit, { isMulti = false, matIdx = 0 } = {}) {
+    const matId = unit.id || `m${matIdx + 1}`;
+    const blocks = repairBlockBoundaryPunctuation(Array.isArray(unit.blocks) ? unit.blocks : []);
     const edges = Array.isArray(unit.edges) ? unit.edges : [];
     const edgeByFromTo = new Map(edges.map((e) => [`${e.from}->${e.to}`, e.relation]));
     const edgeByFrom = new Map();
     for (const e of edges) {
       if (!edgeByFrom.has(e.from)) edgeByFrom.set(e.from, e);
     }
+    const curMode = getUnitViewMode(matId);
+    const diagramLabel = unit.layout === 'graph' ? '网图' : '链路';
+    const genreLabel = GENRE_LABELS[unit.genre] || '文言';
+    const argLabel = unit.argType ? ARG_TYPE_LABELS[unit.argType] : '';
 
-    // ---------- 左栏：原文切片栏 ----------
-    const renderInlineTokens = (tokens, bKey, blk) =>
-      tokens.map((seg) => {
-        if (seg.type === 'text') return seg.text;
-        if (seg.type === 'implicit_break') {
-          const mk = seg.marker;
-          const mkKey = `marker:${passageId}:${matId}:${blk.id}:${mk.id}`;
-          const starred = Boolean(findByTarget(mkKey));
-          return h(
-            'button',
-            {
-              type: 'button',
-              className: `v3-implicit-break${starred ? ' is-starred' : ''}`,
-              'data-testid': 'v3-implicit-break',
-              title: `隐性断点：译文补「${mk.impliedWord}」（${mk.logicType}）`,
-              onClick: (e) => {
-                e.stopPropagation();
-                activePopover = { kind: 'marker', blockKey: bKey, matId, blockId: blk.id, marker: mk };
-                draw();
-              },
-            },
-            '△'
-          );
-        }
-        const mk = seg.marker;
-        const tone = MARKER_CATEGORIES[mk.category]?.tone || 'blue';
-        const mkKey = `marker:${passageId}:${matId}:${blk.id}:${mk.id}`;
-        const starred = Boolean(findByTarget(mkKey));
-        return h(
-          'button',
-          {
-            type: 'button',
-            className: `v3-mk-span is-tone-${tone}${starred ? ' is-starred' : ''}`,
-            'data-testid': 'v3-mk-span',
-            dataset: { category: mk.category },
-            title: mk.note || MARKER_CATEGORIES[mk.category]?.label || '',
-            onClick: (e) => {
-              e.stopPropagation();
-              activePopover = { kind: 'marker', blockKey: bKey, matId, blockId: blk.id, marker: mk };
-              draw();
-            },
-          },
-          seg.text
-        );
-      });
+    // 卡片头部标题（子材料保留「材料一 · 」前缀并清洗其后篇名的作者/朝代/年份）
+    const defaultMatPrefix = `材料${['一', '二', '三', '四'][matIdx] || (matIdx + 1)}`;
+    const cleanLabel = formatMaterialLabel(unit.label || defaultMatPrefix, defaultMatPrefix);
+    const cleanTitle = stripAuthorAndEra(unit.title || '');
+    const cardHeading = isMulti
+      ? (cleanTitle && !cleanLabel.includes(cleanTitle) ? `${cleanLabel} · ${cleanTitle}` : cleanLabel)
+      : (curMode === 'text' ? '原文切片精读' : (unit.layout === 'graph' ? '结构网图' : '行文脉络链'));
 
-    const sliceCards = blocks.map((blk, idx) => {
-      const bKey = `${matId}:${blk.id}`;
-      const sliceTargetKey = `slice:${passageId}:${matId}:${blk.id}`;
-      const isSliceBookmarked = Boolean(findByTarget(sliceTargetKey));
-      const hasTrans = Boolean(blk.translation);
-      const transOpen = expandAllTrans || expandedTransKeys.has(bKey);
-      const effectiveKeySentences = resolveEffectiveKeySentences(blk);
-      const layeredSegs = buildLayeredAnnotatedSegments(
-        blk.text,
-        effectiveKeySentences,
-        blk.markers,
-        { showThesisSentences, activeCategories: activeMarkerCats }
-      );
-      const toneCls = stageToneClass(blk.stage);
-
-      const showSlicePop = activePopover?.kind === 'slice' && activePopover.anchorKey === bKey;
-      const activeMarkerPop = activePopover?.kind === 'marker' && activePopover.blockKey === bKey ? activePopover : null;
-      const activeSentencePop = activePopover?.kind === 'sentence' && activePopover.blockKey === bKey ? activePopover : null;
-
-      return h(
-        'article',
-        {
-          className: `v3-slice-card ${toneCls}${activeBlockKey === bKey ? ' is-active' : ''}`,
-          'data-testid': 'v3-slice-card',
-          dataset: { v3BlockKey: bKey, matId, blockId: blk.id },
-          onClick: () => focusBlock(matId, blk.id, { scrollTarget: 'right' }),
-        },
-        h(
-          'header',
-          { className: 'v3-slice-head' },
-          h(
-            'div',
-            { className: 'v3-slice-title-wrap' },
-            h('span', { className: 'v3-slice-idx' }, blk.title || `块${idx + 1}`),
-            blk.stage ? h('span', { className: `v3-stage-tag ${toneCls}` }, blk.stage) : null,
-            blk.crossRef
-              ? h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'v3-crossref-badge',
-                    'data-testid': 'v3-crossref-badge',
-                    title: '点击高亮对应材料切片',
-                    onClick: (e) => {
-                      e.stopPropagation();
-                      focusBlock(blk.crossRef.targetMaterialId, blk.crossRef.targetBlockId, { scrollTarget: 'both' });
-                    },
-                  },
-                  `↳ ${blk.crossRef.label}`
-                )
-              : null
-          ),
-          h(
-            'div',
-            { className: 'v3-slice-actions' },
-            hasTrans
-              ? h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: `v3-trans-btn${transOpen ? ' is-on' : ''}`,
-                    'data-testid': 'v3-trans-toggle',
-                    onClick: (e) => {
-                      e.stopPropagation();
-                      if (transOpen) {
-                        expandedTransKeys.delete(bKey);
-                        if (expandAllTrans) expandAllTrans = false;
-                      } else {
-                        expandedTransKeys.add(bKey);
-                      }
-                      draw();
-                    },
-                  },
-                  transOpen ? '收起译文 ▴' : '看译文 ▾'
-                )
-              : null,
-            h(
-              'button',
-              {
-                type: 'button',
-                className: `v3-star-btn${isSliceBookmarked ? ' is-starred' : ''}`,
-                'aria-label': isSliceBookmarked ? '已标不熟，点击编辑' : '标记此切片不熟',
-                'data-testid': 'v3-slice-star',
-                onClick: (e) => {
-                  e.stopPropagation();
-                  activePopover = showSlicePop ? null : { kind: 'slice', anchorKey: bKey, matId, block: blk };
-                  draw();
-                },
-              },
-              isSliceBookmarked ? '★' : '☆'
-            )
-          )
-        ),
-        h(
-          'p',
-          { className: 'v3-slice-text', 'data-testid': 'v3-slice-text' },
-          ...layeredSegs.flatMap((layerSeg) => {
-            if (layerSeg.type !== 'sentence_highlight') {
-              return renderInlineTokens(layerSeg.children || [], bKey, blk);
-            }
-            const ks = layerSeg.keySentence;
-            const isMain = layerSeg.role === 'main_thesis';
-            const roleCls = isMain ? 'is-main-thesis' : 'is-sub-thesis';
-            const badgeLabel = KEY_SENTENCE_ROLES[layerSeg.role]?.badge || '论点';
-            const openSentencePop = (e) => {
-              e.stopPropagation();
-              activePopover = { kind: 'sentence', blockKey: bKey, matId, block: blk, keySentence: ks };
-              draw();
-              focusBlock(matId, blk.id, { scrollTarget: 'right' });
-            };
-            return [
-              h(
-                'span',
-                {
-                  className: `v3-sent-hl ${roleCls}`,
-                  'data-testid': 'v3-sent-hl',
-                  dataset: { role: layerSeg.role },
-                  title: ks.note || KEY_SENTENCE_ROLES[layerSeg.role]?.label || '',
-                  onClick: openSentencePop,
-                },
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: `v3-sent-badge ${roleCls}`,
-                    'data-testid': 'v3-sent-badge',
-                    title: `${KEY_SENTENCE_ROLES[layerSeg.role]?.label || '论点句'}${ks.note ? `：${ks.note}` : ''}`,
-                    onClick: openSentencePop,
-                  },
-                  badgeLabel
-                ),
-                ...renderInlineTokens(layerSeg.children || [], bKey, blk)
-              ),
-            ];
-          })
-        ),
-        hasTrans && transOpen
-          ? h(
-              'div',
-              { className: 'v3-trans-box', 'data-testid': 'v3-trans-box' },
-              h('span', { className: 'v3-trans-tag' }, '白话译文'),
-              h('span', null, blk.translation)
-            )
-          : null,
-        showSlicePop ? buildSlicePopover(activePopover) : null,
-        activeSentencePop ? buildSentencePopover(activeSentencePop) : null,
-        activeMarkerPop ? buildMarkerPopover(activeMarkerPop) : null
-      );
-    });
-
-    const leftPane = h(
-      'section',
-      { className: 'cn-kg-pane v3-prose-pane', 'data-testid': 'v3-prose-pane' },
+    // 紧凑两段式切换器：[ 原文 | 链路 ] 或 [ 原文 | 网图 ]
+    const viewToggle = h(
+      'div',
+      {
+        className: 'v3-view-seg',
+        role: 'tablist',
+        'aria-label': `切换${cardHeading}视图`,
+        'data-testid': 'v3-view-seg',
+        dataset: { matId },
+      },
       h(
-        'header',
-        { className: 'cn-kg-pane-head' },
-        h('h2', { className: 'cn-kg-pane-title' }, '原文切片精读'),
-        h('span', { className: 'muted', style: { fontSize: '12px' } }, '点击高亮词或 △ 查看逻辑依据并标不熟')
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          className: `v3-view-seg-btn${curMode === 'text' ? ' is-on' : ''}`,
+          'aria-selected': String(curMode === 'text'),
+          'data-testid': 'v3-view-tab-text',
+          dataset: { matId, mode: 'text' },
+          onClick: () => {
+            if (curMode === 'text') return;
+            unitViewModes.set(matId, 'text');
+            draw();
+          },
+        },
+        '原文'
       ),
-      h('div', { className: 'v3-slice-list' }, ...sliceCards)
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          className: `v3-view-seg-btn${curMode === 'diagram' ? ' is-on' : ''}`,
+          'aria-selected': String(curMode === 'diagram'),
+          'data-testid': 'v3-view-tab-diagram',
+          dataset: { matId, mode: 'diagram' },
+          onClick: () => {
+            if (curMode === 'diagram') return;
+            unitViewModes.set(matId, 'diagram');
+            if (activePopover?.matId === matId && (activePopover.kind === 'marker' || activePopover.kind === 'sentence')) {
+              activePopover = null;
+            }
+            draw();
+          },
+        },
+        diagramLabel
+      )
     );
 
-    // ---------- 右栏：脉络呈现栏（自动按 layout 路由：chain / graph） ----------
+    const cardHeader = h(
+      'header',
+      { className: 'v3-unit-card-head', 'data-testid': 'v3-unit-card-head' },
+      h(
+        'div',
+        { className: 'v3-unit-head-left' },
+        h('strong', { className: 'v3-unit-heading' }, cardHeading),
+        h('span', { className: 'v3-genre-badge', 'data-testid': 'v3-genre-badge' }, genreLabel),
+        argLabel ? h('span', { className: 'v3-arg-badge' }, argLabel) : null
+      ),
+      h('div', { className: 'v3-unit-head-right' }, viewToggle)
+    );
+
+    // 奏疏体裁轻量语境条（常驻紧凑展示，不随视图切换丢失）
     const memorialBar = unit.genre === 'memorial' && unit.memorialContext && (unit.memorialContext.target || unit.memorialContext.strategy)
       ? h(
           'div',
@@ -743,8 +648,213 @@ export function renderClassicalV3DetailBody({
         )
       : null;
 
-    let flowBody;
-    if (unit.layout === 'graph') {
+    // 底部单篇 examTip（常驻紧凑展示，不随视图切换丢失）
+    const examTipEl = unit.examTip
+      ? h('div', { className: 'v3-exam-tip', 'data-testid': 'v3-exam-tip' }, h('strong', null, '答题抓手：'), unit.examTip)
+      : null;
+
+    let bodyView;
+    if (curMode === 'text') {
+      // ---------- 视图 A：原文切片精读 ----------
+      const renderInlineTokens = (tokens, bKey, blk) =>
+        tokens.map((seg) => {
+          if (seg.type === 'text') return seg.text;
+          if (seg.type === 'implicit_break') {
+            const mk = seg.marker;
+            const mkKey = `marker:${passageId}:${matId}:${blk.id}:${mk.id}`;
+            const starred = Boolean(findByTarget(mkKey));
+            return h(
+              'button',
+              {
+                type: 'button',
+                className: `v3-implicit-break${starred ? ' is-starred' : ''}`,
+                'data-testid': 'v3-implicit-break',
+                title: `隐性断点：译文补「${mk.impliedWord}」（${mk.logicType}）`,
+                onClick: (e) => {
+                  e.stopPropagation();
+                  activePopover = { kind: 'marker', blockKey: bKey, matId, blockId: blk.id, marker: mk };
+                  draw();
+                },
+              },
+              '△'
+            );
+          }
+          const mk = seg.marker;
+          const tone = MARKER_CATEGORIES[mk.category]?.tone || 'blue';
+          const mkKey = `marker:${passageId}:${matId}:${blk.id}:${mk.id}`;
+          const starred = Boolean(findByTarget(mkKey));
+          return h(
+            'button',
+            {
+              type: 'button',
+              className: `v3-mk-span is-tone-${tone}${starred ? ' is-starred' : ''}`,
+              'data-testid': 'v3-mk-span',
+              dataset: { category: mk.category },
+              title: mk.note || MARKER_CATEGORIES[mk.category]?.label || '',
+              onClick: (e) => {
+                e.stopPropagation();
+                activePopover = { kind: 'marker', blockKey: bKey, matId, blockId: blk.id, marker: mk };
+                draw();
+              },
+            },
+            seg.text
+          );
+        });
+
+      const sliceCards = blocks.map((blk, idx) => {
+        const bKey = `${matId}:${blk.id}`;
+        const sliceTargetKey = `slice:${passageId}:${matId}:${blk.id}`;
+        const isSliceBookmarked = Boolean(findByTarget(sliceTargetKey));
+        const hasTrans = Boolean(blk.translation);
+        const transOpen = expandAllTrans || expandedTransKeys.has(bKey);
+        const effectiveKeySentences = resolveEffectiveKeySentences(blk);
+        const showThesis = activeMarkerCats.has('thesis_tone');
+        const layeredSegs = buildLayeredAnnotatedSegments(
+          blk.text,
+          effectiveKeySentences,
+          blk.markers,
+          { showThesisSentences: showThesis, activeCategories: activeMarkerCats }
+        );
+        const toneCls = stageToneClass(blk.stage);
+
+        const showSlicePop = activePopover?.kind === 'slice' && activePopover.anchorKey === bKey;
+        const activeMarkerPop = activePopover?.kind === 'marker' && activePopover.blockKey === bKey ? activePopover : null;
+        const activeSentencePop = activePopover?.kind === 'sentence' && activePopover.blockKey === bKey ? activePopover : null;
+
+        return h(
+          'article',
+          {
+            className: `v3-slice-card ${toneCls}${activeBlockKey === bKey ? ' is-active' : ''}`,
+            'data-testid': 'v3-slice-card',
+            dataset: { v3BlockKey: bKey, matId, blockId: blk.id },
+            onClick: () => focusBlock(matId, blk.id),
+          },
+          h(
+            'header',
+            { className: 'v3-slice-head' },
+            h(
+              'div',
+              { className: 'v3-slice-title-wrap' },
+              h('span', { className: 'v3-slice-idx' }, blk.title || `块${idx + 1}`),
+              blk.stage ? h('span', { className: `v3-stage-tag ${toneCls}` }, blk.stage) : null,
+              blk.crossRef
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'v3-crossref-badge',
+                      'data-testid': 'v3-crossref-badge',
+                      title: '点击高亮对应材料切片或节点',
+                      onClick: (e) => {
+                        e.stopPropagation();
+                        focusBlock(blk.crossRef.targetMaterialId, blk.crossRef.targetBlockId);
+                      },
+                    },
+                    `↳ ${blk.crossRef.label}`
+                  )
+                : null
+            ),
+            h(
+              'div',
+              { className: 'v3-slice-actions' },
+              hasTrans
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: `v3-trans-btn${transOpen ? ' is-on' : ''}`,
+                      'data-testid': 'v3-trans-toggle',
+                      onClick: (e) => {
+                        e.stopPropagation();
+                        if (transOpen) {
+                          expandedTransKeys.delete(bKey);
+                          if (expandAllTrans) expandAllTrans = false;
+                        } else {
+                          expandedTransKeys.add(bKey);
+                        }
+                        draw();
+                      },
+                    },
+                    transOpen ? '收起译文 ▴' : '看译文 ▾'
+                  )
+                : null,
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: `v3-star-btn${isSliceBookmarked ? ' is-starred' : ''}`,
+                  'aria-label': isSliceBookmarked ? '已标不熟，点击编辑' : '标记此切片不熟',
+                  'data-testid': 'v3-slice-star',
+                  onClick: (e) => {
+                    e.stopPropagation();
+                    activePopover = showSlicePop ? null : { kind: 'slice', anchorKey: bKey, matId, block: blk };
+                    draw();
+                  },
+                },
+                isSliceBookmarked ? '★' : '☆'
+              )
+            )
+          ),
+          h(
+            'p',
+            { className: 'v3-slice-text', 'data-testid': 'v3-slice-text' },
+            ...layeredSegs.flatMap((layerSeg) => {
+              if (layerSeg.type !== 'sentence_highlight') {
+                return renderInlineTokens(layerSeg.children || [], bKey, blk);
+              }
+              const ks = layerSeg.keySentence;
+              const isMain = layerSeg.role === 'main_thesis';
+              const roleCls = isMain ? 'is-main-thesis' : 'is-sub-thesis';
+              const badgeLabel = KEY_SENTENCE_ROLES[layerSeg.role]?.badge || '论点';
+              const openSentencePop = (e) => {
+                e.stopPropagation();
+                activePopover = { kind: 'sentence', blockKey: bKey, matId, block: blk, keySentence: ks };
+                draw();
+                focusBlock(matId, blk.id);
+              };
+              return [
+                h(
+                  'span',
+                  {
+                    className: `v3-sent-hl ${roleCls}`,
+                    'data-testid': 'v3-sent-hl',
+                    dataset: { role: layerSeg.role },
+                    title: ks.note || KEY_SENTENCE_ROLES[layerSeg.role]?.label || '',
+                    onClick: openSentencePop,
+                  },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: `v3-sent-badge ${roleCls}`,
+                      'data-testid': 'v3-sent-badge',
+                      title: `${KEY_SENTENCE_ROLES[layerSeg.role]?.label || '论点句'}${ks.note ? `：${ks.note}` : ''}`,
+                      onClick: openSentencePop,
+                    },
+                    badgeLabel
+                  ),
+                  ...renderInlineTokens(layerSeg.children || [], bKey, blk)
+                ),
+              ];
+            })
+          ),
+          hasTrans && transOpen
+            ? h(
+                'div',
+                { className: 'v3-trans-box', 'data-testid': 'v3-trans-box' },
+                h('span', { className: 'v3-trans-tag' }, '白话译文'),
+                h('span', null, blk.translation)
+              )
+            : null,
+          showSlicePop ? buildSlicePopover(activePopover) : null,
+          activeSentencePop ? buildSentencePopover(activeSentencePop) : null,
+          activeMarkerPop ? buildMarkerPopover(activeMarkerPop) : null
+        );
+      });
+
+      bodyView = h('div', { className: 'v3-slice-list', 'data-testid': 'v3-prose-pane' }, ...sliceCards);
+    } else if (unit.layout === 'graph') {
+      // ---------- 视图 B1：结构网图（graph） ----------
       const graphData = buildV3GraphData(unit);
       const graphHtml = graphData
         ? renderClassicalKnowledgeGraphHtml(graphData, unit.argType || graphData.layout || 'total_parallel')
@@ -761,7 +871,8 @@ export function renderClassicalV3DetailBody({
             const targetBlk = blocks.find((b) => b.id === blkId);
             if (targetBlk) {
               const bKey = `${matId}:${targetBlk.id}`;
-              activePopover = { kind: 'slice', anchorKey: bKey, matId, block: targetBlk };
+              const isSame = activePopover?.kind === 'slice' && activePopover.anchorKey === bKey;
+              activePopover = isSame ? null : { kind: 'slice', anchorKey: bKey, matId, block: targetBlk };
               draw();
             }
             return;
@@ -772,11 +883,11 @@ export function renderClassicalV3DetailBody({
           const matchedBlk = blocks.find((b) => b.id === bId)
             || blocks.find((b) => b.paraIdx + 1 === Number(nodeEl.dataset.paraIndex));
           if (matchedBlk) {
-            focusBlock(matId, matchedBlk.id, { scrollTarget: 'left' });
+            focusBlock(matId, matchedBlk.id);
           }
         },
       });
-      // 为网图节点挂载 data-v3-block-key 与 ☆/★ 按钮
+      // 为网图节点挂载 data-v3-block-key 与 ☆/★ 按钮（与原文切片不熟标记双向同步）
       graphHost.querySelectorAll?.('[data-testid="cn-graph-node"]').forEach((ndEl) => {
         const bId = ndEl.dataset.nodeId;
         const matchedBlk = blocks.find((b) => b.id === bId)
@@ -800,14 +911,21 @@ export function renderClassicalV3DetailBody({
         );
         ndEl.appendChild(starSpan);
       });
-      flowBody = graphHost;
+      const activeGraphPop = activePopover?.kind === 'slice' && activePopover.matId === matId ? activePopover : null;
+      bodyView = h(
+        'div',
+        { className: 'v3-diagram-pane', 'data-testid': 'v3-flow-pane' },
+        graphHost,
+        activeGraphPop ? h('div', { className: 'v3-graph-pop-slot' }, buildSlicePopover(activeGraphPop)) : null
+      );
     } else {
-      // layout === 'chain'（默认优先：简洁纵向链路）
+      // ---------- 视图 B2：简洁纵向链路（chain） ----------
       const chainItems = [];
       blocks.forEach((blk, idx) => {
         const bKey = `${matId}:${blk.id}`;
         const isStarred = Boolean(findByTarget(`slice:${passageId}:${matId}:${blk.id}`));
         const toneCls = stageToneClass(blk.stage);
+        const showNodePop = activePopover?.kind === 'slice' && activePopover.anchorKey === bKey;
 
         chainItems.push(
           h(
@@ -816,7 +934,7 @@ export function renderClassicalV3DetailBody({
               className: `v3-chain-node ${toneCls}${activeBlockKey === bKey ? ' is-active' : ''}`,
               'data-testid': 'v3-chain-node',
               dataset: { v3BlockKey: bKey, matId, blockId: blk.id },
-              onClick: () => focusBlock(matId, blk.id, { scrollTarget: 'left' }),
+              onClick: () => focusBlock(matId, blk.id),
             },
             h(
               'div',
@@ -836,7 +954,7 @@ export function renderClassicalV3DetailBody({
                   'aria-label': isStarred ? '已标不熟，点击编辑' : '标记此节点不熟',
                   onClick: (e) => {
                     e.stopPropagation();
-                    activePopover = { kind: 'slice', anchorKey: bKey, matId, block: blk };
+                    activePopover = showNodePop ? null : { kind: 'slice', anchorKey: bKey, matId, block: blk };
                     draw();
                   },
                 },
@@ -857,14 +975,16 @@ export function renderClassicalV3DetailBody({
                   {
                     type: 'button',
                     className: 'v3-crossref-badge is-inline',
+                    'data-testid': 'v3-crossref-badge',
                     onClick: (e) => {
                       e.stopPropagation();
-                      focusBlock(blk.crossRef.targetMaterialId, blk.crossRef.targetBlockId, { scrollTarget: 'both' });
+                      focusBlock(blk.crossRef.targetMaterialId, blk.crossRef.targetBlockId);
                     },
                   },
                   `↳ ${blk.crossRef.label}`
                 )
-              : null
+              : null,
+            showNodePop ? buildSlicePopover(activePopover) : null
           )
         );
 
@@ -883,37 +1003,24 @@ export function renderClassicalV3DetailBody({
         }
       });
 
-      flowBody = h('div', { className: 'v3-chain-list', 'data-testid': 'v3-chain-view' }, ...chainItems);
+      bodyView = h(
+        'div',
+        { className: 'v3-diagram-pane', 'data-testid': 'v3-flow-pane' },
+        h('div', { className: 'v3-chain-list', 'data-testid': 'v3-chain-view' }, ...chainItems)
+      );
     }
 
-    const layoutTag = unit.layout === 'graph' ? '结构网图' : '简洁链路';
-    const argLabel = unit.argType ? ARG_TYPE_LABELS[unit.argType] : '';
-    const rightPane = h(
-      'section',
-      { className: 'cn-kg-pane v3-flow-pane', 'data-testid': 'v3-flow-pane' },
-      h(
-        'header',
-        { className: 'cn-kg-pane-head' },
-        h(
-          'div',
-          { className: 'row', style: { gap: '6px', alignItems: 'center', flexWrap: 'wrap' } },
-          h('h2', { className: 'cn-kg-pane-title' }, unit.layout === 'graph' ? '结构网图' : '行文脉络链'),
-          h('span', { className: 'cn-kg-struct-pill' }, argLabel || `${GENRE_LABELS[unit.genre] || '文言'} · ${layoutTag}`)
-        ),
-        h('span', { className: 'muted', style: { fontSize: '12px' } }, '点击节点与左侧切片联动')
-      ),
-      memorialBar,
-      flowBody,
-      unit.examTip
-        ? h('div', { className: 'v3-exam-tip', 'data-testid': 'v3-exam-tip' }, h('strong', null, '答题抓手：'), unit.examTip)
-        : null
-    );
-
     return h(
-      'div',
-      { className: `cn-kg-split v3-split${compact ? ' is-compact' : ''}`, 'data-testid': 'cn-kg-split' },
-      leftPane,
-      rightPane
+      'section',
+      {
+        className: `cn-kg-pane v3-unit-card${isMulti ? ' is-multi-unit' : ''}`,
+        'data-testid': 'v3-unit-card',
+        dataset: { matId, viewMode: curMode },
+      },
+      cardHeader,
+      memorialBar,
+      bodyView,
+      examTipEl
     );
   }
 
@@ -927,7 +1034,8 @@ export function renderClassicalV3DetailBody({
       const isOvStarred = Boolean(findByTarget(ovTargetKey));
       const showOvPop = activePopover?.kind === 'multi';
 
-      // 顶部「双/多文本关系一句话卡」
+      // 顶部「双/多文本关系一句话卡」（comboType 为泛称「其他多材」时省略不渲染）
+      const showComboBadge = Boolean(ov.comboType && ov.comboType !== '其他多材');
       const overviewCard = h(
         'section',
         { className: 'v3-multi-overview', 'data-testid': 'v3-multi-overview' },
@@ -937,7 +1045,7 @@ export function renderClassicalV3DetailBody({
           h(
             'div',
             { className: 'v3-multi-ov-badges' },
-            h('span', { className: 'v3-combo-badge', 'data-testid': 'v3-combo-badge' }, ov.comboType || '其他多材'),
+            showComboBadge ? h('span', { className: 'v3-combo-badge', 'data-testid': 'v3-combo-badge' }, ov.comboType) : null,
             h('span', { className: `v3-rel-badge ${relevanceBadgeClass(ov.relevance)}`, 'data-testid': 'v3-rel-badge' }, ov.relevance || '局部呼应')
           ),
           h(
@@ -988,8 +1096,12 @@ export function renderClassicalV3DetailBody({
           role: 'tablist',
           'data-testid': 'v3-multi-tabs',
         },
-        ...mats.map((m, idx) =>
-          h(
+        ...mats.map((m, idx) => {
+          const defPrefix = `材料${['一', '二', '三', '四'][idx] || (idx + 1)}`;
+          const cLbl = formatMaterialLabel(m.label || defPrefix, defPrefix);
+          const cTit = stripAuthorAndEra(m.title || '');
+          const tabTitle = cTit && !cLbl.includes(cTit) ? `${cLbl} · ${cTit}` : cLbl;
+          return h(
             'button',
             {
               type: 'button',
@@ -1001,10 +1113,10 @@ export function renderClassicalV3DetailBody({
                 draw();
               },
             },
-            `${m.label || `材料${idx + 1}`}${m.title ? ` · ${m.title}` : ''}`,
+            tabTitle,
             h('span', { className: 'v3-multi-tab-genre' }, GENRE_LABELS[m.genre] || '')
-          )
-        )
+          );
+        })
       );
 
       const multiGrid = h(
@@ -1015,39 +1127,30 @@ export function renderClassicalV3DetailBody({
         },
         ...mats.map((m, idx) =>
           h(
-            'section',
+            'div',
             {
               className: `v3-multi-col${idx === activeMultiTabIdx ? ' is-tab-active' : ''}`,
               'data-testid': 'v3-multi-col',
               dataset: { matId: m.id, matIdx: String(idx) },
             },
-            h(
-              'header',
-              { className: 'v3-multi-col-head' },
-              h('strong', { className: 'v3-multi-col-label' }, `${m.label || `材料${idx + 1}`}${m.title ? ` · ${m.title}` : ''}`),
-              h(
-                'div',
-                { className: 'row', style: { gap: '6px' } },
-                h('span', { className: 'qc-meta-pill is-green' }, GENRE_LABELS[m.genre] || '文言'),
-                h('span', { className: 'qc-meta-pill' }, m.layout === 'graph' ? '网图' : '链路')
-              )
-            ),
-            buildUnitWorkspace(m, { compact: !forceTabs })
+            buildUnitCard(m, { isMulti: true, matIdx: idx })
           )
         )
       );
 
       container.appendChild(overviewCard);
-      container.appendChild(buildFilterToolbar());
+      const multiToolbar = buildFilterToolbar();
+      if (multiToolbar) container.appendChild(multiToolbar);
       container.appendChild(tabBar);
       container.appendChild(multiGrid);
       syncActiveBlockDom();
       return;
     }
 
-    // 单篇 V3
-    container.appendChild(buildFilterToolbar());
-    container.appendChild(buildUnitWorkspace(analysisV3));
+    // 单篇 V3：单卡片内 [ 原文 | 链路/网图 ] 原地切换
+    const singleToolbar = buildFilterToolbar();
+    if (singleToolbar) container.appendChild(singleToolbar);
+    container.appendChild(buildUnitCard(analysisV3, { isMulti: false, matIdx: 0 }));
     syncActiveBlockDom();
   }
 
@@ -1075,7 +1178,7 @@ export function renderClassicalBookmarksView({
     if (matched) {
       return formatClassicalDisplayTitle(matched, item.passageTitle || '');
     }
-    return String(item?.passageTitle || '').trim();
+    return stripAuthorAndEra(item?.passageTitle || '');
   };
 
   const formatSourceCitation = (title) => {

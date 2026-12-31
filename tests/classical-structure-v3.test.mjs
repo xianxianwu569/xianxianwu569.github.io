@@ -84,7 +84,14 @@ class FakeElement {
       this.dataset[camel] = String(v);
     }
   }
-  getAttribute(k) { return this.attributes.get(k) ?? null; }
+  getAttribute(k) {
+    if (this.attributes.has(k)) return this.attributes.get(k);
+    if (k.startsWith('data-')) {
+      const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+      if (this.dataset[camel] !== undefined) return String(this.dataset[camel]);
+    }
+    return null;
+  }
   addEventListener(type, fn) {
     if (!this.listeners.has(type)) this.listeners.set(type, []);
     this.listeners.get(type).push(fn);
@@ -327,7 +334,7 @@ await test('formatClassicalDisplayTitle：双材料拼接、去前缀、旧记�
   });
   assert.equal(alreadyJoined, '《史记·李将军列传》与《读通鉴论》合评');
 
-  // 4) 两材料清洗后同名时绝不写成 A ＋ A
+  // 4) 两材料清洗后同名时绝不写成 A ＋ A，也不追加「（双材料）/（多材料）」后缀
   const sameSource = V3.formatClassicalDisplayTitle({
     genre: 'multi',
     title: '《资治通鉴》',
@@ -336,8 +343,8 @@ await test('formatClassicalDisplayTitle：双材料拼接、去前缀、旧记�
       { id: 'm2', label: '材料二 · 《资治通鉴》' },
     ],
   });
-  assert.equal(sameSource, '《资治通鉴》（双材料）');
-  assert.equal(sameSource.includes(' ＋ '), false);
+  assert.equal(sameSource, '《资治通鉴》');
+  assert.equal(sameSource.includes(' ＋ ') || sameSource.includes('双材料') || sameSource.includes('多材料'), false);
 
   const sameSourceWithDistinction = V3.formatClassicalDisplayTitle({
     genre: 'multi',
@@ -369,16 +376,85 @@ await test('formatClassicalDisplayTitle：双材料拼接、去前缀、旧记�
   });
   assert.equal(single, '《左忠毅公逸事》');
 
-  // 7) normalizeClassicalAnalysis 对 multi 同步规范化顶层 title
+  // 7) normalizeClassicalAnalysis 对 multi 同步规范化顶层 title 与子材料 label
   const normMulti = V3.normalizeClassicalAnalysis({
     genre: 'multi',
-    title: '《史记·李将军列传》',
+    title: '[汉]司马迁《史记·李将军列传》',
     materials: [
-      { id: 'm1', label: '材料一 · 《史记·李将军列传》', genre: 'narrative', blocks: [] },
-      { id: 'm2', label: '材料二 · 《读通鉴论》', genre: 'history_argument', blocks: [] },
+      { id: 'm1', label: '材料一 · [汉]司马迁《史记·李将军列传》', genre: 'narrative', blocks: [] },
+      { id: 'm2', label: '材料二 · [唐]魏征《十渐不克终疏》', genre: 'memorial', blocks: [] },
     ],
   });
-  assert.equal(normMulti.title, '《史记·李将军列传》 ＋ 《读通鉴论》');
+  assert.equal(normMulti.title, '《史记·李将军列传》 ＋ 《十渐不克终疏》');
+  assert.equal(normMulti.materials[0].label, '材料一 · 《史记·李将军列传》');
+  assert.equal(normMulti.materials[1].label, '材料二 · 《十渐不克终疏》');
+});
+
+await test('stripAuthorAndEra：统一清洗作者姓名、朝代与年份（有/无书名号、节选保留、多材料逐段清洗）', () => {
+  // 1) 前置作者/朝代/括号/分隔符
+  assert.equal(V3.stripAuthorAndEra('[唐]魏征《十渐不克终疏》'), '《十渐不克终疏》');
+  assert.equal(V3.stripAuthorAndEra('（宋）司马光《资治通鉴》'), '《资治通鉴》');
+  assert.equal(V3.stripAuthorAndEra('唐·魏征《十渐不克终疏》'), '《十渐不克终疏》');
+  // 2) 后置作者/朝代注释 + 节选保留
+  assert.equal(V3.stripAuthorAndEra('《六国论》（宋·苏洵）'), '《六国论》');
+  assert.equal(V3.stripAuthorAndEra('《先主传》节选（陈寿）'), '《先主传》节选');
+  assert.equal(V3.stripAuthorAndEra('《先主传》（节选）（陈寿）'), '《先主传》（节选）');
+  assert.equal(V3.stripAuthorAndEra('《读通鉴论》——王夫之'), '《读通鉴论》');
+  // 3) 年份前缀
+  assert.equal(V3.stripAuthorAndEra('2024年《史记·李将军列传》'), '《史记·李将军列传》');
+  // 4) 已用 ＋ 拼接的多材料标题逐段清洗
+  assert.equal(
+    V3.stripAuthorAndEra('[汉]司马迁《史记·廉颇蔺相如列传》 ＋ （宋）王安石《读孟尝君传》'),
+    '《史记·廉颇蔺相如列传》 ＋ 《读孟尝君传》'
+  );
+  // 5) 无书名号兜底清洗
+  assert.equal(V3.stripAuthorAndEra('（清）王夫之·读通鉴论'), '读通鉴论');
+  assert.equal(V3.stripAuthorAndEra('先主传节选（陈寿）'), '先主传节选');
+  assert.equal(V3.stripAuthorAndEra('2024年 读通鉴论——王夫之'), '读通鉴论');
+  // 6) formatClassicalDisplayTitle 对含作者/年代的已入库单篇与多材料自动清洗
+  assert.equal(
+    V3.formatClassicalDisplayTitle({ title: '[唐]魏征《十渐不克终疏》', analysisV3: { genre: 'memorial', blocks: [] } }),
+    '《十渐不克终疏》'
+  );
+  assert.equal(
+    V3.formatClassicalDisplayTitle({
+      title: '[汉]司马迁《史记·廉颇蔺相如列传》',
+      analysisV3: {
+        genre: 'multi',
+        materials: [
+          { id: 'm1', label: '材料一 · [汉]司马迁《史记·廉颇蔺相如列传》' },
+          { id: 'm2', label: '材料二 · （宋）王安石《读孟尝君传》' },
+        ],
+      },
+    }),
+    '《史记·廉颇蔺相如列传》 ＋ 《读孟尝君传》'
+  );
+});
+
+await test('repairBlockBoundaryPunctuation：修复块首孤立闭合标点（”/’/』/」/）/》），前块已闭合则不误移', () => {
+  const norm = V3.normalizeClassicalAnalysis({
+    genre: 'narrative',
+    layout: 'chain',
+    blocks: [
+      { id: 'b1', text: '先主曰：“夫济大事必以人为本，今人归吾，吾何忍弃去！' },
+      { id: 'b2', text: '”  遂携民渡江，众十余万。' },
+      { id: 'b3', text: '（详见《三国志·先主传' },
+      { id: 'b4', text: '》） 后人叹服。' },
+    ],
+    edges: [],
+  });
+  assert.equal(norm.blocks[0].text, '先主曰：“夫济大事必以人为本，今人归吾，吾何忍弃去！”');
+  assert.equal(norm.blocks[1].text, '遂携民渡江，众十余万。');
+  assert.equal(norm.blocks[2].text, '（详见《三国志·先主传》）');
+  assert.equal(norm.blocks[3].text, '后人叹服。');
+
+  // 前一块引号已完整闭合时，不应误移后块字符
+  const balanced = V3.repairBlockBoundaryPunctuation([
+    { id: 'x1', text: '子曰：“学而时习之。”' },
+    { id: 'x2', text: '”残余符不误移' },
+  ]);
+  assert.equal(balanced[0].text, '子曰：“学而时习之。”');
+  assert.equal(balanced[1].text, '”残余符不误移');
 });
 
 console.log('\n[3/6] buildAnnotatedSegments：句内 context 精准锚点定位 + △ 句缝插入');
@@ -522,10 +598,164 @@ await test('keySentences 标准化 + 两层嵌套切分：主论/分论整句定
   assert.equal(shortSub.length, 1);
   assert.equal(shortSub[0].role, 'sub_thesis');
 
-  const longText = '或曰：六国互丧，率赂秦耶？曰：不赂者以赂者丧。盖失强援，不能独完。故曰：弊在赂秦也。昔者齐人与嬴而不助五国，五国既丧，齐亦不免矣。';
-  assert.ok(longText.length > 45);
+  const longText = '或曰：六国互丧，率赂秦耶？曰：不赂者以赂者丧。盖失强援，不能独完。故曰：弊在赂秦也。昔者齐人与嬴而不助五国，五国既丧，齐亦不免矣。燕赵之君，始有远略，能守其土，义不赂秦。';
+  assert.ok(longText.length > 70);
   const longFallback = V3.resolveEffectiveKeySentences({ id: 'l1', stage: '分论点', text: longText, keySentences: [] });
-  assert.equal(longFallback.length, 0, '超长段落(>45字)无 keySentences 时不得触发整段兜底涂色');
+  assert.equal(longFallback.length, 0, '超长段落(>70字)无 keySentences 时不得触发整段兜底涂色');
+
+  // 5) 扩充兜底：归结主旨 → main_thesis，立论阐发 → sub_thesis（≤70字）
+  const concludeFb = V3.resolveEffectiveKeySentences({
+    id: 'c1',
+    stage: '归结主旨',
+    text: '夫行有素履，事有成迹，所毁之人，未必可信于所举；积年之行，不应顿失于一朝。',
+    keySentences: [],
+  });
+  assert.equal(concludeFb.length, 1);
+  assert.equal(concludeFb[0].role, 'main_thesis');
+
+  const argueFb = V3.resolveEffectiveKeySentences({
+    id: 'a1',
+    stage: '立论阐发',
+    text: '是以圣王察言观行，必参验于素日，不以一朝毁誉定是非也。',
+    keySentences: [],
+  });
+  assert.equal(argueFb.length, 1);
+  assert.equal(argueFb[0].role, 'sub_thesis');
+});
+
+await test('回归用例（夫行有素履… / 归结主旨）：①空 keySentences 兜底 ②句中标点差异容错定位，且均保留内层「夫」词级高亮；关闭 thesis_tone 两者同消失', () => {
+  const realText = '夫行有素履，事有成迹，所毁之人，未必可信于所举；积年之行，不应顿失于一朝。';
+  const markers = [{ id: 'mk_fu', category: 'thesis_tone', term: '夫', context: '夫行有素履', note: '发语词引出核心论断' }];
+
+  // ① keySentences 为空 → 按 stage='归结主旨' 兜底为 main_thesis
+  const fromFallback = V3.buildLayeredAnnotatedSegments(realText, [], markers, {
+    showThesisSentences: true,
+    activeCategories: new Set(['thesis_tone']),
+    stage: '归结主旨',
+  });
+  assert.equal(fromFallback.length, 1);
+  assert.equal(fromFallback[0].type, 'sentence_highlight');
+  assert.equal(fromFallback[0].role, 'main_thesis');
+  assert.equal(fromFallback[0].text, realText);
+  assert.ok(
+    fromFallback[0].children.some((c) => c.type === 'marker' && c.text === '夫' && c.marker.category === 'thesis_tone'),
+    '兜底整句高亮内部必须保留「夫」的 thesis_tone 词级高亮'
+  );
+
+  // ② keySentences 带不同句中标点（把「；」换成「，」）→ 忽略标点容错定位仍精确命中整句
+  const punctDiffKs = [{
+    id: 'ks_1',
+    role: 'main_thesis',
+    quote: '夫行有素履，事有成迹，所毁之人，未必可信于所举，积年之行，不应顿失于一朝。',
+    note: '归结全段核心论断',
+  }];
+  const fromPunctTolerant = V3.buildLayeredAnnotatedSegments(realText, punctDiffKs, markers, {
+    showThesisSentences: true,
+    activeCategories: new Set(['thesis_tone']),
+  });
+  assert.equal(fromPunctTolerant.length, 1);
+  assert.equal(fromPunctTolerant[0].type, 'sentence_highlight');
+  assert.equal(fromPunctTolerant[0].role, 'main_thesis');
+  assert.equal(fromPunctTolerant[0].text, realText);
+  assert.ok(
+    fromPunctTolerant[0].children.some((c) => c.type === 'marker' && c.text === '夫' && c.marker.category === 'thesis_tone'),
+    '标点容错整句高亮内部必须保留「夫」的 thesis_tone 词级高亮'
+  );
+
+  // ③ 关闭 thesis_tone 后，整句高亮与「夫」词级高亮同时消失
+  const bothOff = V3.buildLayeredAnnotatedSegments(realText, punctDiffKs, markers, {
+    showThesisSentences: false,
+    activeCategories: new Set(),
+  });
+  assert.equal(bothOff.length, 1);
+  assert.equal(bothOff[0].type, 'plain');
+  assert.equal(bothOff[0].children.some((c) => c.type === 'marker'), false, '关闭 thesis_tone 后词级高亮应消失');
+});
+
+await test('getAvailableMarkerCategories：按文章实际内容动态显隐（纯史传省略由景入议、仅 keySentences 保留论点/语气、多材料汇总、全空返回[]）', () => {
+  // 1) 纯史传：仅含 time_office 与 transition，应省略 scene_to_arg / thesis_tone / implicit_break
+  const narrativeOnly = V3.normalizeClassicalAnalysis({
+    genre: 'narrative',
+    layout: 'chain',
+    blocks: [
+      {
+        id: 'b1',
+        stage: '背景起因',
+        text: '初，公拜太守，遂理政事。',
+        markers: [
+          { category: 'time_office', term: '初', context: '初，公拜太守', note: '时间起点' },
+          { category: 'transition', term: '遂', context: '遂理政事', note: '顺承' },
+          { category: 'scene_to_arg', term: '不存在词', context: '不存在上下文', note: '未命中正文不应计入' },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(V3.getAvailableMarkerCategories(narrativeOnly), ['time_office', 'transition']);
+
+  // 2) 仅含可定位的 keySentences（无任何 thesis_tone 词级标记）→ 保留 thesis_tone
+  const keySentenceOnly = V3.normalizeClassicalAnalysis({
+    genre: 'political_argument',
+    layout: 'chain',
+    blocks: [
+      {
+        id: 'b1',
+        stage: '总论点',
+        text: '六国破灭，非兵不利，战不善，弊在赂秦。',
+        keySentences: [{ role: 'main_thesis', quote: '六国破灭，非兵不利，战不善，弊在赂秦。', note: '总起' }],
+        markers: [],
+      },
+    ],
+  });
+  assert.deepEqual(V3.getAvailableMarkerCategories(keySentenceOnly), ['thesis_tone']);
+
+  // 3) 多材料跨材料汇总可用类别，按固定顺序输出
+  const multi = V3.normalizeClassicalAnalysis({
+    genre: 'multi',
+    materials: [
+      {
+        id: 'm1',
+        label: '材料一 · 《史记》',
+        genre: 'narrative',
+        blocks: [
+          {
+            id: 'b1',
+            text: '既而大败敌军。',
+            markers: [{ category: 'time_office', term: '既而', context: '既而大败', note: '时间推进' }],
+          },
+        ],
+      },
+      {
+        id: 'm2',
+        label: '材料二 · 《游记》',
+        genre: 'essay',
+        blocks: [
+          {
+            id: 'b1',
+            text: '嗟夫！山川易改，仁心难移。',
+            markers: [
+              { category: 'scene_to_arg', term: '嗟夫', context: '嗟夫！山川', note: '由景入议' },
+              { category: 'implicit_break', afterText: '山川易改，', impliedWord: '然而', logicType: '隐含转折', reason: '对比' },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(V3.getAvailableMarkerCategories(multi), ['time_office', 'scene_to_arg', 'implicit_break']);
+
+  // 4) 无任何可匹配标志词/论点句/△ 时返回空数组
+  const emptyAnnotated = V3.normalizeClassicalAnalysis({
+    genre: 'narrative',
+    blocks: [
+      {
+        id: 'b1',
+        stage: '细节补充',
+        text: '甲午，师克之。',
+        markers: [{ category: 'transition', term: '然而', context: '然而无此句', note: '不匹配' }],
+      },
+    ],
+  });
+  assert.deepEqual(V3.getAvailableMarkerCategories(emptyAnnotated), []);
 });
 
 console.log('\n[4/6] 3 类细粒度不熟标记聚合、持久化与 Markdown 导出');
@@ -588,7 +818,9 @@ await test('V3 Prompt + 免 API 合并壳子 {"structure": V3, "vocab": ...} 自
   assert.ok(prompt.includes('genre="multi"') || prompt.includes('genre: "multi"'));
   assert.ok(prompt.includes('implicit_break') && prompt.includes('memorialContext') && prompt.includes('crossRef'));
   assert.ok(prompt.includes('keySentences') && prompt.includes('main_thesis') && prompt.includes('sub_thesis'), 'Prompt 应包含中心论点/分论点 keySentences 摘录要求');
+  assert.ok(prompt.includes('夫济大事必以人为本'), 'Prompt 应涵盖史传人物对话中的核心主张句');
   assert.ok(prompt.includes('严禁只写材料一的篇名') && prompt.includes(' ＋ '), 'Prompt 应要求多材料顶层 title 用 ＋ 拼接全部篇名');
+  assert.ok(prompt.includes('严禁包含作者姓名、朝代或年份'), 'Prompt 应严禁标题包含作者姓名、朝代或年份');
 
   const v3Struct = {
     title: '《廉颇蔺相如列传·选》',
@@ -651,30 +883,119 @@ await test('精读台视图渲染：V3 单篇 chain + V3 多材料 + 不熟标�
       },
     ],
     edges: [{ from: 'b1', to: 'b2', relation: '顺承推进' }],
+    examTip: '紧扣以木喻国、居安思危主线',
   });
+  memStorage.clear();
   const savedMem = await CL.saveClassicalPassage({ title: '《谏太宗十思疏》', analysisV3: memorialV3, points: [] }, { rawText: '臣闻求木之长者。' });
   const hostMem = new FakeElement('div');
   const cleanupMem = await renderChineseStudyRoomView(hostMem, { id: savedMem.id });
   const htmlMem = hostMem.toHtml();
   assert.ok(htmlMem.includes('v3-toolbar'), '应渲染 V3 顶部过滤工具栏');
-  assert.ok(htmlMem.includes('v3-toggle-thesis-sentences') && htmlMem.includes('论点句'), '顶部过滤条最左侧应含「论点句」开关');
-  assert.ok(htmlMem.includes('v3-sent-hl is-main-thesis') && htmlMem.includes('主论'), '应渲染中心论点整句高亮与主论徽章');
+  assert.equal(htmlMem.includes('v3-toggle-thesis-sentences'), false, '应移除独立的「论点句」开关胶囊，并入「论点/语气」');
+  assert.ok(htmlMem.includes('v3-toggle-all-markers') && htmlMem.includes('全部隐藏'), '顶部过滤条旁应含一键「全部隐藏」按钮');
+  assert.ok(htmlMem.includes('v3-sent-hl is-main-thesis') && htmlMem.includes('主论'), '开启「论点/语气」时应渲染中心论点整句高亮与主论徽章');
   assert.ok(htmlMem.includes('v3-sent-hl is-sub-thesis') && htmlMem.includes('分论'), '短分论点块应兜底渲染分论整句高亮与分论徽章');
-  for (const k of ['time_office', 'thesis_tone', 'transition', 'scene_to_arg', 'implicit_break']) {
-    assert.ok(htmlMem.includes(`v3-mk-filter-${k}`), `缺少过滤胶囊 ${k}`);
+  // 本篇仅含 thesis_tone 与 implicit_break：应只渲染这 2 个胶囊，省略不存在的 3 类
+  assert.ok(htmlMem.includes('v3-mk-filter-thesis_tone') && htmlMem.includes('v3-mk-filter-implicit_break'), '存在的类别胶囊必须渲染');
+  for (const absent of ['time_office', 'transition', 'scene_to_arg']) {
+    assert.equal(htmlMem.includes(`v3-mk-filter-${absent}`), false, `本篇不含 ${absent}，应省略该过滤胶囊`);
   }
-  assert.ok(htmlMem.includes('展开全部译文'), '应含展开全部译文开关');
+  assert.ok(htmlMem.includes('展开全部译文'), '有译文时应含展开全部译文开关');
   assert.ok(htmlMem.includes('看译文 ▾') && !htmlMem.includes('v3-trans-box'), '译文默认应折叠');
   assert.ok(htmlMem.includes('v3-implicit-break') && htmlMem.includes('v3-mk-span'), '论点句内部嵌套的标志词与 △ 应完整渲染');
-  // 点击关闭「论点句」开关后仅隐藏整句高亮，词级标志词与 △ 保持可见
-  const thesisBtn = hostMem.querySelector('[data-testid="v3-toggle-thesis-sentences"]');
-  thesisBtn.click();
-  const htmlMemNoThesis = hostMem.toHtml();
-  assert.equal(htmlMemNoThesis.includes('v3-sent-hl'), false, '关闭论点句后不应再显示整句高亮');
-  assert.ok(htmlMemNoThesis.includes('v3-implicit-break') && htmlMemNoThesis.includes('v3-mk-span'), '关闭论点句后词级标志词与 △ 仍应保留');
-  assert.ok(htmlMem.includes('v3-memorial-bar') && htmlMem.includes('唐太宗'), '奏疏应显示进谏对象与策略条');
-  assert.ok(htmlMem.includes('v3-chain-view') && !htmlMem.includes('v3-graph-view'), 'chain 布局应渲染纵向链路');
+  // 默认初始为「原文」视图：只渲染原文切片，绝不同时铺开链路/网图；顶部保留体裁静态徽章 + [ 原文 | 链路 ] 切换器
+  assert.ok(htmlMem.includes('v3-view-seg') && htmlMem.includes('v3-genre-badge'), '卡片头部应含体裁静态徽章与两段式切换器');
+  assert.ok(htmlMem.includes('v3-prose-pane') && !htmlMem.includes('v3-chain-view') && !htmlMem.includes('v3-graph-view'), '默认仅渲染原文视图，严禁上下同时铺开');
+  assert.ok(htmlMem.includes('v3-memorial-bar') && htmlMem.includes('唐太宗'), '原文态奏疏语境条应常驻显示');
+  assert.ok(htmlMem.includes('v3-exam-tip') && htmlMem.includes('紧扣以木喻国'), '原文态底部 examTip 应常驻显示');
+
+  // 展开第一块单块译文，随后切换到「链路」视图再切回，译文展开态与过滤胶囊状态均应保留
+  hostMem.querySelector('[data-testid="v3-trans-toggle"]').click();
+  assert.ok(hostMem.toHtml().includes('v3-trans-box'), '单块译文应展开');
+
+  // 点击关闭「论点/语气」：同时隐藏整句高亮与 thesis_tone 词级高亮，保留 △ 隐性断点
+  const thesisToneBtn = hostMem.querySelector('[data-testid="v3-mk-filter-thesis_tone"]');
+  thesisToneBtn.click();
+  const htmlMemNoThesisTone = hostMem.toHtml();
+  assert.equal(htmlMemNoThesisTone.includes('v3-sent-hl'), false, '关闭「论点/语气」后不应再显示论点整句高亮');
+  assert.equal(htmlMemNoThesisTone.includes('data-category="thesis_tone"'), false, '关闭「论点/语气」后不应再显示 thesis_tone 词级高亮');
+  assert.ok(htmlMemNoThesisTone.includes('v3-implicit-break'), '关闭「论点/语气」后 △ 隐性断点仍应保留');
+
+  // 一键「全部隐藏」→ 纯净原文视图，按钮变为「恢复标注」；再点「恢复标注」→ 精确恢复上次勾选集合
+  hostMem.querySelector('[data-testid="v3-toggle-all-markers"]').click();
+  const htmlAllHidden = hostMem.toHtml();
+  assert.equal(htmlAllHidden.includes('v3-sent-hl'), false, '全部隐藏后不应显示整句高亮');
+  assert.equal(htmlAllHidden.includes('v3-mk-span'), false, '全部隐藏后不应显示标志词');
+  assert.equal(htmlAllHidden.includes('v3-implicit-break'), false, '全部隐藏后不应显示 △ 断点');
+  assert.ok(htmlAllHidden.includes('恢复标注'), '全部隐藏后按钮文案应切为「恢复标注」');
+
+  hostMem.querySelector('[data-testid="v3-toggle-all-markers"]').click();
+  const htmlRestored = hostMem.toHtml();
+  assert.ok(htmlRestored.includes('全部隐藏'), '恢复标注后按钮文案应切回「全部隐藏」');
+  assert.ok(htmlRestored.includes('v3-implicit-break'), '恢复标注后 △ 断点应恢复显示');
+  assert.equal(htmlRestored.includes('v3-sent-hl'), false, '恢复标注应精确还原关闭前的勾选态（论点/语气仍保持关闭）');
+
+  // 切换到「链路」视图：原地替换为链路视图，奏疏语境条与 examTip 不丢失，且可在节点标不熟并同步回原文
+  hostMem.querySelector('[data-testid="v3-view-tab-diagram"]').click();
+  const htmlMemDiagram = hostMem.toHtml();
+  assert.ok(htmlMemDiagram.includes('v3-chain-view') && !htmlMemDiagram.includes('v3-prose-pane'), '切到链路后应仅显示链路视图');
+  assert.ok(htmlMemDiagram.includes('v3-memorial-bar') && htmlMemDiagram.includes('v3-exam-tip'), '切到链路后奏疏语境条与 examTip 应保留');
+  hostMem.querySelector('[data-testid="v3-chain-star"]').click();
+  assert.ok(hostMem.toHtml().includes('v3-slice-popover'), '链路节点点击 ☆ 应弹出标不熟气泡');
+  hostMem.querySelector('[data-testid="v3-pop-save-bm"]').click();
+  assert.ok(hostMem.toHtml().includes('v3-star-btn is-starred'), '链路节点保存后应变为 ★');
+
+  // 切回「原文」视图：保留此前展开的单块译文、标志词过滤态与刚标好的 ★ 不熟状态
+  hostMem.querySelector('[data-testid="v3-view-tab-text"]').click();
+  const htmlBackToText = hostMem.toHtml();
+  assert.ok(htmlBackToText.includes('v3-prose-pane') && !htmlBackToText.includes('v3-chain-view'), '切回原文后仅显示原文视图');
+  assert.ok(htmlBackToText.includes('v3-trans-box'), '切回原文后单块译文展开态应保留');
+  assert.ok(htmlBackToText.includes('v3-star-btn is-starred'), '链路节点标的 ★ 应双向同步至原文切片');
+  assert.equal(htmlBackToText.includes('v3-sent-hl'), false, '切回原文后此前关闭的论点/语气过滤态应保留');
   cleanupMem?.();
+
+  // 1a-graph) layout === 'graph' 的单篇：切换器显示 [ 原文 | 网图 ]，切入后渲染网图
+  const graphV3 = V3.normalizeClassicalAnalysis({
+    title: '《并列分论示范》',
+    genre: 'political_argument',
+    argType: 'total_parallel',
+    layout: 'graph',
+    blocks: [
+      { id: 'b1', paraIdx: 0, title: '总论', stage: '总论点', summary: '总起', text: '六国破灭，弊在赂秦。' },
+      { id: 'b2', paraIdx: 1, title: '分论一', stage: '分论点', summary: '赂秦力亏', text: '赂秦而力亏。', branchGroup: 'A' },
+      { id: 'b3', paraIdx: 2, title: '分论二', stage: '分论点', summary: '不赂者丧', text: '不赂者以赂者丧。', branchGroup: 'B' },
+    ],
+    edges: [
+      { from: 'b1', to: 'b2', relation: '并列支撑' },
+      { from: 'b1', to: 'b3', relation: '并列支撑' },
+    ],
+  });
+  const savedGraph = await CL.saveClassicalPassage({ title: '《并列分论示范》', analysisV3: graphV3, points: [] }, { rawText: '六国破灭。' });
+  const hostGraph = new FakeElement('div');
+  const cleanupGraph = await renderChineseStudyRoomView(hostGraph, { id: savedGraph.id });
+  assert.ok(hostGraph.querySelector('[data-testid="v3-view-tab-diagram"]').toHtml().includes('网图'), 'graph 布局切换器右项应显示「网图」');
+  hostGraph.querySelector('[data-testid="v3-view-tab-diagram"]').click();
+  const htmlGraphMode = hostGraph.toHtml();
+  assert.ok(htmlGraphMode.includes('v3-graph-view') && !htmlGraphMode.includes('v3-prose-pane'), '点击网图后应原地切换为网图视图');
+  cleanupGraph?.();
+
+  // 1b) 无任何标注与译文的纯记事篇目：整组标注胶囊、「全部隐藏」与「展开全部译文」均隐藏，仅保留「★ 不熟汇总」
+  const plainV3 = V3.normalizeClassicalAnalysis({
+    title: '《纯记事简选》',
+    genre: 'narrative',
+    layout: 'chain',
+    blocks: [{ id: 'b1', paraIdx: 0, title: '1. 记事', stage: '背景起因', summary: '记事', text: '甲午，师克之。', translation: '', markers: [] }],
+    edges: [],
+  });
+  const savedPlain = await CL.saveClassicalPassage({ title: '《纯记事简选》', analysisV3: plainV3, points: [] }, { rawText: '甲午，师克之。' });
+  const hostPlain = new FakeElement('div');
+  const cleanupPlain = await renderChineseStudyRoomView(hostPlain, { id: savedPlain.id });
+  const htmlPlain = hostPlain.toHtml();
+  assert.equal(htmlPlain.includes('v3-marker-pills'), false, '无标注时应隐藏整组标志词胶囊');
+  assert.equal(htmlPlain.includes('v3-toggle-all-markers'), false, '无标注时应隐藏「全部隐藏」按钮');
+  assert.equal(htmlPlain.includes('v3-expand-all-trans'), false, '无译文时应隐藏「展开全部译文」开关');
+  assert.ok(htmlPlain.includes('v3-jump-bookmarks'), '无标注时右侧仍应保留「★ 不熟汇总」入口');
+  cleanupPlain?.();
 
   // 2) V3 多材料视图（顶部一句话卡 + crossRef + 已入库仅含材料一名时前端自动补全双材料标题）
   const multiV3 = V3.normalizeClassicalAnalysis({
@@ -698,15 +1019,47 @@ await test('精读台视图渲染：V3 单篇 chain + V3 多材料 + 不熟标�
   const cleanupMulti = await renderChineseStudyRoomView(hostMulti, { id: savedMulti.id });
   const htmlMulti = hostMulti.toHtml();
   assert.ok(htmlMulti.includes('《三国志·蜀书·先主传》 ＋ 《三国志·评曰》'), '精读页顶栏主标题应自动展示全部材料名');
+  assert.equal(htmlMulti.includes('>多材料<') || htmlMulti.includes('>双材料<'), false, '多材料精读页顶栏不应渲染泛称「多材料/双材料」小徽章');
   assert.ok(htmlMulti.includes('v3-multi-overview') && htmlMulti.includes('纪传+史论') && htmlMulti.includes('强挂钩'));
+  assert.ok(htmlMulti.includes('v3-genre-badge') && htmlMulti.includes('史传') && htmlMulti.includes('史论'), '各子材料卡片应保留各自具体体裁徽章');
   assert.ok(htmlMulti.includes('一记行事一评得失，互为表里。'));
   assert.ok(htmlMulti.includes('↳ 评材料一·事1'), '应渲染 crossRef 徽章');
+  // 多材料卡片独立维护视图状态：把 m1 切到「链路」，m2 保持「原文」，再从 m2 点 ↳ 呼应高亮 m1 的链路节点
+  const diagramBtns = hostMulti.querySelectorAll('[data-testid="v3-view-tab-diagram"]');
+  assert.equal(diagramBtns.length, 2, '双材料应各有独立的视图切换器');
+  diagramBtns[0].click(); // 切换 m1 为链路
+  const multiCards = hostMulti.querySelectorAll('[data-testid="v3-unit-card"]');
+  assert.equal(multiCards[0].dataset.viewMode, 'diagram', '材料一应切为链路视图');
+  assert.equal(multiCards[1].dataset.viewMode, 'text', '材料二应独立保持原文视图');
+  hostMulti.querySelector('[data-testid="v3-crossref-badge"]').click();
+  const m1ChainNode = multiCards[0].querySelector('[data-testid="v3-chain-node"]');
+  assert.ok(m1ChainNode && m1ChainNode.classList.contains('is-active'), '点击 ↳ 呼应时即使目标卡片处于链路视图也应高亮对应节点');
   cleanupMulti?.();
 
-  // 目录列表视图中也应显示完整双材料标题
+  // 2b) comboType 为泛称兜底值「其他多材」时，顶栏与总览卡均省略不渲染该徽章
+  const multiOtherV3 = V3.normalizeClassicalAnalysis({
+    genre: 'multi',
+    multiOverview: { comboType: '其他多材', relevance: '平行并置', summary: '两则平行并置。' },
+    materials: [
+      { id: 'm1', label: '材料一 · 《史记》', genre: 'narrative', blocks: [{ id: 'b1', text: '甲。' }] },
+      { id: 'm2', label: '材料二 · 《汉书》', genre: 'narrative', blocks: [{ id: 'b1', text: '乙。' }] },
+    ],
+  });
+  const savedMultiOther = await CL.saveClassicalPassage({ title: '《史记》 ＋ 《汉书》', analysisV3: multiOtherV3, points: [] }, { rawText: '甲' });
+  const hostMultiOther = new FakeElement('div');
+  const cleanupMultiOther = await renderChineseStudyRoomView(hostMultiOther, { id: savedMultiOther.id });
+  const htmlMultiOther = hostMultiOther.toHtml();
+  assert.equal(htmlMultiOther.includes('v3-combo-badge'), false, 'comboType 为「其他多材」时应省略总览卡组合徽章');
+  assert.equal(htmlMultiOther.includes('其他多材') || htmlMultiOther.includes('>多材料<'), false, '页面不应出现「其他多材」或「多材料」泛称徽章');
+  assert.ok(htmlMultiOther.includes('v3-rel-badge') && htmlMultiOther.includes('平行并置'), '关联度徽章应正常保留');
+  cleanupMultiOther?.();
+
+  // 目录列表视图中也应显示完整双材料标题，且不含「多材料 / 其他多材」泛称徽章
   const hostLib = new FakeElement('div');
   const cleanupLib = await renderChineseStudyRoomView(hostLib, { layer: 'classical' });
-  assert.ok(hostLib.toHtml().includes('《三国志·蜀书·先主传》 ＋ 《三国志·评曰》'), '篇目目录列表应展示完整双材料标题');
+  const htmlLib = hostLib.toHtml();
+  assert.ok(htmlLib.includes('《三国志·蜀书·先主传》 ＋ 《三国志·评曰》'), '篇目目录列表应展示完整双材料标题');
+  assert.equal(htmlLib.includes('多材料 ·') || htmlLib.includes('>多材料<') || htmlLib.includes('其他多材'), false, '目录列表不应显示泛称「多材料/其他多材」徽章');
   cleanupLib?.();
 
   // 3) 不熟标记汇总页（3 页签、遮挡结论、复制为 Markdown、严禁整篇“不熟篇目”，且自动补全多材料出处）
@@ -763,6 +1116,7 @@ await test('配色规范：V3 仅浅色语义变量、复用项目基础令牌�
     '--mk-teal-bg', '--mk-blue-bg', '--mk-green-bg', '--mk-purple-bg', '--mk-amber-bg',
     '--slice-sage', '--slice-amber', '--slice-terracotta', '--slice-slate', '--slice-lavender',
     '--thesis-main-bg', '--thesis-main-bd', '--thesis-sub-bg', '--thesis-sub-bd',
+    '--v3-seg-track-bg', '--v3-seg-active-bg',
     '--star-active-bg', '--rel-strong-bg', '--rel-mid-bg', '--rel-parallel-bg',
   ]) {
     assert.ok(v3Css.includes(tok), `缺少 V3 语义变量 ${tok}`);

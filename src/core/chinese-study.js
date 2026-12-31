@@ -4024,7 +4024,7 @@ export function buildClassicalStructurePrompt(passage = '', options = {}) {
     '【2. 切片、物理段号锁定与白话译文】',
     `- 原文共有 ${paraCountHint} 段，已用 \`[第1段]\`、\`[第2段]\`、\`[第3段]\`……显式标定，**绝对不可合并或改动段号**！每个切片的 \`paraIdx\`（0起）与网图节点段号必须如实对应实际段落，**严禁全部填 1**！`,
     '- 每个切片 `block` 含：`id`、`paraIdx`、`title`（含序号与短题）、`stage`（仅从封闭白名单选取，**严禁自造**）、`summary`（10字左右核心概括，禁止套话：' + CLASSICAL_CLICHE_BLACKLIST.join('、') + '）、`text`（原文片段，不可含 `[第X段]` 标记）、`translation`（对应简明白话译文，供前端按需折叠展开）、`traits`（仅史传填 1~2 个品质词，其余留空数组）、`branchGroup`（仅真分叉/并列/对立时填写分组名，否则留空字符串）、`crossRef`（仅多材料精准呼应时填写，否则置 null）、`keySentences`（可选数组：中心论点/分论点整句摘录）。',
-    '- **`keySentences` 中心论点与分论点整句摘录铁律**：凡涉及议论、史论（`history_argument`）、政论（`political_argument`）、奏疏（`memorial`）或杂记“生议”部分，必须在对应 `block` 的 `keySentences` 中精确摘出**中心论点（`role: "main_thesis"`）**与**分论点（`role: "sub_thesis"`）**的完整原句 `quote`（必须逐字忠于原文，严禁改写或缩略），并附一句简短 `note`（如“总起立论”“第一层分论点”）；纯记事、写景或举例句严禁放入 `keySentences`。',
+    '- **`keySentences` 中心论点与分论点整句摘录铁律**：凡涉及议论、史论（`history_argument`）、政论（`political_argument`）、奏疏（`memorial`）或杂记“生议”部分，以及**史传（`narrative`）人物对话中明确提出核心主张或道理的关键句（如“夫济大事必以人为本”）**，必须在对应 `block` 的 `keySentences` 中精确摘出**中心论点/核心主张（`role: "main_thesis"`）**与**分论点（`role: "sub_thesis"`）**的完整原句 `quote`（必须逐字忠于原文，严禁改写或缩略），并附一句简短 `note`（如“总起立论”“第一层分论点”“人物核心主张”）；纯记事、写景或举例句严禁放入 `keySentences`。',
     `- \`stage\` 封闭白名单：${[...STAGE_WHITELIST].join(' / ')}。`,
     `- \`edges\` 标明相邻/逻辑推进关系，\`relation\` 封闭白名单：${[...EDGE_RELATION_WHITELIST].join(' / ')}。`,
     '',
@@ -4038,9 +4038,10 @@ export function buildClassicalStructurePrompt(passage = '', options = {}) {
     '- `implicit_break`（△ 隐性断点）：当译文必须补出“但是/然而/于是/因此/却”、而原文该句缝省掉了显性连词时标注，给出 `afterText`（断点前 3~6 字原文）、`impliedWord`（译文补出的逻辑词）、`logicType`（隐含转折/隐含因果/隐含承接）、`reason`（一句话上下文依据）。',
     '',
     '【4. 多材料规则（不强行一一对应）】',
+    '- **纯净标题铁律（严禁含作者/朝代/年份）**：顶层 `title` 与各 `materials[i].label` 只写纯净篇名/出处（如 `"《十渐不克终疏》"`、`"《史记·李将军列传》 ＋ 《读通鉴论》"`），**严禁包含作者姓名、朝代或年份**（不要输出 `[唐]魏征`、`宋·司马光`、`（陈寿）`、`2024年` 等）。',
     '- `genre="multi"` 时，顶层 `title` 与各材料 `label` 必须严格写全：',
-    '  * 每个 `materials[i].label` 必须写清各自篇名/出处（如 `"材料一 · 《史记·李将军列传》"`、`"材料二 · 《读通鉴论》"`），并尽量填写对应 `title` / `source`；',
-    '  * 顶层 `title` 必须同时包含全部材料篇名，用 ` ＋ ` 连接（如 `"《史记·李将军列传》 ＋ 《读通鉴论》"`），**严禁只写材料一的篇名**。',
+    '  * 每个 `materials[i].label` 必须写清各自纯净篇名/出处（如 `"材料一 · 《史记·李将军列传》"`、`"材料二 · 《读通鉴论》"`），并尽量填写对应 `title` / `source`；',
+    '  * 顶层 `title` 必须同时包含全部材料纯净篇名，用 ` ＋ ` 连接（如 `"《史记·李将军列传》 ＋ 《读通鉴论》"`），**严禁只写材料一的篇名**。',
     '- `genre="multi"` 时，顶部输出 `multiOverview`：',
     `  * \`comboType\`（${[...MULTI_COMBO_WHITELIST].join(' / ')}）`,
     `  * \`relevance\`（${[...MULTI_RELEVANCE_WHITELIST].join(' / ')}）`,
@@ -4055,7 +4056,7 @@ export function buildClassicalStructurePrompt(passage = '', options = {}) {
     '',
     '【严格 JSON 输出格式（单篇示例）】',
     '{',
-    '  "title": "真实篇名或文末出处名（如《六国论》《左忠毅公逸事》）",',
+    '  "title": "纯净篇名或文末出处名（如《六国论》《十渐不克终疏》，严禁含作者/朝代/年份）",',
     '  "source": "作者/朝代或出处",',
     '  "genre": "narrative | history_argument | political_argument | memorial | essay",',
     `  "argType": "${lockedMeta ? lockedMeta.key : 'total_parallel | refute_establish | contrast | story_to_reason | progressive（非议论文留空字符串）'}",`,
@@ -4213,7 +4214,7 @@ export function parseClassicalStructureResponse(rawText, physicalParagraphsInput
     const refPhys = perMatPhysical[0]?.length
       ? perMatPhysical[0]
       : v3.blocks.map((b) => b.text).filter(Boolean);
-    const v3Title = v3.title || String(obj.title || options?.defaultTitle || '').trim();
+    const v3Title = formatClassicalDisplayTitle(v3, String(obj.title || options?.defaultTitle || '').trim());
     const v3Source = v3.source || String(obj.source || '').trim();
     const v3Graph = v3.layout === 'graph' ? buildV3GraphData(v3) : null;
     const flowSummary = v3.blocks.map((b) => b.summary || b.title).filter(Boolean).join(' → ');
