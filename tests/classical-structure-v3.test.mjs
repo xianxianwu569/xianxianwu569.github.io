@@ -954,6 +954,37 @@ await test('精读台视图渲染：V3 单篇 chain + V3 多材料 + 不熟标�
   assert.equal(htmlBackToText.includes('v3-sent-hl'), false, '切回原文后此前关闭的论点/语气过滤态应保留');
   cleanupMem?.();
 
+  // 1a-chain-slim) chain 链路瘦身验证：常规推进仅显示细箭头无胶囊，转折/因果仅显示纯文字不重复下块阶段，品质词纯文字最多 1 个
+  const slimChainV3 = V3.normalizeClassicalAnalysis({
+    title: '《廉颇列传》',
+    genre: 'narrative',
+    layout: 'chain',
+    blocks: [
+      { id: 'b1', paraIdx: 0, title: '1. 负气宣言', stage: '背景起因', summary: '廉颇不服相如位高', text: '廉颇宣言。', traits: ['直率', '功勋卓著'] },
+      { id: 'b2', paraIdx: 1, title: '2. 避让隐忍', stage: '任务困境', summary: '相如称病引车避匿', text: '相如引车避匿。', traits: ['大度'] },
+      { id: 'b3', paraIdx: 2, title: '3. 负荆请罪', stage: '转折应对', summary: '廉颇闻言肉袒谢罪', text: '肉袒负荆。', traits: ['知错能改', '以国为重'] },
+      { id: 'b4', paraIdx: 3, title: '4. 刎颈之交', stage: '结局评价', summary: '卒相与欢成生死交', text: '卒相与欢。', traits: [] },
+    ],
+    edges: [
+      { from: 'b1', to: 'b2', relation: '顺承推进' },
+      { from: 'b2', to: 'b3', relation: '转折应对' },
+      { from: 'b3', to: 'b4', relation: '因果达成' },
+    ],
+  });
+  const savedSlim = await CL.saveClassicalPassage({ title: '《廉颇列传》', analysisV3: slimChainV3, points: [] }, { rawText: '廉颇宣言。' });
+  const hostSlim = new FakeElement('div');
+  const cleanupSlim = await renderChineseStudyRoomView(hostSlim, { id: savedSlim.id });
+  hostSlim.querySelector('[data-testid="v3-view-tab-diagram"]').click();
+  const htmlSlim = hostSlim.toHtml();
+  assert.equal(htmlSlim.includes('v3-chain-rel-pill'), false, '链路箭头不应再渲染绿色胶囊');
+  assert.equal(htmlSlim.includes('顺承推进'), false, '常规「顺承推进」只显示细箭头 ↓，不显示文字');
+  assert.ok(htmlSlim.includes('v3-chain-rel-text') && htmlSlim.includes('转折应对') && htmlSlim.includes('因果达成'), '关键逻辑关系应以极简纯文字显示在箭头旁');
+  const slimNodes = hostSlim.querySelectorAll('[data-testid="v3-chain-node"]');
+  assert.equal(slimNodes[2].querySelector('[data-testid="v3-chain-stage"]'), null, '上方箭头已标「转折应对」时，下方节点不再重复显示相同阶段词');
+  assert.ok(slimNodes[0].toHtml().includes(' · 直率') && !slimNodes[0].toHtml().includes('功勋卓著'), '品质词应以纯文字 · 轻附且最多显示 1 个');
+  assert.equal(htmlSlim.includes('v3-trait-chip'), false, '不应再渲染品质词圆角胶囊');
+  cleanupSlim?.();
+
   // 1a-graph) layout === 'graph' 的单篇：切换器显示 [ 原文 | 网图 ]，切入后渲染网图
   const graphV3 = V3.normalizeClassicalAnalysis({
     title: '《并列分论示范》',
