@@ -17,13 +17,17 @@ import {
   KEY_SENTENCE_ROLES,
   BOOKMARK_CATEGORIES,
   BOOKMARK_REASONS,
+  AMBER_EDGE_RELATIONS,
+  normalizeStageRole,
   stripAuthorAndEra,
+  stripParagraphPrefix,
   formatMaterialLabel,
   formatClassicalDisplayTitle,
   repairBlockBoundaryPunctuation,
   resolveEffectiveKeySentences,
   buildLayeredAnnotatedSegments,
   getAvailableMarkerCategories,
+  resolveChainDisplayItems,
   buildV3GraphData,
   aggregateBookmarks,
   exportBookmarksToMarkdown,
@@ -36,10 +40,11 @@ import {
 const REASON_LIST = [...BOOKMARK_REASONS];
 
 function stageToneClass(stage = '') {
-  if (stage === '生议') return 'is-lavender';
-  if (['驳斥俗见', '正反对比'].includes(stage)) return 'is-terracotta';
-  if (['核心冲突', '转折应对', '任务困境', '摆弊献策', '摹景'].includes(stage)) return 'is-amber';
-  if (['结果影响', '结局评价', '归结主旨', '恳切收束'].includes(stage)) return 'is-slate';
+  const s = normalizeStageRole(stage);
+  if (s === '评点') return 'is-lavender';
+  if (s === '反驳') return 'is-terracotta';
+  if (s === '转折点') return 'is-amber';
+  if (s === '结局' || s === '归结') return 'is-slate';
   return 'is-sage';
 }
 
@@ -553,11 +558,6 @@ export function renderClassicalV3DetailBody({
     const matId = unit.id || `m${matIdx + 1}`;
     const blocks = repairBlockBoundaryPunctuation(Array.isArray(unit.blocks) ? unit.blocks : []);
     const edges = Array.isArray(unit.edges) ? unit.edges : [];
-    const edgeByFromTo = new Map(edges.map((e) => [`${e.from}->${e.to}`, e.relation]));
-    const edgeByFrom = new Map();
-    for (const e of edges) {
-      if (!edgeByFrom.has(e.from)) edgeByFrom.set(e.from, e);
-    }
     const curMode = getUnitViewMode(matId);
     const diagramLabel = unit.layout === 'graph' ? '网图' : '链路';
     const genreLabel = GENRE_LABELS[unit.genre] || '文言';
@@ -715,7 +715,8 @@ export function renderClassicalV3DetailBody({
           blk.markers,
           { showThesisSentences: showThesis, activeCategories: activeMarkerCats }
         );
-        const toneCls = stageToneClass(blk.stage);
+        const cleanSliceStage = normalizeStageRole(blk.stage);
+        const toneCls = stageToneClass(cleanSliceStage);
 
         const showSlicePop = activePopover?.kind === 'slice' && activePopover.anchorKey === bKey;
         const activeMarkerPop = activePopover?.kind === 'marker' && activePopover.blockKey === bKey ? activePopover : null;
@@ -735,8 +736,8 @@ export function renderClassicalV3DetailBody({
             h(
               'div',
               { className: 'v3-slice-title-wrap' },
-              h('span', { className: 'v3-slice-idx' }, blk.title || `块${idx + 1}`),
-              blk.stage ? h('span', { className: `v3-stage-tag ${toneCls}` }, blk.stage) : null,
+              h('span', { className: 'v3-slice-idx' }, stripParagraphPrefix(blk.title || '') || `块${idx + 1}`),
+              cleanSliceStage ? h('span', { className: `v3-stage-tag ${toneCls}` }, cleanSliceStage) : null,
               blk.crossRef
                 ? h(
                     'button',
@@ -854,16 +855,31 @@ export function renderClassicalV3DetailBody({
 
       bodyView = h('div', { className: 'v3-slice-list', 'data-testid': 'v3-prose-pane' }, ...sliceCards);
     } else if (unit.layout === 'graph') {
-      // ---------- 视图 B1：结构网图（graph） ----------
+      // ---------- 视图 B1：结构网图（graph · V3 紧凑 2 行卡片，无「第X段」前缀，与链路视图完全对齐） ----------
       const graphData = buildV3GraphData(unit);
+      const starredIds = new Set(
+        blocks
+          .filter((b) => Boolean(findByTarget(`slice:${passageId}:${matId}:${b.id}`)))
+          .map((b) => b.id)
+      );
       const graphHtml = graphData
-        ? renderClassicalKnowledgeGraphHtml(graphData, unit.argType || graphData.layout || 'total_parallel')
+        ? renderClassicalKnowledgeGraphHtml(
+            graphData,
+            unit.argType || graphData.layout || 'total_parallel',
+            { compactV3: true, starredIds }
+          )
         : '';
       const graphHost = h('div', {
         className: 'cn-kg-graph-host v3-graph-host',
         'data-testid': 'v3-graph-view',
         html: graphHtml,
         onClick: (e) => {
+          const crossEl = e.target?.closest?.('[data-testid="v3-crossref-badge"]');
+          if (crossEl && crossEl.dataset.targetMat && crossEl.dataset.targetBlock) {
+            e.stopPropagation();
+            focusBlock(crossEl.dataset.targetMat, crossEl.dataset.targetBlock);
+            return;
+          }
           const starEl = e.target?.closest?.('[data-testid="v3-graph-star"]');
           if (starEl) {
             e.stopPropagation();
@@ -887,7 +903,7 @@ export function renderClassicalV3DetailBody({
           }
         },
       });
-      // 为网图节点挂载 data-v3-block-key 与 ☆/★ 按钮（与原文切片不熟标记双向同步）
+      // 为网图节点同步 data-v3-block-key 与激活态（与原文切片/跨材料呼应联动）
       graphHost.querySelectorAll?.('[data-testid="cn-graph-node"]').forEach((ndEl) => {
         const bId = ndEl.dataset.nodeId;
         const matchedBlk = blocks.find((b) => b.id === bId)
@@ -896,20 +912,6 @@ export function renderClassicalV3DetailBody({
         const bKey = `${matId}:${matchedBlk.id}`;
         ndEl.dataset.v3BlockKey = bKey;
         ndEl.classList.toggle('is-active', activeBlockKey === bKey);
-        const isStarred = Boolean(findByTarget(`slice:${passageId}:${matId}:${matchedBlk.id}`));
-        const starSpan = h(
-          'span',
-          {
-            role: 'button',
-            tabIndex: '0',
-            className: `v3-star-btn v3-graph-star${isStarred ? ' is-starred' : ''}`,
-            'data-testid': 'v3-graph-star',
-            dataset: { blockId: matchedBlk.id },
-            title: isStarred ? '已标不熟，点击编辑' : '标记此节点不熟',
-          },
-          isStarred ? '★' : '☆'
-        );
-        ndEl.appendChild(starSpan);
       });
       const activeGraphPop = activePopover?.kind === 'slice' && activePopover.matId === matId ? activePopover : null;
       bodyView = h(
@@ -920,40 +922,14 @@ export function renderClassicalV3DetailBody({
       );
     } else {
       // ---------- 视图 B2：简洁纵向链路（chain · 紧凑 2 行瘦身版，一屏清晰呈现 ~5 步主干） ----------
-      const PIVOT_EDGE_RELATIONS = new Set([
-        '转折应对', '因果达成', '先破后立', '正反对照', '由景入议', '衬托对比',
-      ]);
-      const KEY_CHAIN_STAGES = new Set([
-        '核心冲突', '转折应对', '总论点', '分论点', '驳斥俗见', '正反对比', '归结主旨', '生议', '摆弊献策',
-      ]);
-      const SHORT_EDGE_STAGE_MAP = {
-        背景起因: '背景',
-        结局评价: '结局',
-        破题陈情: '陈情',
-        恳切收束: '收束',
-        归结主旨: '归结',
-      };
-
       const chainItems = [];
-      let prevShownEdgeRel = '';
+      const chainPlan = resolveChainDisplayItems(blocks, edges);
 
-      blocks.forEach((blk, idx) => {
+      chainPlan.forEach(({ block: blk, stageText, stageTone, arrowLabel, arrowTone }, idx) => {
         const bKey = `${matId}:${blk.id}`;
         const isStarred = Boolean(findByTarget(`slice:${passageId}:${matId}:${blk.id}`));
-        const toneCls = stageToneClass(blk.stage);
+        const toneCls = stageTone === 'amber' ? 'is-amber' : 'is-sage';
         const showNodePop = activePopover?.kind === 'slice' && activePopover.anchorKey === bKey;
-        const isEndpoint = idx === 0 || idx === blocks.length - 1;
-
-        // 仅首尾节点或关键节点展示极简淡灰阶段微标；若上方箭头已标相同关系词则不再重复显示
-        let stageText = '';
-        if (blk.stage && blk.stage !== prevShownEdgeRel) {
-          if (isEndpoint) {
-            stageText = SHORT_EDGE_STAGE_MAP[blk.stage] || blk.stage;
-          } else if (KEY_CHAIN_STAGES.has(blk.stage)) {
-            stageText = blk.stage;
-          }
-        }
-
         const coreTrait = Array.isArray(blk.traits) && blk.traits.length ? String(blk.traits[0]).trim() : '';
 
         chainItems.push(
@@ -969,19 +945,19 @@ export function renderClassicalV3DetailBody({
             h(
               'div',
               { className: 'v3-chain-row-1' },
-              h('strong', { className: 'v3-chain-title' }, blk.title || `${idx + 1}. 块${idx + 1}`),
+              h('strong', { className: 'v3-chain-title' }, stripParagraphPrefix(blk.title || '') || `${idx + 1}. 块${idx + 1}`),
               h(
                 'div',
                 { className: 'v3-chain-row-1-right' },
                 stageText
-                  ? h('span', { className: 'v3-chain-stage-text', 'data-testid': 'v3-chain-stage' }, stageText)
+                  ? h('span', { className: `v3-stage-tag ${toneCls} v3-chain-stage-tag`, 'data-testid': 'v3-chain-stage' }, stripParagraphPrefix(stageText))
                   : null,
                 blk.crossRef
                   ? h(
                       'button',
                       {
                         type: 'button',
-                        className: 'v3-chain-crossref-link',
+                        className: 'v3-crossref-badge v3-chain-crossref-badge',
                         'data-testid': 'v3-crossref-badge',
                         onClick: (e) => {
                           e.stopPropagation();
@@ -1023,19 +999,27 @@ export function renderClassicalV3DetailBody({
           )
         );
 
-        if (idx < blocks.length - 1) {
-          const nextBlk = blocks[idx + 1];
-          const rel = edgeByFromTo.get(`${blk.id}->${nextBlk.id}`) || edgeByFrom.get(blk.id)?.relation || '顺承推进';
-          const showRelText = PIVOT_EDGE_RELATIONS.has(rel);
-          prevShownEdgeRel = showRelText ? rel : '';
+        if (idx < chainPlan.length - 1) {
+          const relTone = arrowTone === 'amber' || (arrowLabel && AMBER_EDGE_RELATIONS.has(arrowLabel)) ? 'is-amber' : 'is-mint';
           chainItems.push(
             h(
               'div',
-              { className: 'v3-chain-arrow', 'data-testid': 'v3-chain-arrow' },
-              h('span', { className: 'v3-chain-arrowhead', 'aria-hidden': 'true' }, '↓'),
-              showRelText
-                ? h('span', { className: 'v3-chain-rel-text', 'data-testid': 'v3-chain-rel-text' }, rel)
-                : null
+              {
+                className: `v3-chain-arrow${arrowLabel ? ' has-label' : ''}`,
+                'data-testid': 'v3-chain-arrow',
+              },
+              h('span', { className: 'v3-chain-stem', 'aria-hidden': 'true' }),
+              arrowLabel
+                ? h(
+                    'span',
+                    {
+                      className: `v3-chain-edge-pill ${relTone}`,
+                      'data-testid': 'v3-chain-rel-text',
+                    },
+                    arrowLabel
+                  )
+                : null,
+              h('span', { className: 'v3-chain-chevron', 'aria-hidden': 'true' })
             )
           );
         }

@@ -335,11 +335,13 @@ await test('红线核验：full_md_books.json SHA256 与 614 张原图零改动'
   assert.equal(webps.length, 614);
 });
 
-console.log('[4] 语文统一操作栏 + 三栏独立导航 + 文言标题去题组清洗');
+console.log('[4] 语文统一操作栏 + 双栏独立导航（文言文精读 | 现代文精读）+ 文言标题去题组清洗');
 
-await test('语文顶栏清晰并列三项，文言/现代文各仅 1 个「录入篇目」入口且锁学科，AI 筛选仅留在当前篇目分析', () => {
-  assert.ok(studySrc.includes("'文言文精读'") && studySrc.includes("'结构对比阅读'") && studySrc.includes("'现代文精读'"));
-  assert.ok(studySrc.includes('cn-tab-compare') && studySrc.includes('renderClassicalCompareView'));
+await test('语文顶栏清晰并列两项（已移除结构对比阅读），文言/现代文各仅 1 个「录入篇目」入口且锁学科，AI 筛选仅留在当前篇目分析', () => {
+  assert.ok(studySrc.includes("'文言文精读'") && studySrc.includes("'现代文精读'"));
+  assert.equal(studySrc.includes("'结构对比阅读'"), false, '顶栏须彻底移除「结构对比阅读」页签');
+  assert.equal(studySrc.includes('cn-tab-compare'), false, '须移除 cn-tab-compare 按钮');
+  assert.equal(studySrc.includes('renderClassicalCompareView'), false, '须清理废弃的 renderClassicalCompareView');
   assert.equal(studySrc.includes('cn-layer-delivery'), false, '必须清理文言文库底部残留的交付层折叠条');
   assert.equal(studySrc.includes('cn-passage-sel'), false, '现代文精读页必须移除与标题重复的超大篇名下拉框');
   assert.ok(studySrc.includes('cn-title-switcher'), '已存篇目切换须收至顶栏篇名右侧轻量下拉箭头');

@@ -66,20 +66,110 @@ export const KEY_SENTENCE_ROLE_ENUM = new Set(['main_thesis', 'sub_thesis']);
 
 export const SHORT_THESIS_FALLBACK_MAX_LEN = 70;
 
-const MAIN_THESIS_FALLBACK_STAGES = new Set(['总论点', '归结主旨']);
-const SUB_THESIS_FALLBACK_STAGES = new Set(['分论点', '立论阐发']);
+const MAIN_THESIS_FALLBACK_STAGES = new Set(['立论', '归结', '总论点', '归结主旨']);
+const SUB_THESIS_FALLBACK_STAGES = new Set(['分论', '分论点', '立论阐发']);
 
+/** 卡片节点角色封闭白名单（10 项，彻底与边关系解耦，管“这一块自身干什么”） */
 export const STAGE_WHITELIST = new Set([
-  '背景起因', '任务困境', '核心冲突', '转折应对', '结果影响', '结局评价',
-  '缘起', '摹景', '生议',
-  '破题陈情', '摆弊献策', '恳切收束',
-  '总论点', '分论点', '驳斥俗见', '立论阐发', '正反对比', '归结主旨',
+  // 叙事类（5）
+  '起因', '经过', '转折点', '结局', '评点',
+  // 说理类（5）
+  '立论', '分论', '论据', '反驳', '归结',
 ]);
 
+/** 箭头边关系封闭白名单（14 项，按 4 大类正交组织，管“两块之间的逻辑”） */
 export const EDGE_RELATION_WHITELIST = new Set([
-  '顺承推进', '矛盾激化', '转折应对', '因果达成', '衬托对比', '细节补充',
-  '移步观景', '由景入议', '层层递进', '并列支撑', '先破后立', '正反对照', '总结收束',
+  // 推进与并列（3）
+  '顺承', '并列', '递进',
+  // 展开与支撑（3）
+  '解说', '例证', '设喻',
+  // 转折与对照（4）
+  '转折', '让步', '对比', '破立',
+  // 因果与收束（4）
+  '因果', '假设', '转入议论', '总结',
 ]);
+
+/** 暖琥珀淡底胶囊边关系（转折/对照类）；其余非「顺承」边统一用薄荷森绿淡底胶囊 */
+export const AMBER_EDGE_RELATIONS = new Set(['转折', '让步', '对比', '破立']);
+
+/** 暖琥珀淡底卡片角色微标；其余 8 项卡片角色统一用薄荷森绿淡底 */
+export const AMBER_STAGE_ROLES = new Set(['转折点', '反驳']);
+
+/** chain / graph 视图中会显示文字胶囊的边关系（除「顺承」外全部 13 项；「顺承」仅画细竖线与小箭头 ↓） */
+export const CHAIN_PIVOT_EDGE_RELATIONS = new Set(
+  [...EDGE_RELATION_WHITELIST].filter((rel) => rel !== '顺承')
+);
+
+/** 旧版边关系词自动归一化映射（兼容已入库旧篇目，无需重解析） */
+export const LEGACY_EDGE_MAP = Object.freeze({
+  顺承推进: '顺承',
+  应问: '顺承',
+  答问: '顺承',
+  移步观景: '顺承',
+  并列支撑: '并列',
+  层层递进: '递进',
+  细节补充: '解说',
+  设喻推进: '设喻',
+  由理入喻: '设喻',
+  转折应对: '转折',
+  矛盾激化: '转折',
+  正反对照: '对比',
+  衬托对比: '对比',
+  先破后立: '破立',
+  因果达成: '因果',
+  依策而行: '因果',
+  由景入议: '转入议论',
+  总结收束: '总结',
+});
+
+/** 旧版卡片角色词自动归一化映射（兼容已入库旧篇目，无需重解析） */
+export const LEGACY_STAGE_MAP = Object.freeze({
+  背景: '起因',
+  背景起因: '起因',
+  问计: '起因',
+  缘起: '起因',
+  破题陈情: '起因',
+  任务困境: '经过',
+  摹景: '经过',
+  依策践行: '经过',
+  由言到行: '经过',
+  核心冲突: '转折点',
+  转折应对: '转折点',
+  结果影响: '结局',
+  结局评价: '结局',
+  见效归附: '结局',
+  总论点: '立论',
+  立论阐发: '立论',
+  分论点: '分论',
+  '献策·明理': '分论',
+  陈说利害: '分论',
+  摆弊献策: '分论',
+  '献策·落点': '论据',
+  设喻劝说: '论据',
+  正反对比: '论据',
+  驳斥俗见: '反驳',
+  归结主旨: '归结',
+  恳切收束: '归结',
+  生议: '评点',
+});
+
+/** 归一化边关系：命中 14 项白名单直接保留，命中旧词表自动映射，其余异常值兜底为「顺承」 */
+export function normalizeEdgeRelation(val = '') {
+  const s = String(val || '').trim();
+  if (!s) return '顺承';
+  if (EDGE_RELATION_WHITELIST.has(s)) return s;
+  if (Object.prototype.hasOwnProperty.call(LEGACY_EDGE_MAP, s)) return LEGACY_EDGE_MAP[s];
+  return '顺承';
+}
+
+/** 归一化卡片节点角色：剥离「第X段 · 」前缀，命中 10 项白名单保留，命中旧词表自动映射，其余安全置空 */
+export function normalizeStageRole(val = '') {
+  const s = stripParagraphPrefix(String(val || '').trim());
+  if (!s) return '';
+  if (STAGE_WHITELIST.has(s)) return s;
+  if (Object.prototype.hasOwnProperty.call(LEGACY_STAGE_MAP, s)) return LEGACY_STAGE_MAP[s];
+  return '';
+}
 
 export const MULTI_COMBO_WHITELIST = new Set([
   '纪传+史论', '同人双评', '跨代并置', '其他多材',
@@ -328,7 +418,7 @@ export function sanitizeEdges(nodes = [], edges = []) {
     clean.push({
       from: e.from,
       to: e.to,
-      relation: sanitizeEnum(e.relation, EDGE_RELATION_WHITELIST, '顺承推进'),
+      relation: normalizeEdgeRelation(e.relation),
     });
   }
   return clean;
@@ -508,26 +598,36 @@ function normalizeSingleUnit(raw = {}) {
     }
   }
 
-  const rawNormalizedBlocks = rawBlocks.map((b, idx) => ({
-    id: b.id || `b${idx + 1}`,
-    paraIdx: Number.isInteger(b.paraIdx) ? b.paraIdx : idx,
-    title: String(b.title || `块${idx + 1}`).trim(),
-    stage: sanitizeEnum(b.stage || b.role, STAGE_WHITELIST, ''),
-    summary: String(b.summary || b.label || '').trim(),
-    text: String(b.text || b.quote || '').trim(),
-    translation: String(b.translation || '').trim(),
-    traits: Array.isArray(b.traits) ? b.traits.map(String).filter(Boolean).slice(0, 4) : [],
-    branchGroup: b.branchGroup || b.side || '',
-    crossRef: b.crossRef && b.crossRef.targetMaterialId && b.crossRef.targetBlockId
-      ? {
-          targetMaterialId: String(b.crossRef.targetMaterialId),
-          targetBlockId: String(b.crossRef.targetBlockId),
-          label: String(b.crossRef.label || '呼应').slice(0, 16),
-        }
-      : null,
-    keySentences: Array.isArray(b.keySentences) ? normalizeKeySentences(b.keySentences) : [],
-    markers: Array.isArray(b.markers) ? normalizeMarkers(b.markers) : [],
-  }));
+  const rawNormalizedBlocks = rawBlocks.map((b, idx) => {
+    const rawStage = stripParagraphPrefix(String(b.stage || b.role || '').trim());
+    const normalizedStage = normalizeStageRole(rawStage);
+    const baseBlock = {
+      id: b.id || `b${idx + 1}`,
+      paraIdx: Number.isInteger(b.paraIdx) ? b.paraIdx : idx,
+      title: String(b.title || `块${idx + 1}`).trim(),
+      stage: normalizedStage,
+      summary: String(b.summary || b.label || '').trim(),
+      text: String(b.text || b.quote || '').trim(),
+      translation: String(b.translation || '').trim(),
+      traits: Array.isArray(b.traits) ? b.traits.map(String).filter(Boolean).slice(0, 4) : [],
+      branchGroup: b.branchGroup || b.side || '',
+      crossRef: b.crossRef && b.crossRef.targetMaterialId && b.crossRef.targetBlockId
+        ? {
+            targetMaterialId: String(b.crossRef.targetMaterialId),
+            targetBlockId: String(b.crossRef.targetBlockId),
+            label: String(b.crossRef.label || '呼应').slice(0, 16),
+          }
+        : null,
+      keySentences: Array.isArray(b.keySentences) ? normalizeKeySentences(b.keySentences) : [],
+      markers: Array.isArray(b.markers) ? normalizeMarkers(b.markers) : [],
+    };
+    // 保留旧值「立论阐发 → sub_thesis」的短块兜底判断，再统一落为新 10 项 stage
+    if (!baseBlock.keySentences.length && rawStage && rawStage !== normalizedStage && SUB_THESIS_FALLBACK_STAGES.has(rawStage)) {
+      const fb = resolveEffectiveKeySentences({ ...baseBlock, stage: rawStage });
+      if (fb.length) baseBlock.keySentences = fb;
+    }
+    return baseBlock;
+  });
 
   const blocks = repairBlockBoundaryPunctuation(rawNormalizedBlocks).map((b) => {
     const effectiveKs = resolveEffectiveKeySentences(b);
@@ -746,23 +846,25 @@ export function buildAnnotatedSegments(text = '', markers = [], activeCategories
 export function resolveEffectiveKeySentences(block = {}) {
   const explicit = normalizeKeySentences(block?.keySentences);
   if (explicit.length > 0) return explicit;
-  const stage = String(block?.stage || '').trim();
+  const rawStage = stripParagraphPrefix(String(block?.stage || '').trim());
+  const normStage = normalizeStageRole(rawStage);
   const text = String(block?.text || '').trim();
   if (!text || text.length > SHORT_THESIS_FALLBACK_MAX_LEN) return [];
-  if (MAIN_THESIS_FALLBACK_STAGES.has(stage)) {
-    return [{
-      id: `ks_fb_${block?.id || 'main'}`,
-      role: 'main_thesis',
-      quote: text,
-      note: String(block?.summary || stage).trim(),
-    }];
-  }
-  if (SUB_THESIS_FALLBACK_STAGES.has(stage)) {
+  // 先判断分论兜底（兼容旧值「分论点」「立论阐发」与新值「分论」），再判断主论兜底（兼容旧值「总论点」「归结主旨」与新值「立论」「归结」）
+  if (SUB_THESIS_FALLBACK_STAGES.has(rawStage) || SUB_THESIS_FALLBACK_STAGES.has(normStage)) {
     return [{
       id: `ks_fb_${block?.id || 'sub'}`,
       role: 'sub_thesis',
       quote: text,
-      note: String(block?.summary || stage).trim(),
+      note: String(block?.summary || normStage || rawStage).trim(),
+    }];
+  }
+  if (MAIN_THESIS_FALLBACK_STAGES.has(rawStage) || MAIN_THESIS_FALLBACK_STAGES.has(normStage)) {
+    return [{
+      id: `ks_fb_${block?.id || 'main'}`,
+      role: 'main_thesis',
+      quote: text,
+      note: String(block?.summary || normStage || rawStage).trim(),
     }];
   }
   return [];
@@ -1054,6 +1156,17 @@ export function getAvailableMarkerCategories(analysisInput) {
  * 将 V3 单元（layout === 'graph'）转换为现有网图渲染器兼容的 { layout, nodes, edges }，
  * 自动按 DAG 拓扑层级与 branchGroup 排布行列，并列/对立节点自动横向分叉。
  */
+const PARA_PREFIX_RE = /^(?:【\s*)?第\s*[0-9一二三四五六七八九十百]+\s*段\s*(?:[·・:：\-—–\s]+|】\s*)*/;
+
+/** 剥离标题或阶段微标中被 AI 拼入的「第X段 · 」「【第X段 · xxx】」段落编号前缀 */
+export function stripParagraphPrefix(raw = '') {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const bracketed = s.match(/^【\s*第\s*[0-9一二三四五六七八九十百]+\s*段\s*(?:[·・:：\-—–\s]+([^】]+))?\s*】$/);
+  if (bracketed) return String(bracketed[1] || '').trim();
+  return s.replace(PARA_PREFIX_RE, '').trim();
+}
+
 export function buildV3GraphData(unit = {}) {
   if (unit?.legacyGraph && Array.isArray(unit.legacyGraph.nodes) && unit.legacyGraph.nodes.length) {
     return unit.legacyGraph;
@@ -1107,10 +1220,15 @@ export function buildV3GraphData(unit = {}) {
   });
 
   const stageTone = (stage = '') => {
-    if (['总论点', '归结主旨', '结局评价', '生议', '恳切收束'].includes(stage)) return 'green';
-    if (['分论点', '立论阐发', '正反对比', '摆弊献策', '核心冲突', '转折应对'].includes(stage)) return 'amber';
-    if (['驳斥俗见', '任务困境', '摹景'].includes(stage)) return 'purple';
-    return 'blue';
+    const s = normalizeStageRole(stage);
+    if (AMBER_STAGE_ROLES.has(s)) return 'amber';
+    if (['立论', '归结', '结局', '评点'].includes(s)) return 'green';
+    return 'neutral';
+  };
+
+  const stageBadgeTone = (stage = '') => {
+    const s = normalizeStageRole(stage);
+    return AMBER_STAGE_ROLES.has(s) ? 'amber' : 'mint';
   };
 
   const graphNodes = [];
@@ -1118,14 +1236,19 @@ export function buildV3GraphData(unit = {}) {
   sortedRows.forEach((rKey, normalizedRow) => {
     const items = byRow.get(rKey) || [];
     items.forEach(({ block: b, idx }, colIdx) => {
+      const cleanStage = normalizeStageRole(b.stage || '');
+      const cleanTitle = stripParagraphPrefix(b.title || `块${idx + 1}`) || `块${idx + 1}`;
       graphNodes.push({
         id: b.id,
         blockId: b.id,
         paraIndex: Number.isInteger(b.paraIdx) ? b.paraIdx + 1 : idx + 1,
-        role: b.stage || `块${idx + 1}`,
-        title: b.title || `块${idx + 1}`,
-        summary: b.summary || '',
-        tone: stageTone(b.stage),
+        role: cleanStage,
+        stage: cleanStage,
+        stageTone: stageBadgeTone(cleanStage),
+        title: cleanTitle,
+        summary: String(b.summary || '').trim(),
+        crossRef: b.crossRef || null,
+        tone: stageTone(cleanStage),
         row: normalizedRow,
         col: colIdx,
       });
@@ -1134,13 +1257,15 @@ export function buildV3GraphData(unit = {}) {
 
   const nodeRowMap = new Map(graphNodes.map((n) => [n.id, n.row]));
   const graphEdges = edges.map((e) => {
+    const rel = normalizeEdgeRelation(e.relation);
     const sameRow = nodeRowMap.get(e.from) === nodeRowMap.get(e.to);
-    const isParallelRel = ['并列支撑', '正反对照', '先破后立', '衬托对比'].includes(e.relation);
+    const isAmber = AMBER_EDGE_RELATIONS.has(rel);
     return {
       from: e.from,
       to: e.to,
-      relation: e.relation,
-      style: sameRow || isParallelRel ? 'dashed' : 'solid',
+      relation: rel,
+      tone: isAmber ? 'amber' : 'mint',
+      style: sameRow || isAmber ? 'dashed' : 'solid',
     };
   });
 
@@ -1149,6 +1274,57 @@ export function buildV3GraphData(unit = {}) {
     nodes: graphNodes,
     edges: graphEdges,
   };
+}
+
+/** 判断节点角色微标是否与相邻边关系文字完全重复（新 10/14 词表已正交，保留此函数防异常输入） */
+export function isStageDuplicateOfEdge(stage = '', edgeRel = '') {
+  const s = normalizeStageRole(stage);
+  const r = normalizeEdgeRelation(edgeRel);
+  if (!s || !r) return false;
+  return s === r;
+}
+
+/**
+ * 计算 chain 简洁链路视图中每个节点与箭头的展示标签（14 项边关系 + 10 项卡片角色正交版）：
+ * 1. 「顺承」（含时间顺接、普通一问一答）仅画居中细竖线与小箭头 ↓，arrowLabel 为空；
+ * 2. 其余 13 项边关系在细竖线中央显示淡彩胶囊：转折/让步/对比/破立 → amber（暖琥珀），其余 9 项 → mint（薄荷森绿）；
+ * 3. 卡片角色经 normalizeStageRole 归一为 10 项职责词：转折点/反驳 → amber，其余 8 项 → mint。
+ */
+export function resolveChainDisplayItems(blocks = [], edges = []) {
+  const list = Array.isArray(blocks) ? blocks : [];
+  const edgeList = Array.isArray(edges) ? edges : [];
+  const edgeByFromTo = new Map();
+  const edgeByFrom = new Map();
+  edgeList.forEach((e) => {
+    if (!e || !e.from || !e.to) return;
+    const rel = normalizeEdgeRelation(e.relation);
+    edgeByFromTo.set(`${e.from}->${e.to}`, rel);
+    if (!edgeByFrom.has(e.from)) edgeByFrom.set(e.from, { ...e, relation: rel });
+  });
+
+  return list.map((blk, idx) => {
+    const stageText = normalizeStageRole(blk?.stage || '');
+    const stageTone = AMBER_STAGE_ROLES.has(stageText) ? 'amber' : 'mint';
+
+    let rawEdgeRel = '';
+    let arrowLabel = '';
+    let arrowTone = 'mint';
+    if (idx < list.length - 1) {
+      const nextBlk = list[idx + 1];
+      rawEdgeRel = edgeByFromTo.get(`${blk.id}->${nextBlk.id}`) || edgeByFrom.get(blk.id)?.relation || '顺承';
+      arrowLabel = rawEdgeRel === '顺承' ? '' : rawEdgeRel;
+      arrowTone = AMBER_EDGE_RELATIONS.has(arrowLabel) ? 'amber' : 'mint';
+    }
+
+    return {
+      block: blk,
+      stageText,
+      stageTone,
+      arrowLabel,
+      arrowTone,
+      rawEdgeRel,
+    };
+  });
 }
 
 /**

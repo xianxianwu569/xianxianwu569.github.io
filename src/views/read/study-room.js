@@ -1,17 +1,11 @@
 /**
- * V2.2 语文精读室核心视图（#/read/study）
+ * V2.2 / V3 语文精读室核心视图（#/read/study）
  *
- * 1. 文言文精读库与结构对比阅读（5 大论证结构归类 + 同结构照骨对比）：
- *    - 仅收议论文入精读库，非议论文只抽核心词句活用入快刷与次日 4 轮复习；
- *    - 5 种论证结构：总分并列 / 破立结合 / 正反对比 / 借事寓理 / 层进推因。
+ * 1. 文言文精读（V3 精简精读台 + 旧版 5 类议论文向下兼容）：
+ *    - 入口干净保留「文言文精读」与「现代文精读」，旧链接/缓存指向已下线的 compare 时自动平滑回退到「文言文精读」；
+ *    - 支持单篇 5 体裁（史传/史论/政论/奏疏/杂记）与多材料精读、卡片内 [原文 | 链路/网图] 切换、标志词与论点句高亮、不熟标记汇总。
  *
- * 2. 文言文单篇精读页（纯净单屏联动结构网图页 · 左右 50% / 50%）：
- *    - 顶栏：真实篇名·作者 +「议论文」徽章 + 5 选 1 论证结构徽章 + 右侧轻量操作（删除该篇 / 退出精读），彻底移除 AI 精读与免 API 触发入口；
- *    - 左栏「原文联动精读」：严格按入库锁定的物理分段从第 1 段起渲染，五色句内高亮 + 极简身份小标（总论点/归结警示、分论点、论据、论证、逻辑词）；
- *    - 右栏「全篇结构网图」：可视化逻辑知识网图（卡片节点 + 带逻辑标签的折线/虚线箭头，并列/对比横向分叉），点击双向高亮联动且严禁跳顶；
- *    - 零冗余总纲框、零双模式切换、零数理黑话，所有 AI / 免 API 分析前置到录入处一步解决。
- *
- * 3. 现代文全文精读室（左文 58% 右注 42%）：
+ * 2. 现代文全文精读室（左文 58% 右注 42%）：
  *    - 宣纸全文精读 + 极简 4~5 字纯中文反常标签 + 孙绍振三步还原（替换→对比→命名）+ 全显注解 | 盲读找句。
  */
 import { h, clear } from '../../core/dom.js';
@@ -28,7 +22,6 @@ import {
   MODERN_THEMES,
   EMOTION_SPECTRUM,
   DELIVERY_FAULTS,
-  CLASSICAL_STRUCTURE_MODELS,
   CLASSICAL_GRAPH_RELATIONS,
   DEMO_COMPARISON_PASSAGES,
   getClassicalStructureMeta,
@@ -38,7 +31,6 @@ import {
   formatDisplayTitle,
   inferClassicalStructureModel,
   buildClassicalBoneProfile,
-  buildBoneComparisonMatrix,
   computeClassicalParagraphNumbers,
   buildClassicalArgumentFlow,
   highlightTermInSentence,
@@ -97,7 +89,8 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
   const query = parseHashQuery();
   const initLayer = routeParams?.layer || query.layer || '';
   const initSub = routeParams?.sub || query.sub || '';
-  let layer = initLayer === 'modern' ? 'modern' : initLayer === 'compare' ? 'compare' : 'classical';
+  // 旧链接或历史状态若指向已下线的 compare（结构对比阅读），平滑回退到「文言文精读」
+  let layer = initLayer === 'modern' ? 'modern' : 'classical';
   let classicalSubView = (initLayer === 'bookmarks' || initSub === 'bookmarks')
     ? 'bookmarks'
     : initSub === 'vocab'
@@ -110,9 +103,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
   let passages = [];
   let points = [];
   let selectedPassageId = query.id || routeParams?.id || '';
-  let libraryModelFilter = query.model || 'all';
-  let compareIds = new Set();
-  let linkedReadingIds = []; // 从照骨对比「进入联结精读」携带的篇目列表
   let activeParaIndex = -1;
   let layerCutsMap = loadLayerCuts();
   let layerAnalysesMap = loadLayerAnalyses();
@@ -187,7 +177,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     return modernEssays.find((e) => e.id === selectedEssayId) || modernEssays[0] || null;
   }
 
-  /* ==================== 1. 极简顶栏（文言文精读 | 结构对比阅读 | 现代文精读） ==================== */
+  /* ==================== 1. 极简顶栏（文言文精读 | 现代文精读） ==================== */
   function buildLightweightTitleSwitcher(items, currentId, onPick, ariaLabel) {
     if (!Array.isArray(items) || items.length < 1) return null;
     return h(
@@ -265,11 +255,9 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         ? isModernDetail
           ? formatDisplayTitle(essay?.title, { fallback: '现代文精读' })
           : '现代文精读'
-        : layer === 'compare'
-          ? '结构对比阅读'
-          : isClassicalDetail
-            ? formatClassicalHeadTitle(passage)
-            : '文言文精读';
+        : isClassicalDetail
+          ? formatClassicalHeadTitle(passage)
+          : '文言文精读';
 
     // 轻量篇名右侧下拉箭头：仅在精读室（详情）内展示，目录列表页无需切换
     let titleSwitcher = null;
@@ -356,16 +344,14 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             confirmed: true,
             deleteLinkedPoints: linkedPtsCount > 0 ? cascadeChecked : true,
           });
-          compareIds.delete(targetPassage.id);
           await loadClassicalData();
           if (selectedPassageId === targetPassage.id) {
             selectedPassageId = passages[0]?.id || '';
           }
           const ptHint = res?.deletedPointsCount ? `，并联动清理 ${res.deletedPointsCount} 张关联考点卡` : '';
-          toast(`已删除${dispName}${ptHint}（已写墓碑防回弹）`, 'ok', 3600);
+          toast(`已删除${dispName}${ptHint}`, 'ok', 3600);
           if (fromDetail) {
             classicalSubView = 'library';
-            linkedReadingIds = [];
             renderContent();
           } else {
             preserveScroll(() => renderContent());
@@ -393,7 +379,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
             blindRevealedAnnIds = new Set();
             pendingSelectionQuote = '';
           }
-          toast(`已删除现代文${dispName}（已写墓碑防回弹）`, 'ok', 3600);
+          toast(`已删除现代文${dispName}`, 'ok', 3600);
           if (fromDetail) {
             modernSubView = 'library';
             renderContent();
@@ -493,7 +479,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                 'data-testid': 'cn-back-to-library',
                 onClick: () => {
                   classicalSubView = 'library';
-                  linkedReadingIds = [];
                   renderContent();
                 },
               },
@@ -563,23 +548,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                 },
               },
               '文言文精读'
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                role: 'tab',
-                className: `cn-layer-btn${layer === 'compare' ? ' is-on' : ''}`,
-                'aria-selected': String(layer === 'compare'),
-                'data-testid': 'cn-tab-compare',
-                onClick: () => {
-                  if (layer === 'compare') return;
-                  cleanupQuiz();
-                  layer = 'compare';
-                  renderContent();
-                },
-              },
-              '结构对比阅读'
             ),
             h(
               'button',
@@ -864,7 +832,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                         onClick: () => {
                           selectedPassageId = p.id;
                           classicalSubView = 'detail';
-                          linkedReadingIds = [];
                           renderContent();
                         },
                       },
@@ -902,7 +869,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                       onClick: () => {
                         selectedPassageId = p.id;
                         classicalSubView = 'detail';
-                        linkedReadingIds = [];
                         renderContent();
                       },
                     },
@@ -930,11 +896,10 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                               confirmed: true,
                               deleteLinkedPoints: linkedPtsCount > 0 ? cascadeChecked : true,
                             });
-                            compareIds.delete(p.id);
                             await loadClassicalData();
                             if (selectedPassageId === p.id) selectedPassageId = passages[0]?.id || '';
                             const ptHint = res?.deletedPointsCount ? `，并联动清理 ${res.deletedPointsCount} 张关联考点卡` : '';
-                            toast(`已删除${displayTitle}${ptHint}（已写墓碑防回弹）`, 'ok', 3600);
+                            toast(`已删除${displayTitle}${ptHint}`, 'ok', 3600);
                             preserveScroll(() => renderClassicalLibraryView());
                           },
                         });
@@ -955,298 +920,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
     content.appendChild(listHost);
   }
 
-  /* ==================== 3A-2. 独立栏目：结构对比阅读（6 大论证母模归类 + 勾选 2~3 篇同结构照骨对比） ==================== */
-  async function renderClassicalCompareView() {
-    clear(content);
-    clear(exercisesHost);
-    clear(stickyBarHost);
-    await loadClassicalData();
-    renderStudyTopHeader();
-
-    const ptsByPassage = new Map();
-    for (const pt of points) {
-      if (!pt.passageId) continue;
-      if (!ptsByPassage.has(pt.passageId)) ptsByPassage.set(pt.passageId, []);
-      ptsByPassage.get(pt.passageId).push(pt);
-    }
-
-    const enriched = passages.map((p) => {
-      const profile = buildClassicalBoneProfile(p, ptsByPassage.get(p.id) || []);
-      return {
-        passage: p,
-        profile,
-        model: profile.model,
-        displayTitle: formatClassicalRowTitle(p, '未命名篇目'),
-        displaySource: cleanClassicalDisplaySource(p.source),
-      };
-    });
-
-    const compareHintBar = h(
-      'div',
-      { className: 'cn-lib-toolbar row-between', 'data-testid': 'cn-compare-toolbar' },
-      h('strong', { style: { fontSize: '14px', color: 'var(--pine, #1D4D3C)' } }, '按论证结构归类 · 同结构照骨对比'),
-      h('span', { className: 'muted', style: { fontSize: '12.5px' } }, `已收录 ${enriched.length} 篇 · 勾选 2~3 篇展开横向骨架对照`)
-    );
-
-    // 6+1 论证母模筛选胶囊
-    const modelBar = h(
-      'div',
-      { className: 'cn-model-pills', 'data-testid': 'cn-structure-model-pills' },
-      h(
-        'button',
-        {
-          type: 'button',
-          className: `qc-chip${libraryModelFilter === 'all' ? ' is-on' : ''}`,
-          onClick: () => {
-            libraryModelFilter = 'all';
-            renderClassicalCompareView();
-          },
-        },
-        `全部 (${enriched.length})`
-      ),
-      ...CLASSICAL_STRUCTURE_MODELS.map((m) => {
-        const cnt = enriched.filter((e) => e.model?.key === m.key).length;
-        return h(
-          'button',
-          {
-            type: 'button',
-            className: `qc-chip${libraryModelFilter === m.key ? ' is-on' : ''}`,
-            'data-model-key': m.key,
-            onClick: () => {
-              libraryModelFilter = libraryModelFilter === m.key ? 'all' : m.key;
-              renderClassicalCompareView();
-            },
-          },
-          `${m.label}${cnt > 0 ? ` (${cnt})` : ''}`
-        );
-      })
-    );
-
-    const visibleList = enriched.filter((e) => libraryModelFilter === 'all' || e.model?.key === libraryModelFilter);
-
-    const renderCompareRow = ({ passage: p, profile, model, displayTitle, displaySource }) => {
-      const checked = compareIds.has(p.id);
-      const cb = h('input', {
-        type: 'checkbox',
-        checked,
-        'aria-label': `勾选照骨对比：${displayTitle}`,
-        'data-testid': 'cn-compare-cb',
-        onChange: () => {
-          if (cb.checked) {
-            if (compareIds.size >= 3) {
-              cb.checked = false;
-              toast('同结构照骨对比最多同时勾选 3 篇', 'info');
-              return;
-            }
-            compareIds.add(p.id);
-          } else {
-            compareIds.delete(p.id);
-          }
-          renderClassicalCompareView();
-        },
-      });
-      return h(
-        'article',
-        { className: `cn-lib-row${checked ? ' is-sel' : ''}`, 'data-testid': 'cn-compare-row' },
-        h('label', { className: 'mb-row-check' }, cb),
-        h(
-          'div',
-          { className: 'cn-lib-row-main' },
-          h(
-            'div',
-            { className: 'cn-lib-row-top' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'cn-lib-title-btn',
-                onClick: () => {
-                  selectedPassageId = p.id;
-                  layer = 'classical';
-                  classicalSubView = 'detail';
-                  linkedReadingIds = [];
-                  renderContent();
-                },
-              },
-              displayTitle
-            ),
-            h('span', { className: 'qc-meta-pill is-green' }, model?.shortLabel || '待归类'),
-            displaySource ? h('span', { className: 'muted', style: { fontSize: '12px' } }, displaySource) : null
-          ),
-          h('div', { className: 'cn-lib-thread' }, profile.thread ? `全篇脉络：${profile.thread}` : '全篇脉络：待精读梳理')
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            className: 'btn btn-outline btn-sm',
-            'data-testid': 'cn-open-passage',
-            onClick: () => {
-              selectedPassageId = p.id;
-              layer = 'classical';
-              classicalSubView = 'detail';
-              linkedReadingIds = [];
-              renderContent();
-            },
-          },
-          '进入精读 →'
-        )
-      );
-    };
-
-    const listHost = h('div', { className: 'cn-lib-groups stack', 'data-testid': 'cn-compare-list' });
-    if (!visibleList.length) {
-      listHost.appendChild(
-        h('div', { className: 'card empty-card' }, h('h2', null, '该论证母模下暂无篇目'), h('p', null, '可切换「全部」查看已有篇目，或前往「文言文精读」录入新篇。'))
-      );
-    } else {
-      for (const m of CLASSICAL_STRUCTURE_MODELS) {
-        const groupItems = visibleList.filter((e) => e.model?.key === m.key);
-        if (!groupItems.length) continue;
-        listHost.appendChild(
-          h(
-            'section',
-            { className: 'card cn-lib-group-card' },
-            h(
-              'div',
-              { className: 'cn-lib-group-head' },
-              h('strong', null, m.label),
-              h('span', { className: 'muted', style: { fontSize: '12px' } }, `${groupItems.length} 篇 · ${m.hint}`)
-            ),
-            h('div', { className: 'cn-lib-rows' }, ...groupItems.map(renderCompareRow))
-          )
-        );
-      }
-      const unclassified = visibleList.filter((e) => !e.model);
-      if (unclassified.length) {
-        listHost.appendChild(
-          h(
-            'section',
-            { className: 'card cn-lib-group-card' },
-            h(
-              'div',
-              { className: 'cn-lib-group-head' },
-              h('strong', null, '待判定论证结构'),
-              h('span', { className: 'muted', style: { fontSize: '12px' } }, `${unclassified.length} 篇 · 尚未经过 AI / 免 API 精读定类`)
-            ),
-            h('div', { className: 'cn-lib-rows' }, ...unclassified.map(renderCompareRow))
-          )
-        );
-      }
-    }
-
-    content.appendChild(compareHintBar);
-    content.appendChild(modelBar);
-    content.appendChild(listHost);
-
-    // 勾选 2~3 篇后展开「同结构照骨对比（剥离古文直看行文骨架）」横向对照表
-    const pickedPassages = passages.filter((p) => compareIds.has(p.id));
-    if (pickedPassages.length >= 2) {
-      const matrix = buildBoneComparisonMatrix(pickedPassages, ptsByPassage);
-      content.appendChild(
-        h(
-          'section',
-          { className: 'card card-pad cn-bone-compare-panel', 'data-testid': 'cn-bone-compare-panel' },
-          h(
-            'div',
-            { className: 'row-between', style: { marginBottom: '12px', flexWrap: 'wrap', gap: '8px' } },
-            h(
-              'div',
-              null,
-              h('h2', { className: 'cn-bone-compare-title' }, '同结构照骨对比（剥离古文直看行文骨架）'),
-              h('p', { className: 'muted', style: { fontSize: '12.5px', marginTop: '2px' } }, `已选 ${matrix.profiles.length} 篇横向对照，看清共通的立靶与展开套路`)
-            ),
-            h(
-              'div',
-              { className: 'row', style: { gap: '8px' } },
-              h('button', { type: 'button', className: 'btn btn-ghost btn-sm', onClick: () => { compareIds.clear(); renderClassicalCompareView(); } }, '清空勾选'),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'btn btn-primary btn-sm',
-                  'data-testid': 'cn-enter-linked-study',
-                  onClick: () => {
-                    linkedReadingIds = pickedPassages.map((p) => p.id);
-                    selectedPassageId = linkedReadingIds[0];
-                    layer = 'classical';
-                    classicalSubView = 'detail';
-                    renderContent();
-                  },
-                },
-                '进入联结精读 →'
-              )
-            )
-          ),
-          h(
-            'div',
-            { className: 'cn-compare-scroll' },
-            h(
-              'table',
-              { className: 'cn-compare-table', 'data-testid': 'cn-compare-table' },
-              h(
-                'thead',
-                null,
-                h(
-                  'tr',
-                  null,
-                  h('th', { className: 'cn-cmp-dim-col', rowSpan: 2 }, '行文骨架维度'),
-                  ...matrix.profiles.map((pf) =>
-                    h('th', { className: 'cn-compare-th-title', 'data-testid': 'cn-compare-th-title' },
-                      pf.title,
-                      pf.author && pf.author.length <= 6 && !pf.title.includes(pf.author)
-                        ? h('span', { className: 'cn-compare-th-author' }, ` · ${pf.author}`)
-                        : null
-                    )
-                  )
-                ),
-                h(
-                  'tr',
-                  { className: 'cn-compare-th-subrow' },
-                  ...matrix.profiles.map((pf) =>
-                    h('th', { className: 'cn-compare-th-sub', 'data-testid': 'cn-compare-th-sub' }, pf.structureShort || pf.stageTags?.[0] || '—')
-                  )
-                )
-              ),
-              h(
-                'tbody',
-                null,
-                ...matrix.rows.map((r) =>
-                  h(
-                    'tr',
-                    null,
-                    h('td', { className: 'cn-cmp-dim-cell' }, r.label),
-                    ...r.cells.map((c) =>
-                      h(
-                        'td',
-                        { className: 'cn-compare-cell', 'data-testid': 'cn-compare-cell' },
-                        h(
-                          'ul',
-                          { className: 'compare-bullet-list' },
-                          ...c.points.map((pt) => {
-                            // 冒号前的小标题（核心句/展开N/归结警示等）加粗
-                            const m = /^([^：:]{1,12}?)[：:]/.exec(pt);
-                            if (m) {
-                              const prefix = m[1];
-                              const rest = pt.slice(m[0].length);
-                              return h('li', null, h('strong', { className: 'compare-point-prefix' }, `${prefix}：`), rest);
-                            }
-                            return h('li', null, pt);
-                          })
-                        )
-                      )
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      );
-    }
-  }
-
-  /* ==================== 3B. 文言文单篇精读页（V2.2 单一联动结构网图屏 · 左右 50% / 50%） ==================== */
+  /* ==================== 3B. 文言文单篇精读页（V2.2 / V3 精读页） ==================== */
   async function renderClassicalDetailView() {
     clear(content);
     clear(exercisesHost);
@@ -1386,34 +1060,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
         )
       );
       return;
-    }
-
-    // 若从照骨对比「进入联结精读」，顶部呈现轻量联结篇目切换条
-    if (linkedReadingIds.length >= 2) {
-      content.appendChild(
-        h(
-          'div',
-          { className: 'cn-linked-strip', 'data-testid': 'cn-linked-strip' },
-          h('span', { className: 'cn-linked-label' }, '联结精读对照：'),
-          ...linkedReadingIds.map((lid) => {
-            const lp = passages.find((x) => x.id === lid);
-            if (!lp) return null;
-            return h(
-              'button',
-              {
-                type: 'button',
-                className: `qc-pill${lp.id === passage.id ? ' is-on' : ''}`,
-                onClick: () => {
-                  selectedPassageId = lp.id;
-                  activeParaIndex = -1;
-                  renderClassicalDetailView();
-                },
-              },
-              cleanClassicalDisplayTitle(lp.title)
-            );
-          })
-        )
-      );
     }
 
     // 双向点击联动状态同步（零重绘、严禁跳回页顶）
@@ -1945,7 +1591,7 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
                             blindRevealedAnnIds = new Set();
                             pendingSelectionQuote = '';
                           }
-                          toast(`已删除现代文${dispName}（已写墓碑防回弹）`, 'ok', 3600);
+                          toast(`已删除现代文${dispName}`, 'ok', 3600);
                           preserveScroll(() => renderModernLibraryView());
                         },
                       });
@@ -2732,8 +2378,6 @@ export async function renderChineseStudyRoomView(rootEl, routeParams = {}) {
       if (layer === 'modern') {
         if (modernSubView === 'detail') renderModernDetailView();
         else renderModernLibraryView();
-      } else if (layer === 'compare') {
-        await renderClassicalCompareView();
       } else if (classicalSubView === 'bookmarks') {
         await renderClassicalBookmarksPage();
       } else if (classicalSubView === 'vocab') {

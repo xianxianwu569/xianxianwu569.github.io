@@ -1263,36 +1263,6 @@
   font-size: 13px;
   color: var(--ink-2, #5E6864);
 }
-.cn-model-pills {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.cn-model-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line, rgba(29, 77, 60, 0.11));
-  background: var(--surface, #FCFBF9);
-  color: var(--ink-2, #5E6864);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background .15s, border-color .15s, color .15s;
-}
-.cn-model-pill:hover {
-  border-color: var(--pine, #1D4D3C);
-  color: var(--pine, #1D4D3C);
-}
-.cn-model-pill.is-active {
-  background: var(--pine, #1D4D3C);
-  border-color: var(--pine, #1D4D3C);
-  color: #FCFBF9;
-  font-weight: 600;
-}
 .cn-model-pill-cnt {
   font-variant-numeric: tabular-nums;
   font-size: 11.5px;
@@ -1456,163 +1426,6 @@
 }
 .cn-lib-row-actions {
   flex-shrink: 0;
-}
-
-/* 同结构照骨对比横向对照表 */
-.cn-bone-compare-panel {
-  padding: 18px 20px;
-  border-radius: var(--radius, 16px);
-  background: var(--surface, #FCFBF9);
-  border: 1.5px solid rgba(29, 77, 60, 0.22);
-  box-shadow: var(--shadow-2, 0 8px 24px rgba(29, 77, 60, 0.08));
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.cn-bone-compare-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.cn-bone-compare-title {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--pine, #1D4D3C);
-}
-.cn-bone-compare-sub {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--ink-2, #5E6864);
-}
-.cn-bone-compare-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.cn-compare-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-}
-.cn-compare-table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 560px;
-  font-size: 13.5px;
-}
-.cn-compare-table th,
-.cn-compare-table td {
-  padding: 14px 16px;
-  border: 1px solid #E6E4DE;
-  vertical-align: top;
-  text-align: left;
-  line-height: 1.65;
-}
-.cn-compare-table thead th {
-  background: var(--pine-soft, #EDF3EF);
-  color: var(--ink, #1C2220);
-  font-weight: 700;
-}
-.cn-compare-dim-col,
-.cn-cmp-dim-cell {
-  width: 148px;
-  min-width: 140px;
-  max-width: 160px;
-  background: #F7F6F2;
-  color: var(--pine, #1D4D3C);
-  font-weight: 700;
-  white-space: nowrap;
-  text-align: left;
-}
-.cn-compare-th-title {
-  font-family: var(--serif);
-  font-size: 15px;
-  color: var(--pine, #1D4D3C);
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  padding: 12px 16px 6px;
-  font-weight: 700;
-}
-.cn-compare-th-author {
-  font-family: var(--sans);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-2, #5E6864);
-}
-.cn-compare-th-subrow th.cn-compare-th-sub {
-  padding: 0 16px 12px;
-  border-top: none;
-  background: transparent;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--ink-2, #5E6864);
-}
-.cn-compare-cell {
-  background: var(--surface, #FCFBF9);
-  color: var(--ink, #1C2220);
-}
-/* 分点列表：柔和圆点 + 呼吸感行距，冒号前小标题加粗 */
-.compare-bullet-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.compare-bullet-list li {
-  position: relative;
-  padding-left: 16px;
-  margin-bottom: 8px;
-}
-.compare-bullet-list li:last-child {
-  margin-bottom: 0;
-}
-.compare-bullet-list li::before {
-  content: '•';
-  position: absolute;
-  left: 2px;
-  color: var(--pine, #1D4D3C);
-  font-weight: 700;
-}
-.compare-bullet-list .compare-point-prefix {
-  font-weight: 600;
-  color: #1F2937;
-}
-.cn-bone-compare-hint {
-  padding: 14px 16px;
-  border-radius: var(--radius-sm, 12px);
-  background: var(--canvas, #F7F5F0);
-  border: 1px dashed var(--line-2, rgba(29, 77, 60, 0.18));
-  color: var(--ink-2, #5E6864);
-  font-size: 13px;
-}
-
-/* 联结精读顶部切换带 */
-.cn-linked-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 14px;
-  margin-bottom: 12px;
-  border-radius: var(--radius-sm, 12px);
-  background: var(--mist-green-bg, #EBF4EE);
-  border: 1px solid rgba(29, 77, 60, 0.18);
-}
-.cn-linked-strip-lbl {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--pine, #1D4D3C);
-}
-.cn-linked-strip-pills {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
 }
 
 /* 三色联动点亮图例 + 句级语义高亮（浅松绿中心句 / 暖琥珀论据 / 浅天蓝逻辑枢纽） */
@@ -1826,9 +1639,6 @@
   .cn-lib-row-spine {
     white-space: normal;
   }
-  .cn-bone-compare-panel {
-    padding: 14px;
-  }
   .cn-legend-bar {
     gap: 8px;
     padding: 8px 10px;
@@ -1856,46 +1666,6 @@
   border-left: 3px solid rgba(181, 124, 42, 0.35);
   flex-direction: column;
   gap: 8px;
-}
-
-/* 同结构照骨对比横向对照表：左右平滑滚动 + 首列维度标题吸左固定 */
-.cn-compare-scroll,
-.cn-compare-table-wrap {
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  border-radius: 10px;
-  /* 手机端外层容器绝不硬裁切右侧文字，横向滑动流畅 */
-  overscroll-behavior-x: contain;
-}
-.cn-compare-table {
-  border-collapse: separate;
-  border-spacing: 0;
-}
-.cn-compare-table thead th.cn-cmp-dim-col,
-.cn-compare-table thead th.cn-compare-dim-col,
-.cn-compare-table td.cn-cmp-dim-cell,
-.cn-compare-table td.cn-compare-dim-col {
-  position: sticky;
-  left: 0;
-  z-index: 2;
-  width: 120px;
-  min-width: 112px;
-  max-width: 136px;
-  background: var(--canvas, #F7F5F0);
-  color: var(--pine, #1D4D3C);
-  font-weight: 700;
-  box-shadow: 2px 0 8px rgba(29, 77, 60, 0.08);
-}
-.cn-compare-table thead th.cn-cmp-dim-col,
-.cn-compare-table thead th.cn-compare-dim-col {
-  z-index: 3;
-  background: var(--pine-soft, #EDF3EF);
-}
-.cn-compare-table th:not(.cn-cmp-dim-col):not(.cn-compare-dim-col),
-.cn-compare-table td:not(.cn-cmp-dim-cell):not(.cn-compare-dim-col) {
-  min-width: 210px;
 }
 
 @media (max-width: 820px) {
@@ -1928,50 +1698,6 @@
 }
 
 @media (max-width: 430px) {
-  .cn-compare-table {
-    min-width: 520px;
-  }
-  .cn-compare-table thead th.cn-cmp-dim-col,
-  .cn-compare-table td.cn-cmp-dim-cell {
-    width: 96px;
-    min-width: 88px;
-    max-width: 96px;
-    padding: 9px 8px;
-    font-size: 13px;
-    /* 维度列允许两行折行，避免长标题硬裁切 */
-    white-space: normal;
-    word-break: break-word;
-    line-height: 1.5;
-  }
-  .cn-compare-table th:not(.cn-cmp-dim-col),
-  .cn-compare-table td:not(.cn-cmp-dim-cell) {
-    min-width: 210px;
-    max-width: 260px;
-    padding: 9px 10px;
-    font-size: 13px;
-    /* 对比列一屏内文字完整显示不截断 */
-    white-space: normal;
-    word-break: break-word;
-    overflow-wrap: anywhere;
-  }
-  /* 分点列表在窄屏下加强折行保护 */
-  .cn-compare-cell .compare-bullet-list li {
-    word-break: break-word;
-    overflow-wrap: anywhere;
-  }
-  .cn-model-pills {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    padding-bottom: 4px;
-  }
-  .cn-model-pills::-webkit-scrollbar { display: none; }
-  .cn-model-pills .qc-chip {
-    flex: 0 0 auto;
-    min-height: 40px;
-    white-space: nowrap;
-  }
   .cn-ed-right-row {
     width: 100%;
     justify-content: space-between;
@@ -3853,9 +3579,12 @@
 
 /* 文言精读台 V3 语义色板（仅浅色；基础骨架直接复用 tokens.css 现有变量） */
 :root {
-  /* 基础骨架（复用项目现有变量） */
-  --cc-bg: var(--bg, #F4F6F2);
+  /* 基础骨架（复用项目现有变量，统一纯白卡片 + 暖米白微底） */
+  --cc-bg: var(--bg, #F7F5F0);
   --cc-card: var(--surface, #FFFFFF);
+  --cc-surface-pure: #FFFFFF;
+  --cc-warm-bg: var(--bg, #F7F5F0);
+  --cc-warm-border: #E4DFD4;
   --cc-border: var(--line-2, #D5DDD7);
   --cc-primary: var(--pine, #184739);
   --cc-primary-soft: var(--pine-soft, #EAF1ED);
@@ -3901,6 +3630,15 @@
   --rel-strong-bg: #184739;   --rel-strong-fg: #FFFFFF;
   --rel-mid-bg: #EAF1ED;      --rel-mid-fg: #184739; --rel-mid-bd: #8EB0A0;
   --rel-parallel-bg: #EEF0ED; --rel-parallel-fg: #4A5650; --rel-parallel-bd: #C5CCC7;
+
+  /* 链路 / 网图统一视觉令牌（以右侧网图薄荷森绿 + 暖琥珀为唯一基准） */
+  --v3-graph-mint-bg: #EDF5F0;
+  --v3-graph-mint-fg: #1D4D3C;
+  --v3-graph-mint-bd: #BBD4C7;
+  --v3-graph-amber-bg: #FDF7EA;
+  --v3-graph-amber-fg: #8F5A12;
+  --v3-graph-amber-bd: #E2C794;
+  --v3-graph-line: #6F8C7E;
 }
 
 /* 文言工作台并列子页签（精读台 | 词句卡 | 不熟标记汇总） */
@@ -3976,9 +3714,12 @@
 
 /* 卡片头部：静态体裁徽章 + [ 原文 | 链路/网图 ] 两段式切换器 */
 .v3-unit-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   border-radius: 14px;
-  border: 1px solid var(--cc-border);
-  background: var(--cc-card);
+  border: 1px solid var(--cc-warm-border);
+  background: var(--cc-surface-pure);
   overflow: visible;
 }
 .v3-unit-card-head {
@@ -3987,9 +3728,10 @@
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 12px 15px;
-  border-bottom: 1px solid var(--cc-border);
-  background: var(--cc-bg);
+  min-height: 54px;
+  padding: 10px 15px;
+  border-bottom: 1px solid var(--cc-warm-border);
+  background: var(--cc-warm-bg);
   border-radius: 14px 14px 0 0;
 }
 .v3-unit-head-left {
@@ -4163,16 +3905,17 @@
 .v3-slice-list {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   gap: 11px;
-  padding: 12px 14px 16px;
+  padding: 12px 14px 14px;
 }
 .v3-slice-card {
   position: relative;
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1.5px solid var(--cc-border);
+  border: 1.5px solid var(--cc-warm-border);
   border-left-width: 4px;
-  background: var(--cc-card);
+  background: var(--cc-surface-pure);
   cursor: pointer;
   transition: border-color 0.16s, box-shadow 0.16s, background 0.16s;
 }
@@ -4525,31 +4268,35 @@
 }
 .v3-mem-sep { color: var(--cc-text-muted); font-weight: 800; }
 
+.v3-diagram-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  background: transparent;
+}
 .v3-chain-list {
   display: flex;
   flex-direction: column;
-  padding: 10px 14px 12px;
+  padding: 12px 14px 14px;
 }
 .v3-chain-node {
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--cc-border);
-  border-left-width: 4px;
-  background: var(--cc-card);
+  position: relative;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--cc-warm-border);
+  background: var(--cc-surface-pure);
+  box-shadow: 0 1px 3px rgba(29, 77, 60, 0.04);
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+  transition: border-color 0.16s, box-shadow 0.16s, transform 0.14s, background 0.16s;
 }
-.v3-chain-node.is-sage { border-left-color: var(--slice-sage); }
-.v3-chain-node.is-amber { border-left-color: var(--slice-amber); }
-.v3-chain-node.is-terracotta { border-left-color: var(--slice-terracotta); }
-.v3-chain-node.is-slate { border-left-color: var(--slice-slate); }
-.v3-chain-node.is-lavender { border-left-color: var(--slice-lavender); }
 .v3-chain-node:hover {
   border-color: var(--cc-primary);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(29, 77, 60, 0.1);
 }
 .v3-chain-node.is-active {
   border-color: var(--cc-primary);
-  box-shadow: 0 0 0 2.5px rgba(24, 71, 57, 0.15);
+  box-shadow: 0 0 0 3px rgba(58, 111, 88, 0.16);
 }
 .v3-chain-row-1 {
   display: flex;
@@ -4561,9 +4308,9 @@
 .v3-chain-title {
   font-family: var(--serif);
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--cc-text);
-  line-height: 1.35;
+  line-height: 1.45;
   min-width: 0;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -4571,38 +4318,47 @@
 .v3-chain-row-1-right {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   flex-shrink: 0;
 }
-.v3-chain-stage-text {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--cc-text-muted);
-  letter-spacing: 0.01em;
+/* 链路节点阶段微标与 ↳ 呼应严格对齐右侧网图：薄荷森绿（背景/收束/呼应）+ 暖琥珀（转折/对比） */
+.v3-chain-stage-tag {
+  line-height: 1.35;
+  flex-shrink: 0;
+  border: 1px solid var(--v3-graph-mint-bd);
+  background: var(--v3-graph-mint-bg);
+  color: var(--v3-graph-mint-fg);
 }
-.v3-chain-crossref-link {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--cc-primary);
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-  line-height: 1.3;
+.v3-chain-stage-tag.is-sage,
+.v3-chain-stage-tag.is-slate,
+.v3-chain-stage-tag.is-lavender {
+  border-color: var(--v3-graph-mint-bd);
+  background: var(--v3-graph-mint-bg);
+  color: var(--v3-graph-mint-fg);
 }
-.v3-chain-crossref-link:hover {
-  text-decoration: underline;
+.v3-chain-stage-tag.is-amber,
+.v3-chain-stage-tag.is-terracotta {
+  border-color: var(--v3-graph-amber-bd);
+  background: var(--v3-graph-amber-bg);
+  color: var(--v3-graph-amber-fg);
+}
+.v3-chain-crossref-badge {
+  line-height: 1.35;
+  white-space: nowrap;
+  border-color: var(--v3-graph-mint-bd);
+  background: var(--v3-graph-mint-bg);
+  color: var(--v3-graph-mint-fg);
 }
 .v3-chain-star-btn {
-  width: 24px;
-  height: 24px;
-  font-size: 13px;
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
 }
 .v3-chain-row-2 {
   margin-top: 4px;
-  font-size: 12.8px;
-  line-height: 1.5;
+  font-size: 12.2px;
+  line-height: 1.6;
   color: var(--cc-text-muted);
   word-break: break-word;
 }
@@ -4614,42 +4370,97 @@
   color: var(--ink-3, #829088);
 }
 
+/* 链路节点间连接器：居中细竖线 + 小箭头 + 淡彩圆角关系胶囊（对齐右侧网图） */
 .v3-chain-arrow {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 22px;
-  color: var(--cc-text-muted);
+  height: 30px;
+  color: var(--v3-graph-line);
 }
-.v3-chain-arrowhead {
-  font-size: 12.5px;
-  line-height: 1;
-  color: var(--cc-text-muted);
+.v3-chain-arrow.has-label {
+  height: 36px;
 }
-.v3-chain-rel-text {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--cc-text-muted);
-  line-height: 1;
+.v3-chain-stem {
+  position: absolute;
+  top: 0;
+  bottom: 5px;
+  left: 50%;
+  width: 1.8px;
+  transform: translateX(-50%);
+  background: var(--v3-graph-line);
+  pointer-events: none;
+}
+.v3-chain-chevron {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-right: 1.8px solid var(--v3-graph-line);
+  border-bottom: 1.8px solid var(--v3-graph-line);
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+.v3-chain-edge-pill {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.45;
+  white-space: nowrap;
+  border: 1px solid var(--v3-graph-mint-bd);
+  background: var(--v3-graph-mint-bg);
+  color: var(--v3-graph-mint-fg);
+  box-shadow: 0 1px 3px rgba(29, 77, 60, 0.08);
+}
+.v3-chain-edge-pill.is-amber {
+  background: var(--v3-graph-amber-bg);
+  color: var(--v3-graph-amber-fg);
+  border-color: var(--v3-graph-amber-bd);
 }
 
+/* 网图容器左右边缘与语境条/答题抓手齐平，V3 网图节点与链路节点完全统一 2 行暖白卡面 */
+.v3-graph-host {
+  padding: 12px 14px 14px;
+}
+.v3-graph-host .cn-kg-row.is-single > .cn-kg-node {
+  width: 100%;
+  max-width: none;
+}
 .v3-graph-host .cn-kg-node {
   position: relative;
-  padding-right: 36px;
+  display: block;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--cc-warm-border);
+  background: var(--cc-surface-pure);
+  box-shadow: 0 1px 3px rgba(29, 77, 60, 0.04);
 }
-.v3-graph-star {
-  position: absolute;
-  top: 8px;
-  right: 8px;
+.v3-graph-host .cn-kg-node.v3-graph-node {
+  width: 100%;
+}
+.v3-graph-host .cn-kg-node:hover {
+  border-color: var(--cc-primary);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(29, 77, 60, 0.1);
+}
+.v3-graph-host .cn-kg-node.is-active {
+  border-color: var(--cc-primary);
+  box-shadow: 0 0 0 3px rgba(58, 111, 88, 0.16);
 }
 
 .v3-exam-tip {
-  margin: 0 14px 14px;
+  margin: auto 14px 14px;
   padding: 9px 12px;
   border-radius: 10px;
-  background: var(--cc-bg);
-  border: 1px solid var(--cc-border);
+  background: var(--cc-warm-bg);
+  border: 1px solid var(--cc-warm-border);
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--cc-text);
@@ -4781,16 +4592,21 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 .v3-multi-grid.is-2col .v3-split.is-compact {
   grid-template-columns: 1fr;
 }
 .v3-multi-grid.is-tabbed .v3-multi-col { display: none; }
-.v3-multi-grid.is-tabbed .v3-multi-col.is-tab-active { display: block; }
+.v3-multi-grid.is-tabbed .v3-multi-col.is-tab-active {
+  display: flex;
+  flex-direction: column;
+}
 
 .v3-multi-col {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .v3-multi-col-head {
   display: flex;
@@ -4810,7 +4626,10 @@
   .v3-multi-tabs.is-narrow-only { display: flex; }
   .v3-multi-grid.is-2col { display: block; }
   .v3-multi-grid.is-2col .v3-multi-col { display: none; }
-  .v3-multi-grid.is-2col .v3-multi-col.is-tab-active { display: block; }
+  .v3-multi-grid.is-2col .v3-multi-col.is-tab-active {
+    display: flex;
+    flex-direction: column;
+  }
 }
 
 /* 不熟标记汇总页（3 类细粒度页签） */

@@ -59,6 +59,8 @@ import {
   GENRE_LABELS,
   STAGE_WHITELIST,
   EDGE_RELATION_WHITELIST,
+  AMBER_EDGE_RELATIONS,
+  normalizeEdgeRelation,
   MULTI_COMBO_WHITELIST,
   MULTI_RELEVANCE_WHITELIST,
   isV3ClassicalPayload,
@@ -3040,12 +3042,15 @@ export function renderClassicalDiagramHtml(rawDiagram, structureType = '', { act
   </div>`;
 }
 
-function buildKgVerticalConnSvg(prevCount, nextCount, labels = [], style = 'solid') {
+function buildKgVerticalConnSvg(prevCount, nextCount, labels = [], style = 'solid', { compactV3 = false } = {}) {
   const dashAttr = style === 'dashed' ? ' stroke-dasharray="5 4"' : '';
   const uniqLabels = [...new Set((labels || []).map((s) => String(s || '').trim()).filter(Boolean))];
   const pillsHtml = uniqLabels.length
     ? `<div class="cn-kg-v-pills">${uniqLabels
-        .map((lb) => `<span class="cn-kg-rel-pill${style === 'dashed' ? ' is-dashed' : ''}" data-testid="cn-graph-rel-pill">${escapeHTML(lb)}</span>`)
+        .map((lb) => {
+          const isAmberPill = compactV3 ? AMBER_EDGE_RELATIONS.has(lb) : style === 'dashed';
+          return `<span class="cn-kg-rel-pill${isAmberPill ? ' is-dashed' : ''}" data-testid="cn-graph-rel-pill">${escapeHTML(lb)}</span>`;
+        })
         .join('')}</div>`
     : '';
 
@@ -3090,9 +3095,28 @@ function buildKgVerticalConnSvg(prevCount, nextCount, labels = [], style = 'soli
  * - 同一行并列/对比节点横向并排展示，若存在同行关系边则在卡片间绘制虚线/实线横连 + 逻辑胶囊标签（如「并列」「对比」「破立对照」）；
  * - 跨行分叉/汇聚/直线连线绘制折线箭头 + 居中关系胶囊（如「总分」「因果推演」「由事入理」「递进」「借古讽今」）。
  */
-export function renderClassicalKnowledgeGraphHtml(rawGraph, structureType = '', { activeParaIndex = -1 } = {}) {
+export function renderClassicalKnowledgeGraphHtml(
+  rawGraph,
+  structureType = '',
+  { activeParaIndex = -1, compactV3 = false, starredIds = null } = {}
+) {
+  const rawNodeById = new Map();
+  if (Array.isArray(rawGraph?.nodes)) {
+    for (const rn of rawGraph.nodes) {
+      if (rn && rn.id) rawNodeById.set(String(rn.id), rn);
+    }
+  }
+
   const graph = normalizeClassicalGraphV22(rawGraph, structureType);
   if (!graph || !graph.nodes.length) return '';
+
+  const stripParaPrefixLocal = (raw = '') => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const bracketed = s.match(/^【\s*第\s*[0-9一二三四五六七八九十百]+\s*段\s*(?:[·・:：\-—–\s]+([^】]+))?\s*】$/);
+    if (bracketed) return String(bracketed[1] || '').trim();
+    return s.replace(/^(?:【\s*)?第\s*[0-9一二三四五六七八九十百]+\s*段\s*(?:[·・:：\-—–\s]+|】\s*)*/, '').trim();
+  };
 
   const layout = graph.layout || normalizeClassicalStructureType(structureType) || 'total_parallel';
   const rowsMap = new Map();
@@ -3113,6 +3137,29 @@ export function renderClassicalKnowledgeGraphHtml(rawGraph, structureType = '', 
     const pIdx = Number(nd.paraIndex) || 1;
     const isAct = activeParaIndex > 0 && activeParaIndex === pIdx;
     const tone = ['green', 'amber', 'neutral'].includes(nd.tone) ? nd.tone : 'neutral';
+    if (compactV3) {
+      const rawNd = rawNodeById.get(String(nd.id)) || nd;
+      const cleanTitle = stripParaPrefixLocal(rawNd.title || nd.title || '');
+      const cleanStage = stripParaPrefixLocal(rawNd.stage ?? rawNd.role ?? nd.role ?? '');
+      const badgeToneCls = rawNd.stageTone === 'amber' || (!rawNd.stageTone && tone === 'amber') ? 'is-amber' : 'is-sage';
+      const stageHtml = cleanStage
+        ? `<span class="v3-stage-tag ${badgeToneCls} v3-chain-stage-tag" data-testid="v3-graph-stage">${escapeHTML(cleanStage)}</span>`
+        : '';
+      const crossRef = rawNd.crossRef && rawNd.crossRef.label ? rawNd.crossRef : null;
+      const crossRefHtml = crossRef
+        ? `<span role="button" tabindex="0" class="v3-crossref-badge v3-chain-crossref-badge" data-testid="v3-crossref-badge" data-target-mat="${escapeHTML(crossRef.targetMaterialId || '')}" data-target-block="${escapeHTML(crossRef.targetBlockId || '')}">↳ ${escapeHTML(crossRef.label)}</span>`
+        : '';
+      const blkId = String(rawNd.blockId || nd.id || '');
+      const isStarred = Boolean(starredIds && starredIds.has(blkId));
+      const starHtml = `<span role="button" tabindex="0" class="v3-star-btn${isStarred ? ' is-starred' : ''} v3-chain-star-btn" data-testid="v3-graph-star" data-block-id="${escapeHTML(blkId)}" title="${isStarred ? '已标不熟，点击编辑' : '标记此节点不熟'}">${isStarred ? '★' : '☆'}</span>`;
+      return `<div role="button" tabindex="0" class="cn-kg-node v3-graph-node is-${escapeHTML(tone)}${isAct ? ' is-active' : ''}" data-testid="cn-graph-node" data-node-id="${escapeHTML(nd.id)}" data-para-index="${pIdx}" data-tree-layer="${Math.max(0, pIdx - 1)}">
+        <div class="v3-chain-row-1">
+          <strong class="v3-chain-title">${escapeHTML(cleanTitle)}</strong>
+          <div class="v3-chain-row-1-right">${stageHtml}${crossRefHtml}${starHtml}</div>
+        </div>
+        ${nd.summary ? `<div class="v3-chain-row-2"><span class="v3-chain-summary">${escapeHTML(nd.summary)}</span></div>` : ''}
+      </div>`;
+    }
     const metaLabel = nd.role ? `第${pIdx}段 · ${nd.role}` : `第${pIdx}段`;
     return `<button type="button" class="cn-kg-node is-${escapeHTML(tone)}${isAct ? ' is-active' : ''}" data-testid="cn-graph-node" data-node-id="${escapeHTML(nd.id)}" data-para-index="${pIdx}" data-tree-layer="${Math.max(0, pIdx - 1)}">
       <div class="cn-kg-node-meta">【${escapeHTML(metaLabel)}】</div>
@@ -3129,9 +3176,11 @@ export function renderClassicalKnowledgeGraphHtml(rawGraph, structureType = '', 
       const prevIds = new Set(prevRow.map((n) => n.id));
       const curIds = new Set(rowNodes.map((n) => n.id));
       const crossEdges = graph.edges.filter((e) => prevIds.has(e.from) && curIds.has(e.to));
-      const relLabels = crossEdges.map((e) => e.relation).filter(Boolean);
+      const relLabels = crossEdges
+        .map((e) => (compactV3 ? normalizeEdgeRelation(e.relation) : e.relation))
+        .filter((lb) => Boolean(lb) && (!compactV3 || lb !== '顺承'));
       const connStyle = crossEdges.length && crossEdges.every((e) => e.style === 'dashed') ? 'dashed' : 'solid';
-      parts.push(buildKgVerticalConnSvg(prevRow.length, rowNodes.length, relLabels, connStyle));
+      parts.push(buildKgVerticalConnSvg(prevRow.length, rowNodes.length, relLabels, connStyle, { compactV3 }));
     }
 
     if (rowNodes.length === 1) {
@@ -3142,10 +3191,13 @@ export function renderClassicalKnowledgeGraphHtml(rawGraph, structureType = '', 
         if (c > 0) {
           const siblingEdge = findEdgeBetween(rowNodes[c - 1].id, rowNodes[c].id);
           if (siblingEdge) {
+            const relLabel = compactV3 ? normalizeEdgeRelation(siblingEdge.relation) : siblingEdge.relation;
+            const showRel = Boolean(relLabel) && (!compactV3 || relLabel !== '顺承');
             const st = siblingEdge.style === 'solid' ? 'solid' : 'dashed';
-            rowCells.push(`<div class="cn-kg-h-edge is-${st}" data-testid="cn-graph-h-edge" data-relation="${escapeHTML(siblingEdge.relation)}" aria-hidden="true">
+            const pillIsAmber = compactV3 ? AMBER_EDGE_RELATIONS.has(relLabel) : st === 'dashed';
+            rowCells.push(`<div class="cn-kg-h-edge is-${st}" data-testid="cn-graph-h-edge" data-relation="${escapeHTML(relLabel)}" aria-hidden="true">
               <span class="cn-kg-h-line"></span>
-              ${siblingEdge.relation ? `<span class="cn-kg-rel-pill is-${st}" data-testid="cn-graph-rel-pill">${escapeHTML(siblingEdge.relation)}</span>` : ''}
+              ${showRel ? `<span class="cn-kg-rel-pill${pillIsAmber ? ' is-dashed' : ' is-solid'}" data-testid="cn-graph-rel-pill">${escapeHTML(relLabel)}</span>` : ''}
               <span class="cn-kg-h-line"></span>
             </div>`);
           }
@@ -4025,8 +4077,15 @@ export function buildClassicalStructurePrompt(passage = '', options = {}) {
     `- 原文共有 ${paraCountHint} 段，已用 \`[第1段]\`、\`[第2段]\`、\`[第3段]\`……显式标定，**绝对不可合并或改动段号**！每个切片的 \`paraIdx\`（0起）与网图节点段号必须如实对应实际段落，**严禁全部填 1**！`,
     '- 每个切片 `block` 含：`id`、`paraIdx`、`title`（含序号与短题）、`stage`（仅从封闭白名单选取，**严禁自造**）、`summary`（10字左右核心概括，禁止套话：' + CLASSICAL_CLICHE_BLACKLIST.join('、') + '）、`text`（原文片段，不可含 `[第X段]` 标记）、`translation`（对应简明白话译文，供前端按需折叠展开）、`traits`（仅史传填 1~2 个品质词，其余留空数组）、`branchGroup`（仅真分叉/并列/对立时填写分组名，否则留空字符串）、`crossRef`（仅多材料精准呼应时填写，否则置 null）、`keySentences`（可选数组：中心论点/分论点整句摘录）。',
     '- **`keySentences` 中心论点与分论点整句摘录铁律**：凡涉及议论、史论（`history_argument`）、政论（`political_argument`）、奏疏（`memorial`）或杂记“生议”部分，以及**史传（`narrative`）人物对话中明确提出核心主张或道理的关键句（如“夫济大事必以人为本”）**，必须在对应 `block` 的 `keySentences` 中精确摘出**中心论点/核心主张（`role: "main_thesis"`）**与**分论点（`role: "sub_thesis"`）**的完整原句 `quote`（必须逐字忠于原文，严禁改写或缩略），并附一句简短 `note`（如“总起立论”“第一层分论点”“人物核心主张”）；纯记事、写景或举例句严禁放入 `keySentences`。',
-    `- \`stage\` 封闭白名单：${[...STAGE_WHITELIST].join(' / ')}。`,
-    `- \`edges\` 标明相邻/逻辑推进关系，\`relation\` 封闭白名单：${[...EDGE_RELATION_WHITELIST].join(' / ')}。`,
+    `- \`stage\` 封闭白名单（严格 10 项，管“这一块自身干什么”，严禁自造或输出旧词）：叙事类 \`起因 / 经过 / 转折点 / 结局 / 评点\`；说理类 \`立论 / 分论 / 论据 / 反驳 / 归结\`（白名单全集：${[...STAGE_WHITELIST].join(' / ')}）。`,
+    `- \`edges.relation\` 封闭白名单（严格 14 项，管“两块之间的逻辑”，严禁自造或输出 \`应问\` / \`设喻推进\` / \`转折应对\` / \`正反对照\` / \`归结主旨\` 等旧词）：${[...EDGE_RELATION_WHITELIST].join(' / ')}。`,
+    '  * 推进与并列：时间先后或正常一问一答用 `顺承`（前端仅画细竖线与小箭头，不标文字胶囊）；平行分说、可换顺序用 `并列`；由浅入深、层层加重用 `递进`；',
+    '  * 展开与支撑：细节铺陈用 `解说`；真实史实/名言作证用 `例证`；比喻/寓言打比方用 `设喻`；',
+    '  * 转折与对照：突变/逆转用 `转折`；先退一步再拐回（虽……然……）用 `让步`；两事/正反/古今并排比较用 `对比`；先驳旧说再立己见用 `破立`；',
+    '  * 因果与收束：前因导致行动或结果用 `因果`；“若……则……”推演后果用 `假设`；叙事写景转入发议论用 `转入议论`；收拢全文点明主旨用 `总结`。',
+    '- **【跨区一致性铁律（严禁顶栏/节点/抓手打架）】**：',
+    '  * **单源主链强制一致**：在多材料 `multiOverview.comparisons`（如“体裁与表达机制”）与单篇 `examTip`（“答题抓手”）中，凡概括某则材料的四字/短语脉络链（如 `“问计—献策—归贤—破齐”`），**必须全篇共用同一组词序**，严禁顶栏写一套、答题抓手又换另一套。',
+    '  * **抓手与节点内容对应**：`examTip` 中点出的核心并列实体（如“秦、楚、三晋”等），必须在对应节点 `summary` 中至少简要呼应一次，避免底部抓手突然出现上方未提及的细节。',
     '',
     '【3. 精准句内标志词与 △ 隐性断点（严禁乱标实义词，严禁自造标签）】',
     '每个 `block` 的 `markers` 仅标注真正承担结构切分或逻辑推进作用的短词（仅截取 **1～4 字** 的标志词本身，严禁把整句标成逻辑词），分为 5 类：',
@@ -4084,7 +4143,7 @@ export function buildClassicalStructurePrompt(passage = '', options = {}) {
     '    }',
     '  ],',
     '  "edges": [',
-    '    { "from": "b1", "to": "b2", "relation": "顺承推进" }',
+    '    { "from": "b1", "to": "b2", "relation": "顺承" }',
     '  ],',
     '  "examTip": "一句话审题/答题抓手"',
     '}',

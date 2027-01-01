@@ -571,13 +571,13 @@ await test('今日训练 2×2 田字格 + 动作特训 4 子栏横滑胶囊 + �
   assert.ok(detailSrc.includes('revealFromRow') && detailSrc.includes('点整行放开本行线索'), '逐行遮罩条须支持整行点击放开线索');
 });
 
-await test('语文精读单列分段流（文言/现代文）+ 同结构照骨对比表首列 position: sticky 吸左固定', () => {
+await test('语文精读单列分段流（文言/现代文）+ 旧版结构对比阅读样式已清理', () => {
   const studySrc = read('src/views/read/study-room.js');
   const cnCss = read('assets/css/chinese-study.css');
 
   assert.ok(studySrc.includes('cn-mod-inline-notes') && studySrc.includes('annsByPara'), '现代文窄屏须按自然段归属渲染「一段原文紧跟一段批注」');
   assert.ok(cnCss.includes('.cn-para-card') && cnCss.includes('.cn-mod-inline-notes') && cnCss.includes('.cn-mod-notes.has-inline-mobile'), '文言与现代文窄屏须切换为单列分段流并保留五色语义高亮');
-  assert.ok(cnCss.includes('.cn-compare-scroll') && cnCss.includes('overflow-x: auto') && cnCss.includes('position: sticky;') && cnCss.includes('left: 0;'), '照骨对比横向表须支持左右平滑滚动且首列吸左固定');
+  assert.equal(cnCss.includes('.cn-compare-scroll'), false, '已下线的结构对比阅读横向表样式应一并清理');
 });
 
 console.log('[8] 真机验收 4 项定向修复：注释清洗、KaTeX 公式渲染、句内高亮、非空准入与文言双轨预览');

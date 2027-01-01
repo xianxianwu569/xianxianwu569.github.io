@@ -53,6 +53,7 @@ async function boot() {
     { pattern: /^\/library\/retest\/(?<id>[^/]+)\/?$/, render: renderRetestView },
     { pattern: /^\/library(?:\/(?<tab>[a-z]+))?\/?$/, render: renderLibraryView },
     { pattern: /^\/read\/study\/?$/, render: renderChineseStudyRoomView },
+    { pattern: /^\/read\/compare\/?$/, render: renderChineseStudyRoomView },
     { pattern: /^\/read\/passage\/(?<id>[^/]+)\/?$/, render: renderChineseStudyRoomView },
     { pattern: /^\/read(?:\/(?<tab>[a-z]+))?\/?$/, render: renderReadView },
   ]);
